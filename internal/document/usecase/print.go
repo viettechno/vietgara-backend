@@ -29,6 +29,9 @@ type PrintState struct {
 	// FirstVersion is the template version of the first print on that paper
 	// size, or 0 when the document was never printed on it.
 	FirstVersion int
+	// FirstDesignID is the garage's template version that first print used
+	// (Release 13.2), "" for a built-in template.
+	FirstDesignID string
 	// Prints is the number of times the document was printed, on any paper.
 	Prints int
 }
@@ -48,8 +51,9 @@ type PrintStore interface {
 	// the first one's committed row when its lock is granted.
 	Lock(ctx context.Context, garageID string, t printmodel.DocumentType, documentID string) error
 	State(ctx context.Context, garageID string, t printmodel.DocumentType, documentID string, paper printmodel.Paper) (PrintState, error)
-	// Record adds one row to the print log.
-	Record(ctx context.Context, garageID string, t printmodel.DocumentType, documentID string, paper printmodel.Paper, version int, copyMark bool) error
+	// Record adds one row to the print log, naming the template it printed
+	// with.
+	Record(ctx context.Context, garageID string, t printmodel.DocumentType, documentID string, paper printmodel.Paper, tpl render.Template, copyMark bool) error
 }
 
 // PrintSettingInfo is a setting with the sizes its document type offers.
@@ -187,7 +191,7 @@ func (uc *DocumentUseCase) output(
 		return nil, apperror.Internal("read print state", err)
 	}
 
-	tpl, err := templateFor(t, setting.Paper, state.FirstVersion)
+	tpl, err := uc.templateFor(ctx, garageID, t, setting.Paper, state)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +204,7 @@ func (uc *DocumentUseCase) output(
 	}
 
 	if printed {
-		if err := uc.Prints.Record(ctx, garageID, t, documentID, setting.Paper, tpl.Version, copyMark); err != nil {
+		if err := uc.Prints.Record(ctx, garageID, t, documentID, setting.Paper, tpl, copyMark); err != nil {
 			return nil, apperror.Internal("log print", err)
 		}
 	}
@@ -208,9 +212,24 @@ func (uc *DocumentUseCase) output(
 	return data, nil
 }
 
-// templateFor returns the template a document is printed with: the version
+// templateFor returns the template a document is printed with: the garage's
+// template of its first print or, for a first print, the garage's active one
+// (Release 13.2); else the built-in version of its first print, or the newest
+// one when it was never printed.
+func (uc *DocumentUseCase) templateFor(
+	ctx context.Context, garageID string, t printmodel.DocumentType, paper printmodel.Paper, state PrintState,
+) (render.Template, error) {
+	tpl, designed, err := uc.designedTemplate(ctx, garageID, t, paper, state)
+	if err != nil || designed {
+		return tpl, err
+	}
+
+	return builtInTemplate(t, paper, state.FirstVersion)
+}
+
+// builtInTemplate returns the built-in template of a document: the version
 // of its first print, or the newest one when it was never printed.
-func templateFor(t printmodel.DocumentType, paper printmodel.Paper, firstVersion int) (render.Template, error) {
+func builtInTemplate(t printmodel.DocumentType, paper printmodel.Paper, firstVersion int) (render.Template, error) {
 	if firstVersion > 0 {
 		if tpl, ok := render.Lookup(t, paper, firstVersion); ok {
 			return tpl, nil

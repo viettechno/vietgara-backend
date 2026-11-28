@@ -262,6 +262,9 @@ type DocumentUseCase struct {
 	JobStore      JobStore
 	Tx            Transactor
 	AgentNotifier AgentNotifier
+	// Templates keeps the garage's own templates (Release 13.2); set it with
+	// WithTemplates. Without it every document prints built-in templates.
+	Templates TemplateStore
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
 }

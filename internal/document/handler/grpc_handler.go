@@ -96,6 +96,16 @@ func Policies() middleware.Policies {
 		documentv1.DocumentService_CreatePrintJob_FullMethodName:             middleware.IdempotentGarageMethod(access.Member()),
 		documentv1.DocumentService_GetPrintJob_FullMethodName:                middleware.GarageMethod(access.Member()),
 		documentv1.PrintAgentService_PairPrintAgent_FullMethodName:           middleware.PublicMethod(),
+
+		// Release 13.2: the garage's templates belong to it like its profile;
+		// any member reads them and previews a layout.
+		documentv1.DocumentService_ListPrintTemplates_FullMethodName:    middleware.GarageMethod(access.Member()),
+		documentv1.DocumentService_CreatePrintTemplate_FullMethodName:   middleware.GarageMethod(access.Requires(access.GarageWrite)),
+		documentv1.DocumentService_UpdatePrintTemplate_FullMethodName:   middleware.GarageMethod(access.Requires(access.GarageWrite)),
+		documentv1.DocumentService_PublishPrintTemplate_FullMethodName:  middleware.GarageMethod(access.Requires(access.GarageWrite)),
+		documentv1.DocumentService_ResetPrintTemplate_FullMethodName:    middleware.GarageMethod(access.Requires(access.GarageWrite)),
+		documentv1.DocumentService_PreviewPrintTemplate_FullMethodName:  middleware.GarageMethod(access.Member()),
+		documentv1.DocumentService_GetDefaultPrintLayout_FullMethodName: middleware.GarageMethod(access.Member()),
 	}
 }
 

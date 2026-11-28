@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/viettechno/vietgara-backend/internal/document/printmodel"
+	"github.com/viettechno/vietgara-backend/internal/document/render"
 	"github.com/viettechno/vietgara-backend/internal/document/repository"
 	"github.com/viettechno/vietgara-backend/internal/document/usecase"
 	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
@@ -103,7 +104,7 @@ func TestPrinterStore(t *testing.T) {
 		_, err = store.GetPrinter(ctx, garageA, "not-a-uuid")
 		require.ErrorIs(t, err, usecase.ErrPrinterNotFound)
 
-		require.NoError(t, prints.Record(ctx, garageA, printmodel.TypePaymentVoucher, uuid.NewString(), printmodel.K57, 1, false), "the log takes the rolls")
+		require.NoError(t, prints.Record(ctx, garageA, printmodel.TypePaymentVoucher, uuid.NewString(), printmodel.K57, render.Template{Version: 1}, false), "the log takes the rolls")
 	})
 
 	in(garageB, func(ctx context.Context) {

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/viettechno/vietgara-backend/internal/document/printmodel"
+	"github.com/viettechno/vietgara-backend/internal/document/render"
 	"github.com/viettechno/vietgara-backend/internal/document/repository"
 	"github.com/viettechno/vietgara-backend/internal/document/usecase"
 	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
@@ -63,9 +64,9 @@ func TestPrintStore(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, usecase.PrintState{}, state, "never printed")
 
-		require.NoError(t, store.Record(ctx, garageA, printmodel.TypeQuote, doc, printmodel.A4, 1, false))
-		require.NoError(t, store.Record(ctx, garageA, printmodel.TypeQuote, doc, printmodel.A5, 2, true))
-		require.NoError(t, store.Record(ctx, garageA, printmodel.TypeQuote, doc, printmodel.A4, 2, true))
+		require.NoError(t, store.Record(ctx, garageA, printmodel.TypeQuote, doc, printmodel.A4, render.Template{Version: 1}, false))
+		require.NoError(t, store.Record(ctx, garageA, printmodel.TypeQuote, doc, printmodel.A5, render.Template{Version: 2}, true))
+		require.NoError(t, store.Record(ctx, garageA, printmodel.TypeQuote, doc, printmodel.A4, render.Template{Version: 2}, true))
 
 		state, err = store.State(ctx, garageA, printmodel.TypeQuote, doc, printmodel.A4)
 		require.NoError(t, err)
@@ -87,7 +88,7 @@ func TestPrintStore(t *testing.T) {
 	})
 
 	err = txm.WithTransaction(ctx, platformdb.Scope{GarageID: garageB, UserID: userID}, func(ctx context.Context) error {
-		return store.Record(ctx, garageA, printmodel.TypeQuote, doc, printmodel.A4, 1, false)
+		return store.Record(ctx, garageA, printmodel.TypeQuote, doc, printmodel.A4, render.Template{Version: 1}, false)
 	})
 	require.Error(t, err, "garage B cannot write a row of garage A")
 

@@ -19,6 +19,9 @@ type Template struct {
 	Type    printmodel.DocumentType
 	Paper   printmodel.Paper
 	Version int
+	// DesignID is the id of the garage's published layout the template draws
+	// (Release 13.2), "" for a built-in template.
+	DesignID string
 
 	render func(printmodel.Model, Options) ([]byte, error)
 }

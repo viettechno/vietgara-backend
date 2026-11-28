@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,7 +21,13 @@ const (
 	a5Box = "/MediaBox [0 0 420.94 595.28]"
 )
 
-var pdfStream = regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\nendstream`)
+// pdfStream finds a stream's dictionary and the start of its data; the data
+// is as long as the dictionary's /Length says (it is binary: it may hold
+// "endstream" by chance).
+var (
+	pdfStream = regexp.MustCompile(`<<([^>]*)>>\s*stream\r?\n`)
+	pdfLength = regexp.MustCompile(`/Length (\d+)\b`)
+)
 
 // pageContent is what a PDF draws on its pages: the decompressed content
 // streams, which begin with the line cap and join settings. It leaves out the
@@ -31,8 +38,19 @@ func pageContent(t *testing.T, pdf []byte) string {
 
 	var content bytes.Buffer
 
-	for _, match := range pdfStream.FindAllSubmatch(pdf, -1) {
-		reader, err := zlib.NewReader(bytes.NewReader(match[1]))
+	for _, match := range pdfStream.FindAllSubmatchIndex(pdf, -1) {
+		length := pdfLength.FindSubmatch(pdf[match[2]:match[3]])
+		if length == nil {
+			continue
+		}
+
+		size, err := strconv.Atoi(string(length[1]))
+		require.NoError(t, err)
+
+		start := match[1]
+		require.LessOrEqual(t, start+size, len(pdf), "the stream fits in the PDF")
+
+		reader, err := zlib.NewReader(bytes.NewReader(pdf[start : start+size]))
 		if err != nil {
 			continue
 		}

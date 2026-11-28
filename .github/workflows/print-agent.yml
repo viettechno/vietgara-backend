@@ -96,8 +96,12 @@ jobs:
           # is the backend's), and the release "print-agent" always holds the
           # newest zip: the web console links to
           # releases/download/print-agent/vietgara-agent-windows-amd64.zip.
-          gh release create "$GITHUB_REF_NAME" vietgara-agent-windows-amd64.zip --repo "$GITHUB_REPOSITORY" \
-            --title "VietGara Print Agent ${GITHUB_REF_NAME#agent-v}" --notes "$notes" --latest=false
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" vietgara-agent-windows-amd64.zip --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" vietgara-agent-windows-amd64.zip --repo "$GITHUB_REPOSITORY" \
+              --title "VietGara Print Agent ${GITHUB_REF_NAME#agent-v}" --notes "$notes" --latest=false
+          fi
           if gh release view print-agent --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload print-agent vietgara-agent-windows-amd64.zip --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit print-agent --repo "$GITHUB_REPOSITORY" --notes "$notes (now ${GITHUB_REF_NAME})"

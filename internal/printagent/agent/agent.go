@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 
@@ -244,7 +245,7 @@ func (a *Agent) work(ctx context.Context, c *websocket.Conn, jobs <-chan protoco
 		if !a.State.Printed(job.ID) {
 			if err := a.print(ctx, job); err != nil {
 				a.Log.Warn("print failed", "job_id", job.ID, "printer", job.Printer, "error", err)
-				result.Status, result.Error = protocol.StatusFailed, err.Error()
+				result.Status, result.Error = protocol.StatusFailed, clip(err.Error(), maxErrorRunes)
 			} else {
 				a.Log.Info("printed", "job_id", job.ID, "printer", job.Printer)
 
@@ -284,6 +285,8 @@ func (a *Agent) watchPrinters(ctx context.Context, c *websocket.Conn) {
 
 	for {
 		printers, err := a.Spooler.Printers(ctx)
+		printers = fitPrinters(printers)
+
 		if err != nil {
 			a.Log.Warn("could not list the printers", "error", err)
 		} else if !sent || !slices.Equal(printers, last) {
@@ -304,6 +307,39 @@ func (a *Agent) watchPrinters(ctx context.Context, c *websocket.Conn) {
 			return
 		}
 	}
+}
+
+// What the agent sends stays within the server's message limit (64 KiB):
+// the server keeps 100 printers of 200 characters and 500 of an error.
+const (
+	maxPrinters     = 100
+	maxPrinterRunes = 200
+	maxErrorRunes   = 500
+)
+
+// fitPrinters keeps the first 100 printers whose names fit.
+func fitPrinters(printers []protocol.Printer) []protocol.Printer {
+	out := make([]protocol.Printer, 0, min(len(printers), maxPrinters))
+
+	for _, p := range printers {
+		if len(out) == maxPrinters {
+			break
+		}
+
+		if utf8.RuneCountInString(p.Name) <= maxPrinterRunes {
+			out = append(out, p)
+		}
+	}
+
+	return out
+}
+
+func clip(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+
+	return string([]rune(s)[:n])
 }
 
 func write(ctx context.Context, c *websocket.Conn, msg protocol.Message) error {

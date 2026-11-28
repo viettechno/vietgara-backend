@@ -87,8 +87,23 @@ func writeJSON(path string, v any) error {
 		return fmt.Errorf("encode %s: %w", path, err)
 	}
 
+	// A new temporary file, never one that was there: it takes the folder's
+	// access list, not one that someone else gave an older file.
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	_ = os.Remove(tmp)
+
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the agent's own state folder
+	if err != nil {
+		return fmt.Errorf("write %s: %w", tmp, err)
+	}
+
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+
+		return fmt.Errorf("write %s: %w", tmp, err)
+	}
+
+	if err := f.Close(); err != nil {
 		return fmt.Errorf("write %s: %w", tmp, err)
 	}
 

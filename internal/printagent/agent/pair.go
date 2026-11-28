@@ -27,7 +27,8 @@ var (
 )
 
 // Pair exchanges a pairing code for the agent's key and saves it in the
-// state, which then names this agent (its printed jobs are forgotten).
+// state, which then names this agent (the ids of the jobs printed lately are
+// kept: they are never reused).
 func Pair(ctx context.Context, store *Store, server, code, version string) (State, error) {
 	u, err := CheckServer(server)
 	if err != nil {

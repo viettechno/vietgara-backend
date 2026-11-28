@@ -60,6 +60,18 @@ func prepareStateDir(store *agent.Store) error {
 		return err
 	}
 
+	// A state path set for development is left as it is: its folder may be
+	// anyone's.
+	if os.Getenv("VIETGARA_AGENT_STATE") != "" {
+		return store.EnsureDir()
+	}
+
+	// The VietGara folder too: its owner could otherwise replace the agent
+	// folder inside it.
+	if err := protect(filepath.Dir(filepath.Dir(store.Path)), adminOnlySDDL); err != nil {
+		return err
+	}
+
 	return protect(filepath.Dir(store.Path), adminOnlySDDL)
 }
 
@@ -355,7 +367,7 @@ func (h *handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 			if err != nil {
 				h.log.Error("the agent stopped", "error", err)
 
-				return false, 1
+				return true, 1 // a service-specific exit code
 			}
 
 			return false, 0

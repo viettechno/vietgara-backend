@@ -191,7 +191,10 @@ func (s *PostgresAgentStore) CompletePairing(
 
 // SetConnection records the connection and its first heartbeat.
 func (s *PostgresAgentStore) SetConnection(ctx context.Context, a usecase.AgentSession) error {
-	tag, err := s.q(ctx).Exec(ctx, `UPDATE print_agents SET connection_id = $4, connected_at = now(), last_seen_at = now()
+	// connected_at is the clock when the row is written (after any MarkSent
+	// it waited for), not the transaction's start: a job marked sent just
+	// before is then sent again on this connection, never lost.
+	tag, err := s.q(ctx).Exec(ctx, `UPDATE print_agents SET connection_id = $4, connected_at = clock_timestamp(), last_seen_at = now()
 		WHERE garage_id = $1 AND id = $2 AND key_hash = $3`, a.GarageID, a.AgentID, a.KeyHash, a.ConnectionID)
 	if err != nil {
 		return fmt.Errorf("print agent connection: %w", err)
@@ -362,7 +365,7 @@ func (s *PostgresAgentStore) MarkSent(ctx context.Context, a usecase.AgentSessio
 	if _, err := s.q(ctx).Exec(ctx, `
 		UPDATE print_jobs SET status = 'sent', sent_at = now()
 		WHERE garage_id = $1 AND agent_id = $2 AND id = ANY($3::uuid[]) AND status IN ('queued', 'sent')
-		  AND EXISTS (SELECT 1 FROM print_agents a WHERE a.garage_id = $1 AND a.id = $2 AND a.connection_id = $4)`,
+		  AND EXISTS (SELECT 1 FROM print_agents a WHERE a.garage_id = $1 AND a.id = $2 AND a.connection_id = $4 FOR SHARE)`,
 		a.GarageID, a.AgentID, ids, a.ConnectionID); err != nil {
 		return fmt.Errorf("mark print jobs sent: %w", err)
 	}

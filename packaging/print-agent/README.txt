@@ -13,7 +13,8 @@ Cài đặt (Windows 10 hoặc 11):
         cd C:\VietGara
         vietgara-agent.exe setup ABCD-EFGH
     (thay ABCD-EFGH bằng mã của bạn; trang ghép nối hiện sẵn lệnh đầy đủ).
- 4. Tác nhân chạy thành dịch vụ "VietGara Print Agent", tự khởi động cùng máy.
+ 4. Tác nhân được chép vào C:\Program Files\VietGara và chạy thành dịch vụ
+    "VietGara Print Agent", tự khởi động cùng máy. Thư mục giải nén có thể xoá.
 
 Các lệnh khác: vietgara-agent.exe status | uninstall | run | help
 Nhật ký: C:\ProgramData\VietGara\agent\agent.log

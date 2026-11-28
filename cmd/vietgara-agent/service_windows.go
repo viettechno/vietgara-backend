@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -58,7 +60,35 @@ func prepareStateDir(store *agent.Store) error {
 		return err
 	}
 
-	sd, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	return protect(filepath.Dir(store.Path), adminOnlySDDL)
+}
+
+// The access lists of the agent's folders: the state, readable by the system
+// and the administrators only; the program, which the service runs as SYSTEM,
+// writable by them only and readable by every user. The owner is always the
+// administrators: an owner may change an access list, so a folder a user made
+// first must not stay that user's.
+const (
+	adminOnlySDDL = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+	programSDDL   = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;BU)"
+)
+
+// protect gives a folder its owner and protected access list.
+func protect(dir, sddl string) error {
+	if !windows.GetCurrentProcessToken().IsElevated() {
+		return errAdministrator
+	}
+
+	if err := os.MkdirAll(dir, 0o700); err != nil { //nolint:gosec // the agent's own folders under ProgramData and ProgramFiles
+		return fmt.Errorf("create %s: %w", dir, err)
+	}
+
+	sd, err := windows.SecurityDescriptorFromString(sddl)
+	if err != nil {
+		return fmt.Errorf("access list: %w", err)
+	}
+
+	owner, _, err := sd.Owner()
 	if err != nil {
 		return fmt.Errorf("access list: %w", err)
 	}
@@ -68,25 +98,85 @@ func prepareStateDir(store *agent.Store) error {
 		return fmt.Errorf("access list: %w", err)
 	}
 
-	err = windows.SetNamedSecurityInfo(filepath.Dir(store.Path), windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+	err = windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
+		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
+		owner, nil, dacl, nil)
 	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 		return errAdministrator
 	}
 
 	if err != nil {
-		return fmt.Errorf("protect %s: %w", filepath.Dir(store.Path), err)
+		return fmt.Errorf("protect %s: %w", dir, err)
+	}
+
+	return nil
+}
+
+// installProgram copies the agent and SumatraPDF into %ProgramFiles%\VietGara,
+// which only the administrators can write, and returns the agent's path
+// there: the service runs as SYSTEM and must never run a file that any user
+// could replace (the zip is usually extracted into Downloads).
+func installProgram() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("find the agent: %w", err)
+	}
+
+	base := os.Getenv("ProgramFiles")
+	if base == "" {
+		base = `C:\Program Files`
+	}
+
+	dir := filepath.Join(base, "VietGara")
+	if err := protect(dir, programSDDL); err != nil {
+		return "", err
+	}
+
+	dest := filepath.Join(dir, "vietgara-agent.exe")
+	if strings.EqualFold(filepath.Clean(exe), dest) {
+		return dest, nil // run from the installed copy
+	}
+
+	for _, name := range []string{"vietgara-agent.exe", "SumatraPDF.exe"} {
+		from := filepath.Join(filepath.Dir(exe), name)
+		if name == "vietgara-agent.exe" {
+			from = exe
+		}
+
+		if err := copyFile(from, filepath.Join(dir, name)); err != nil {
+			return "", err
+		}
+	}
+
+	return dest, nil
+}
+
+func copyFile(from, to string) error {
+	src, err := os.Open(from) //nolint:gosec // the agent's own files, next to it
+	if err != nil {
+		return fmt.Errorf("copy %s: %w", from, err)
+	}
+	defer func() { _ = src.Close() }()
+
+	dst, err := os.Create(to) //nolint:gosec // %ProgramFiles%\VietGara, made above
+	if err != nil {
+		return fmt.Errorf("copy to %s: %w", to, err)
+	}
+
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = dst.Close()
+
+		return fmt.Errorf("copy to %s: %w", to, err)
+	}
+
+	if err := dst.Close(); err != nil {
+		return fmt.Errorf("copy to %s: %w", to, err)
 	}
 
 	return nil
 }
 
 func installService(out io.Writer) error {
-	exe, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("find the agent: %w", err)
-	}
-
 	m, err := mgr.Connect()
 	if err != nil {
 		return errAdministrator
@@ -95,37 +185,18 @@ func installService(out io.Writer) error {
 
 	s, err := m.OpenService(serviceName)
 	if err == nil {
-		// Installed already (a new pairing, or a new version extracted
-		// elsewhere): restart it from this executable with the new key.
 		defer func() { _ = s.Close() }()
 
-		_, _ = s.Control(svc.Stop)
-		waitStopped(s)
-
-		cfg, err := s.Config()
-		if err != nil {
-			return fmt.Errorf("read the service: %w", err)
-		}
-
-		cfg.BinaryPathName = exe
-		if err := s.UpdateConfig(cfg); err != nil {
-			return fmt.Errorf("update the service: %w", err)
-		}
+		err = updateService(s)
 	} else {
-		s, err = m.CreateService(serviceName, exe, mgr.Config{
-			DisplayName: serviceDisplay, StartType: mgr.StartAutomatic,
-			Description: "Prints the documents of VietGara on this PC's printers.",
-		})
-		if err != nil {
-			return fmt.Errorf("install the service: %w", err)
+		s, err = createService(m)
+		if s != nil {
+			defer func() { _ = s.Close() }()
 		}
-		defer func() { _ = s.Close() }()
+	}
 
-		_ = s.SetRecoveryActions([]mgr.RecoveryAction{
-			{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
-			{Type: mgr.ServiceRestart, Delay: time.Minute},
-			{Type: mgr.ServiceRestart, Delay: 5 * time.Minute},
-		}, uint32((24 * time.Hour).Seconds()))
+	if err != nil {
+		return err
 	}
 
 	if err := s.Start(); err != nil {
@@ -135,6 +206,56 @@ func installService(out io.Writer) error {
 	say(out, "Đã cài và chạy dịch vụ \"%s\": tác nhân tự chạy khi bật máy.", serviceDisplay)
 
 	return nil
+}
+
+// updateService points the installed service (a new pairing, or a new
+// version extracted elsewhere) at the installed program, after it stops.
+func updateService(s *mgr.Service) error {
+	_, _ = s.Control(svc.Stop)
+	waitStopped(s)
+
+	exe, err := installProgram()
+	if err != nil {
+		return err
+	}
+
+	cfg, err := s.Config()
+	if err != nil {
+		return fmt.Errorf("read the service: %w", err)
+	}
+
+	// Quoted: "C:\Program Files\..." has a space (CreateService quotes it itself).
+	cfg.BinaryPathName = syscall.EscapeArg(exe)
+	if err := s.UpdateConfig(cfg); err != nil {
+		return fmt.Errorf("update the service: %w", err)
+	}
+
+	return nil
+}
+
+// createService installs the program and creates the service, restarted
+// when it fails.
+func createService(m *mgr.Mgr) (*mgr.Service, error) {
+	exe, err := installProgram()
+	if err != nil {
+		return nil, err
+	}
+
+	s, err := m.CreateService(serviceName, exe, mgr.Config{
+		DisplayName: serviceDisplay, StartType: mgr.StartAutomatic,
+		Description: "Prints the documents of VietGara on this PC's printers.",
+	})
+	if err != nil {
+		return nil, fmt.Errorf("install the service: %w", err)
+	}
+
+	_ = s.SetRecoveryActions([]mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: time.Minute},
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Minute},
+	}, uint32((24 * time.Hour).Seconds()))
+
+	return s, nil
 }
 
 func uninstallService(out io.Writer) error {

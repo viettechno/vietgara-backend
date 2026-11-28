@@ -284,13 +284,15 @@ func (h *AgentHub) handle(ctx context.Context, s usecase.AgentSession, msg proto
 	}
 }
 
+// write sends a message within WriteTimeout plus a second for each 32 KiB, so
+// that a large document still gets through a slow line (256 kbit/s).
 func (h *AgentHub) write(ctx context.Context, c *websocket.Conn, msg protocol.Message) error {
 	data, err := json.Marshal(msg)
 	if err != nil {
 		return err //nolint:wrapcheck // a message always encodes
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, h.WriteTimeout)
+	ctx, cancel := context.WithTimeout(ctx, h.WriteTimeout+time.Duration(len(data)/(32<<10))*time.Second)
 	defer cancel()
 
 	return c.Write(ctx, websocket.MessageText, data) //nolint:wrapcheck // the connection's end

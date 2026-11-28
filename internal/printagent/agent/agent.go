@@ -181,7 +181,9 @@ func (a *Agent) connect(ctx context.Context, st State) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	jobs := make(chan protocol.Job, 32)
+	// Room for a whole backlog: the reader must never block, since pings are
+	// answered only while it reads (the jobs of an hour on one PC).
+	jobs := make(chan protocol.Job, 1024)
 
 	var wg sync.WaitGroup
 

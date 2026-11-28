@@ -3,6 +3,8 @@
 
 DROP TABLE public.print_jobs;
 
+ALTER TABLE ONLY public.garage_printers DROP CONSTRAINT garage_printers_garage_id_id_key;
+
 ALTER TABLE public.garage_printers NO FORCE ROW LEVEL SECURITY;
 DELETE FROM public.garage_printers WHERE protocol = 'agent';
 ALTER TABLE public.garage_printers FORCE ROW LEVEL SECURITY;

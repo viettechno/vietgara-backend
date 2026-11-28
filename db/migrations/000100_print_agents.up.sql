@@ -155,8 +155,14 @@ ALTER TABLE ONLY public.print_jobs
 ALTER TABLE ONLY public.print_jobs
     ADD CONSTRAINT print_jobs_agent_fkey FOREIGN KEY (garage_id, agent_id) REFERENCES public.print_agents(garage_id, id) ON DELETE CASCADE;
 
+-- The printer with its garage too: a job of one garage never names another
+-- garage's printer. Deleting the printer keeps the job (it prints on the queue
+-- it copied) and forgets the printer only.
+ALTER TABLE ONLY public.garage_printers
+    ADD CONSTRAINT garage_printers_garage_id_id_key UNIQUE (garage_id, id);
+
 ALTER TABLE ONLY public.print_jobs
-    ADD CONSTRAINT print_jobs_printer_id_fkey FOREIGN KEY (printer_id) REFERENCES public.garage_printers(id) ON DELETE SET NULL;
+    ADD CONSTRAINT print_jobs_printer_fkey FOREIGN KEY (garage_id, printer_id) REFERENCES public.garage_printers(garage_id, id) ON DELETE SET NULL (printer_id);
 
 CREATE INDEX idx_print_jobs_pending ON public.print_jobs USING btree (agent_id, created_at) WHERE ((status)::text = ANY ((ARRAY['queued'::character varying, 'sent'::character varying])::text[]));
 

@@ -2,6 +2,7 @@ package usecase_test
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ import (
 type fakeAdminRepo struct {
 	mu       sync.Mutex
 	byID     map[string]*domain.Request
-	cutoff   time.Time
+	purged   bool
 	err      error
 	updateE  error
 	purgeErr error
@@ -49,12 +50,17 @@ func (f *fakeAdminRepo) Get(_ context.Context, id string) (*domain.Request, erro
 	return &c, nil
 }
 
-func (f *fakeAdminRepo) Update(_ context.Context, id string, u domain.Update, actor string, now time.Time) error {
+func (f *fakeAdminRepo) Update(_ context.Context, id string, u domain.Update, actor string, now time.Time) (domain.Status, string, error) {
 	if f.updateE != nil {
-		return f.updateE
+		return "", "", f.updateE
 	}
 
-	r := f.byID[id]
+	r, ok := f.byID[id]
+	if !ok {
+		return "", "", domain.ErrNotFound
+	}
+
+	status, note := r.Status, r.Note
 	r.Status = u.Status
 
 	if u.Note != nil {
@@ -63,14 +69,14 @@ func (f *fakeAdminRepo) Update(_ context.Context, id string, u domain.Update, ac
 
 	r.UpdatedByName, r.UpdatedAt = actor, &now
 
-	return nil
+	return status, note, nil
 }
 
-func (f *fakeAdminRepo) Purge(_ context.Context, cutoff time.Time) (int, error) {
+func (f *fakeAdminRepo) Purge(context.Context) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	f.cutoff = cutoff
+	f.purged = true
 
 	return 2, f.purgeErr
 }
@@ -110,6 +116,14 @@ func TestAdminUpdate(t *testing.T) {
 	require.Len(t, log.entries, 1)
 	assert.Equal(t, "contact_request.updated", log.entries[0].Action)
 	assert.Equal(t, "r1", log.entries[0].EntityID)
+	assert.JSONEq(t, `{"status":"new","hasNote":true}`, mustJSON(t, log.entries[0].Before))
+	assert.JSONEq(t, `{"status":"handled","hasNote":true}`, mustJSON(t, log.entries[0].After), "the note is kept")
+
+	callNote := "Đã gọi anh A số 0938038621"
+	_, err = uc.Update(ctx, "r1", domain.Update{Status: domain.StatusHandled, Note: &callNote})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"status":"handled","hasNote":true,"noteChanged":true}`, mustJSON(t, log.entries[1].After),
+		"the log says the note changed, never what it says")
 
 	_, err = uc.Update(ctx, "r1", domain.Update{})
 	assert.Equal(t, apperror.CodeInvalidArgument, code(t, err))
@@ -141,7 +155,7 @@ func TestAdminListAndPurge(t *testing.T) {
 	n, err := uc.Purge(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 2, n)
-	assert.WithinDuration(t, time.Now().AddDate(-1, 0, 0), repo.cutoff, time.Minute, "12 months back")
+	assert.True(t, repo.purged)
 
 	repo.err, repo.purgeErr = errBoom, errBoom
 	_, err = uc.List(ctx, "", usecase.Page{Page: 1, PageSize: 20})
@@ -160,13 +174,28 @@ func TestAdminSchedulePurge(t *testing.T) {
 	repo := &fakeAdminRepo{}
 	uc := usecase.NewAdmin(repo, &fakeAudit{})
 	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
 
-	uc.SchedulePurge(ctx, time.Hour)
+	go func() {
+		uc.SchedulePurge(ctx, time.Hour)
+		close(done)
+	}()
+
 	assert.Eventually(t, func() bool {
 		repo.mu.Lock()
 		defer repo.mu.Unlock()
 
-		return !repo.cutoff.IsZero()
+		return repo.purged
 	}, 5*time.Second, 10*time.Millisecond, "a purge runs at once")
 	cancel()
+	<-done
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+
+	raw, err := json.Marshal(v)
+	require.NoError(t, err)
+
+	return string(raw)
 }

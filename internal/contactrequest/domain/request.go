@@ -82,9 +82,6 @@ const RetentionMonths = 12
 // DeleteAt is when the request will be deleted.
 func (r *Request) DeleteAt() time.Time { return r.CreatedAt.AddDate(0, RetentionMonths, 0) }
 
-// PurgeCutoff is the creation time before which a request is deleted at now.
-func PurgeCutoff(now time.Time) time.Time { return now.AddDate(0, -RetentionMonths, 0) }
-
 // Update is what staff change on a request: its status and, when Note is
 // set, its note.
 type Update struct {
@@ -96,8 +93,8 @@ type Update struct {
 const maxNote = 1000
 
 // Validate checks an update: a known status, and a note without control
-// characters but new lines.
-func (u Update) Validate() error {
+// characters but tabs and line breaks (a Windows line break becomes "\n").
+func (u *Update) Validate() error {
 	if u.Status != StatusNew && u.Status != StatusHandled {
 		return apperror.Validation("status", apperror.IssueInvalid, "status is new or handled")
 	}
@@ -106,11 +103,14 @@ func (u Update) Validate() error {
 		return nil
 	}
 
+	note := strings.ReplaceAll(*u.Note, "\r\n", "\n")
+	u.Note = &note
+
 	if utf8.RuneCountInString(*u.Note) > maxNote {
 		return apperror.Validation("note", apperror.IssueTooLong, "a note is at most 1,000 characters")
 	}
 
-	if strings.ContainsFunc(*u.Note, func(r rune) bool { return unicode.IsControl(r) && r != '\n' }) {
+	if strings.ContainsFunc(*u.Note, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) {
 		return apperror.Validation("note", apperror.IssueInvalid, "a note has no control characters")
 	}
 

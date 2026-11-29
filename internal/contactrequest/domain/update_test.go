@@ -16,17 +16,27 @@ func TestUpdateValidate(t *testing.T) {
 
 	note := func(s string) *string { return &s }
 
-	require.NoError(t, domain.Update{Status: domain.StatusNew}.Validate())
-	require.NoError(t, domain.Update{Status: domain.StatusHandled, Note: note("Đã gọi lại\nhẹn demo")}.Validate())
-	require.NoError(t, domain.Update{Status: domain.StatusHandled, Note: note(strings.Repeat("a", 1000))}.Validate())
+	for _, u := range []domain.Update{
+		{Status: domain.StatusNew},
+		{Status: domain.StatusHandled, Note: note("Đã gọi lại\nhẹn demo")},
+		{Status: domain.StatusHandled, Note: note("Gọi lại\tlúc 9h")},
+		{Status: domain.StatusHandled, Note: note(strings.Repeat("a", 1000))},
+	} {
+		require.NoError(t, u.Validate())
+	}
+
+	crlf := domain.Update{Status: domain.StatusHandled, Note: note("Gọi lại\r\nhẹn demo")}
+	require.NoError(t, crlf.Validate())
+	assert.Equal(t, "Gọi lại\nhẹn demo", *crlf.Note, "a Windows line break becomes a new line")
 
 	for name, u := range map[string]domain.Update{
 		"no status":         {},
 		"an unknown status": {Status: "archived"},
 		"a long note":       {Status: domain.StatusNew, Note: note(strings.Repeat("a", 1001))},
 		"a control":         {Status: domain.StatusNew, Note: note("a\x07b")},
+		"a lone return":     {Status: domain.StatusNew, Note: note("a\rb")},
 	} {
-		require.Error(t, u.Validate(), name)
+		require.Error(t, (&u).Validate(), name)
 	}
 }
 
@@ -36,5 +46,4 @@ func TestRetention(t *testing.T) {
 	sent := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
 	r := domain.Request{CreatedAt: sent}
 	assert.Equal(t, time.Date(2027, 11, 29, 10, 0, 0, 0, time.UTC), r.DeleteAt())
-	assert.Equal(t, time.Date(2025, 11, 29, 10, 0, 0, 0, time.UTC), domain.PurgeCutoff(sent))
 }

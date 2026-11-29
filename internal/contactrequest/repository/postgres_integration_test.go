@@ -98,7 +98,10 @@ func TestContactRequestsForStaff(t *testing.T) {
 
 	note := "Đã gọi lại, hẹn demo 3/12"
 	now := time.Now().UTC().Truncate(time.Second)
-	require.NoError(t, repo.Update(ctx, recent.ID, domain.Update{Status: domain.StatusHandled, Note: &note}, staff, now))
+	status, before, err := repo.Update(ctx, recent.ID, domain.Update{Status: domain.StatusHandled, Note: &note}, staff, now)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusNew, status)
+	assert.Empty(t, before)
 
 	got, err := repo.Get(ctx, recent.ID)
 	require.NoError(t, err)
@@ -108,13 +111,18 @@ func TestContactRequestsForStaff(t *testing.T) {
 	require.NotNil(t, got.UpdatedAt)
 	assert.WithinDuration(t, now, *got.UpdatedAt, time.Second)
 
-	require.NoError(t, repo.Update(ctx, recent.ID, domain.Update{Status: domain.StatusNew}, staff, now))
+	status, before, err = repo.Update(ctx, recent.ID, domain.Update{Status: domain.StatusNew}, staff, now)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusHandled, status, "the status it had")
+	assert.Equal(t, note, before, "the note it had")
+
 	got, err = repo.Get(ctx, recent.ID)
 	require.NoError(t, err)
 	assert.Equal(t, note, got.Note, "a status change keeps the note")
 
 	empty := ""
-	require.NoError(t, repo.Update(ctx, recent.ID, domain.Update{Status: domain.StatusHandled, Note: &empty}, staff, now))
+	_, _, err = repo.Update(ctx, recent.ID, domain.Update{Status: domain.StatusHandled, Note: &empty}, staff, now)
+	require.NoError(t, err)
 	got, err = repo.Get(ctx, recent.ID)
 	require.NoError(t, err)
 	assert.Empty(t, got.Note, "an empty note clears it")
@@ -129,10 +137,14 @@ func TestContactRequestsForStaff(t *testing.T) {
 	require.ErrorIs(t, err, domain.ErrNotFound)
 	_, err = repo.Get(ctx, "not-a-uuid")
 	require.ErrorIs(t, err, domain.ErrNotFound)
-	require.ErrorIs(t, repo.Update(ctx, uuid.NewString(), domain.Update{Status: domain.StatusNew}, staff, now), domain.ErrNotFound)
-	require.ErrorIs(t, repo.Update(ctx, "x", domain.Update{Status: domain.StatusNew}, staff, now), domain.ErrNotFound)
+	_, _, err = repo.Update(ctx, uuid.NewString(), domain.Update{Status: domain.StatusNew}, staff, now)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	_, _, err = repo.Update(ctx, "x", domain.Update{Status: domain.StatusNew}, staff, now)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	_, err = repo.Get(ctx, "{"+recent.ID+"}")
+	require.NoError(t, err, "the brace form of an id is read, not refused by the driver")
 
-	deleted, err := repo.Purge(ctx, domain.PurgeCutoff(time.Now()))
+	deleted, err := repo.Purge(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 1, deleted, "only the request older than 12 months")
 

@@ -81,10 +81,17 @@ func (r *PostgresRepository) List(ctx context.Context, status domain.Status, lim
 		return nil, 0, 0, fmt.Errorf("count contact requests: %w", err)
 	}
 
+	// A filter is written out only when given, so the planner can use the
+	// (status, created_at) index.
+	where, args := "", []any{limit, offset}
+	if status != "" {
+		where, args = "WHERE c.status = $3", append(args, string(status))
+	}
+
 	rows, err := q.Query(ctx, selectRequests+`
-		WHERE $1 = '' OR c.status = $1
+		`+where+`
 		ORDER BY c.created_at DESC, c.id
-		LIMIT $2 OFFSET $3`, string(status), limit, offset)
+		LIMIT $1 OFFSET $2`, args...)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("list contact requests: %w", err)
 	}
@@ -110,11 +117,12 @@ func (r *PostgresRepository) List(ctx context.Context, status domain.Status, lim
 
 // Get reads one request, before an update; ErrNotFound when there is none.
 func (r *PostgresRepository) Get(ctx context.Context, id string) (*domain.Request, error) {
-	if uuid.Validate(id) != nil {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
 		return nil, domain.ErrNotFound
 	}
 
-	req, err := scanRequest(platformdb.QuerierFromContext(ctx, r.pool).QueryRow(ctx, selectRequests+` WHERE c.id = $1`, id))
+	req, err := scanRequest(platformdb.QuerierFromContext(ctx, r.pool).QueryRow(ctx, selectRequests+` WHERE c.id = $1`, parsed.String()))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrNotFound
 	}
@@ -123,33 +131,43 @@ func (r *PostgresRepository) Get(ctx context.Context, id string) (*domain.Reques
 }
 
 // Update sets a request's status and, when given, its note, as changed by
-// actor now.
-func (r *PostgresRepository) Update(ctx context.Context, id string, u domain.Update, actor string, now time.Time) error {
-	if uuid.Validate(id) != nil {
-		return domain.ErrNotFound
-	}
-
-	tag, err := platformdb.QuerierFromContext(ctx, r.pool).Exec(ctx, `
-		UPDATE contact_requests
-		SET status = $2, note = CASE WHEN $3 THEN NULLIF($4, '') ELSE note END,
-		    staff_updated_by = NULLIF($5, '')::uuid, staff_updated_at = $6
-		WHERE id = $1`, id, string(u.Status), u.Note != nil, ptrValue(u.Note), actor, now)
+// actor now, and returns the status and note it had: the row is locked while
+// they are read, so a concurrent change cannot slip in between.
+func (r *PostgresRepository) Update(
+	ctx context.Context, id string, u domain.Update, actor string, now time.Time,
+) (domain.Status, string, error) {
+	parsed, err := uuid.Parse(id)
 	if err != nil {
-		return fmt.Errorf("update contact request: %w", err)
+		return "", "", domain.ErrNotFound
 	}
 
-	if tag.RowsAffected() == 0 {
-		return domain.ErrNotFound
+	var status, note string
+
+	err = platformdb.QuerierFromContext(ctx, r.pool).QueryRow(ctx, `
+		UPDATE contact_requests c
+		SET status = $2, note = CASE WHEN $3 THEN NULLIF($4, '') ELSE c.note END,
+		    staff_updated_by = NULLIF($5, '')::uuid, staff_updated_at = $6
+		FROM (SELECT id, status, note FROM contact_requests WHERE id = $1 FOR UPDATE) old
+		WHERE c.id = old.id
+		RETURNING old.status, COALESCE(old.note, '')`,
+		parsed.String(), string(u.Status), u.Note != nil, ptrValue(u.Note), actor, now).Scan(&status, &note)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", domain.ErrNotFound
 	}
 
-	return nil
+	if err != nil {
+		return "", "", fmt.Errorf("update contact request: %w", err)
+	}
+
+	return domain.Status(status), note, nil
 }
 
-// Purge deletes the requests sent before cutoff and returns how many.
-func (r *PostgresRepository) Purge(ctx context.Context, cutoff time.Time) (int, error) {
+// Purge deletes the requests older than the retention period and returns how
+// many; the database function fixes the period.
+func (r *PostgresRepository) Purge(ctx context.Context) (int, error) {
 	var n int
 
-	if err := platformdb.QuerierFromContext(ctx, r.pool).QueryRow(ctx, `SELECT purge_contact_requests($1)`, cutoff).Scan(&n); err != nil {
+	if err := platformdb.QuerierFromContext(ctx, r.pool).QueryRow(ctx, `SELECT purge_contact_requests()`).Scan(&n); err != nil {
 		return 0, fmt.Errorf("purge contact requests: %w", err)
 	}
 

@@ -57,7 +57,12 @@ func (s *AdminServer) ListContactRequests(
 
 	size = min(size, maxPageSize)
 
-	res, err := s.uc.List(ctx, statusFromProto[req.GetStatus()], usecase.Page{Page: page, PageSize: size})
+	status, known := statusFromProto[req.GetStatus()]
+	if !known && req.GetStatus() != platformv1.ContactRequestStatus_CONTACT_REQUEST_STATUS_UNSPECIFIED {
+		return nil, apperror.ToGRPCError(apperror.Validation("status", apperror.IssueInvalid, "status is new or handled"))
+	}
+
+	res, err := s.uc.List(ctx, status, usecase.Page{Page: page, PageSize: size})
 	if err != nil {
 		return nil, apperror.ToGRPCError(err)
 	}

@@ -23,9 +23,12 @@ type AdminRepository interface {
 	List(ctx context.Context, status domain.Status, limit, offset int) ([]*domain.Request, int, int, error)
 	// Get returns domain.ErrNotFound when there is no such request.
 	Get(ctx context.Context, id string) (*domain.Request, error)
-	Update(ctx context.Context, id string, u domain.Update, actor string, now time.Time) error
-	// Purge deletes the requests sent before cutoff and returns how many.
-	Purge(ctx context.Context, cutoff time.Time) (int, error)
+	// Update returns the status and note the request had before, read under
+	// a row lock; domain.ErrNotFound when there is no such request.
+	Update(ctx context.Context, id string, u domain.Update, actor string, now time.Time) (domain.Status, string, error)
+	// Purge deletes the requests older than the retention period and returns
+	// how many.
+	Purge(ctx context.Context) (int, error)
 }
 
 // AuditLogger records a change in the audit log, in the request's
@@ -66,11 +69,14 @@ func (a *Admin) List(ctx context.Context, status domain.Status, page Page) (List
 	return ListResult{Requests: list, Total: total, NewCount: newCount}, nil
 }
 
-// auditState is what the audit log keeps of a request: how it was handled,
-// never what the visitor wrote.
+// auditState is what the audit log keeps of a request: its status and
+// whether it has a note. Never the note's text, which often repeats the
+// visitor's details and would outlive the request in the log (CS-05), nor
+// what the visitor wrote.
 type auditState struct {
-	Status domain.Status `json:"status"`
-	Note   string        `json:"note,omitempty"`
+	Status      domain.Status `json:"status"`
+	HasNote     bool          `json:"hasNote"`
+	NoteChanged bool          `json:"noteChanged,omitempty"`
 }
 
 // Update sets a request's status and note, and records the change.
@@ -79,12 +85,8 @@ func (a *Admin) Update(ctx context.Context, id string, u domain.Update) (*domain
 		return nil, err
 	}
 
-	before, err := a.repo.Get(ctx, id)
+	beforeStatus, beforeNote, err := a.repo.Update(ctx, id, u, middleware.UserID(ctx), a.now().UTC())
 	if err != nil {
-		return nil, notFound("read contact request", err)
-	}
-
-	if err := a.repo.Update(ctx, id, u, middleware.UserID(ctx), a.now().UTC()); err != nil {
 		return nil, notFound("update contact request", err)
 	}
 
@@ -95,7 +97,9 @@ func (a *Admin) Update(ctx context.Context, id string, u domain.Update) (*domain
 
 	if err := a.audit.Record(ctx, audit.Entry{
 		Actor: middleware.UserID(ctx), Action: "contact_request.updated", EntityType: "contact_request", EntityID: id,
-		Before: auditState{before.Status, before.Note}, After: auditState{after.Status, after.Note}, IP: middleware.ClientIP(ctx),
+		Before: auditState{Status: beforeStatus, HasNote: beforeNote != ""},
+		After:  auditState{Status: after.Status, HasNote: after.Note != "", NoteChanged: after.Note != beforeNote},
+		IP:     middleware.ClientIP(ctx),
 	}); err != nil {
 		return nil, apperror.Internal("audit contact request", err)
 	}
@@ -105,7 +109,7 @@ func (a *Admin) Update(ctx context.Context, id string, u domain.Update) (*domain
 
 // Purge deletes the requests older than the retention period.
 func (a *Admin) Purge(ctx context.Context) (int, error) {
-	n, err := a.repo.Purge(ctx, domain.PurgeCutoff(a.now().UTC()))
+	n, err := a.repo.Purge(ctx)
 	if err != nil {
 		return 0, apperror.Internal("purge contact requests", err)
 	}
@@ -113,26 +117,25 @@ func (a *Admin) Purge(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// SchedulePurge purges once now and then every interval until ctx ends.
+// SchedulePurge purges once now and then every interval until ctx ends. It
+// blocks: run it as a worker.
 func (a *Admin) SchedulePurge(ctx context.Context, interval time.Duration) {
-	go func() {
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
 
-		for {
-			if n, err := a.Purge(ctx); err != nil && ctx.Err() == nil {
-				slog.Error("contact requests: purge failed", "error", err)
-			} else if n > 0 {
-				slog.Info("contact requests: purged", "deleted", n)
-			}
-
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-			}
+	for {
+		if n, err := a.Purge(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("contact requests: purge failed", "error", err)
+		} else if n > 0 {
+			slog.Info("contact requests: purged", "deleted", n)
 		}
-	}()
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func notFound(op string, err error) error {

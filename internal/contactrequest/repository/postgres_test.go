@@ -41,10 +41,17 @@ func TestStaffQueries(t *testing.T) {
 		ExpectQuery("FROM contact_requests c", dbtest.NewRows([]any{requestID}), nil).
 		ExpectQueryRow("WHERE c.id", dbtest.Row(row()...)).
 		ExpectQueryRow("WHERE c.id", dbtest.ErrRow(pgx.ErrNoRows)).
-		ExpectExec("UPDATE contact_requests", dbtest.Tag(1), nil).
-		WithArgs(func(args []any) { assert.Equal(t, []any{requestID, "handled", true, "x"}, args[:4]) }).
-		ExpectExec("UPDATE contact_requests", dbtest.Tag(0), nil).
-		ExpectExec("UPDATE contact_requests", dbtest.Tag(0), errBoom).
+		ExpectQueryRow("FOR UPDATE", dbtest.Row("new", "old note")).
+		WithArgs(func(args []any) {
+			assert.Equal(t, []any{requestID, "handled", true, "x"}, args[:4], "the canonical form of the id reaches the database")
+		}).
+		ExpectQueryRow("FOR UPDATE", dbtest.ErrRow(pgx.ErrNoRows)).
+		ExpectQueryRow("FOR UPDATE", dbtest.ErrRow(errBoom)).
+		ExpectQueryRow("count(*)", dbtest.Row(3, 1)).
+		ExpectQuery("WHERE c.status = $3", dbtest.NewRows(), nil).
+		ExpectQueryRow("count(*)", dbtest.Row(3, 1)).
+		ExpectQuery("ORDER BY", dbtest.NewRows(), nil).
+		WithArgs(func(args []any) { assert.Equal(t, []any{20, 0}, args, "no status filter") }).
 		ExpectQueryRow("purge_contact_requests", dbtest.Row(2)).
 		ExpectQueryRow("purge_contact_requests", dbtest.ErrRow(errBoom))
 	ctx := tx.Context(t.Context())
@@ -69,14 +76,25 @@ func TestStaffQueries(t *testing.T) {
 	require.ErrorIs(t, err, domain.ErrNotFound)
 
 	upd := domain.Update{Status: domain.StatusHandled, Note: &note}
-	require.NoError(t, repo.Update(ctx, requestID, upd, "", time.Now()))
-	require.ErrorIs(t, repo.Update(ctx, requestID, upd, "", time.Now()), domain.ErrNotFound)
-	require.ErrorIs(t, repo.Update(ctx, requestID, upd, "", time.Now()), errBoom)
+	status, before, err := repo.Update(ctx, "{"+requestID+"}", upd, "", time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusNew, status)
+	assert.Equal(t, "old note", before)
 
-	n, err := repo.Purge(ctx, time.Now())
+	_, _, err = repo.Update(ctx, requestID, upd, "", time.Now())
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	_, _, err = repo.Update(ctx, requestID, upd, "", time.Now())
+	require.ErrorIs(t, err, errBoom)
+
+	_, _, _, err = repo.List(ctx, domain.StatusNew, 20, 0)
+	require.NoError(t, err)
+	_, _, _, err = repo.List(ctx, "", 20, 0)
+	require.NoError(t, err)
+
+	n, err := repo.Purge(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 2, n)
 
-	_, err = repo.Purge(ctx, time.Now())
+	_, err = repo.Purge(ctx)
 	require.ErrorIs(t, err, errBoom)
 }

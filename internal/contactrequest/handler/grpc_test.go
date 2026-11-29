@@ -41,7 +41,9 @@ func (m *memRepo) Get(_ context.Context, id string) (*domain.Request, error) {
 	return &c, nil
 }
 
-func (m *memRepo) Update(_ context.Context, _ string, u domain.Update, _ string, now time.Time) error {
+func (m *memRepo) Update(_ context.Context, _ string, u domain.Update, _ string, now time.Time) (domain.Status, string, error) {
+	status, note := m.r.Status, m.r.Note
+
 	m.r.Status = u.Status
 	if u.Note != nil {
 		m.r.Note = *u.Note
@@ -49,10 +51,10 @@ func (m *memRepo) Update(_ context.Context, _ string, u domain.Update, _ string,
 
 	m.r.UpdatedByName, m.r.UpdatedAt = "Trần Hỗ Trợ", &now
 
-	return nil
+	return status, note, nil
 }
 
-func (m *memRepo) Purge(context.Context, time.Time) (int, error) { return 0, nil }
+func (m *memRepo) Purge(context.Context) (int, error) { return 0, nil }
 
 type noAudit struct{}
 
@@ -92,6 +94,9 @@ func TestContactRequestRPCs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.Status(""), repo.status, "unspecified lists every status")
 	assert.Equal(t, 20, repo.limit)
+
+	_, err = srv.ListContactRequests(ctx, &platformv1.ListContactRequestsRequest{Status: platformv1.ContactRequestStatus(99)})
+	assert.Equal(t, codes.InvalidArgument, status.Code(err), "an unknown status is refused, not read as every status")
 
 	note := "Đã gọi lại"
 	resp, err := srv.UpdateContactRequest(ctx, &platformv1.UpdateContactRequestRequest{

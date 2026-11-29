@@ -1,7 +1,7 @@
 -- Rolling back forgets how requests were handled. The two permission values
 -- stay in the enum (Postgres cannot drop one); grants of them are removed.
 
-DROP FUNCTION public.purge_contact_requests(timestamp with time zone);
+DROP FUNCTION public.purge_contact_requests();
 
 DROP INDEX public.idx_contact_requests_status_created;
 

@@ -66,6 +66,11 @@ func (s *PostgresTemplateStore) ListTemplates(ctx context.Context, garageID stri
 	return list, nil
 }
 
+// Template reads one template.
+func (s *PostgresTemplateStore) Template(ctx context.Context, garageID, id string) (usecase.PrintTemplate, error) {
+	return s.get(ctx, garageID, id)
+}
+
 func (s *PostgresTemplateStore) get(ctx context.Context, garageID, id string) (usecase.PrintTemplate, error) {
 	if uuid.Validate(id) != nil {
 		return usecase.PrintTemplate{}, usecase.ErrTemplateNotFound

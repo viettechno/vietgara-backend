@@ -197,3 +197,22 @@ func TestStateWithDesign(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, usecase.PrintState{FirstVersion: 2, FirstDesignID: templateID, Prints: 1}, state)
 }
+
+func TestTemplateStoreTemplate(t *testing.T) {
+	t.Parallel()
+
+	store := repository.NewPostgresTemplateStore(nil)
+	tx := dbtest.New(t).
+		ExpectQueryRow("FROM print_templates", dbtest.Row(templateRow()...)).
+		ExpectQueryRow("FROM print_templates", dbtest.ErrRow(pgx.ErrNoRows))
+	ctx := tx.Context(t.Context())
+
+	tpl, err := store.Template(ctx, garageID, templateID)
+	require.NoError(t, err)
+	assert.Equal(t, "Mẫu", tpl.Name)
+
+	_, err = store.Template(ctx, garageID, templateID)
+	require.ErrorIs(t, err, usecase.ErrTemplateNotFound)
+	_, err = store.Template(ctx, garageID, "x")
+	require.ErrorIs(t, err, usecase.ErrTemplateNotFound)
+}

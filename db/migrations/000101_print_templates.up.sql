@@ -99,3 +99,6 @@ ALTER TABLE public.print_log ADD COLUMN template_version_id uuid;
 
 ALTER TABLE ONLY public.print_log
     ADD CONSTRAINT print_log_template_version_fkey FOREIGN KEY (garage_id, template_version_id) REFERENCES public.print_template_versions(garage_id, id);
+
+-- The foreign key's lookup when a version is deleted (with its garage).
+CREATE INDEX idx_print_log_template_version ON public.print_log USING btree (garage_id, template_version_id) WHERE (template_version_id IS NOT NULL);

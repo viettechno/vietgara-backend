@@ -7,6 +7,8 @@ ALTER TABLE public.print_log NO FORCE ROW LEVEL SECURITY;
 UPDATE public.print_log SET template_version = 1 WHERE template_version_id IS NOT NULL;
 ALTER TABLE public.print_log FORCE ROW LEVEL SECURITY;
 
+DROP INDEX public.idx_print_log_template_version;
+
 ALTER TABLE public.print_log DROP CONSTRAINT print_log_template_version_fkey;
 
 ALTER TABLE public.print_log DROP COLUMN template_version_id;

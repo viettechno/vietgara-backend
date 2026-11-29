@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/viettechno/vietgara-backend/internal/document/design"
 	"github.com/viettechno/vietgara-backend/internal/document/printmodel"
@@ -26,6 +28,9 @@ var (
 	ErrTemplateTaken = errors.New("document: the garage has a template of that document on that paper")
 
 	errTemplatesNotWired = errors.New("the print template store is not set")
+	// errDesignGone means a print log row names a garage's version the use
+	// case cannot read: the store is not wired.
+	errDesignGone = errors.New("document: the print log names a garage's template, but no template store is set")
 )
 
 // PrintTemplate is a garage's template.
@@ -57,6 +62,8 @@ type TemplateVersion struct {
 // repository.PostgresTemplateStore, in the request's garage transaction.
 type TemplateStore interface {
 	ListTemplates(ctx context.Context, garageID string) ([]PrintTemplate, error)
+	// Template reads one template; ErrTemplateNotFound.
+	Template(ctx context.Context, garageID, id string) (PrintTemplate, error)
 	// CreateTemplate returns ErrTemplateTaken for a second template of a type
 	// and paper.
 	CreateTemplate(ctx context.Context, garageID string, t PrintTemplate) (PrintTemplate, error)
@@ -135,9 +142,9 @@ func (uc *DocumentUseCase) UpdatePrintTemplate(ctx context.Context, garageID, id
 		return PrintTemplate{}, err
 	}
 
-	current, err := uc.findTemplate(ctx, s, garageID, id)
+	current, err := s.Template(ctx, garageID, id)
 	if err != nil {
-		return PrintTemplate{}, err
+		return PrintTemplate{}, templateError("read print template", err)
 	}
 
 	t.Name = strings.TrimSpace(t.Name)
@@ -229,24 +236,9 @@ func (uc *DocumentUseCase) PreviewPrintTemplate(
 	return data, "application/pdf", nil
 }
 
-func (uc *DocumentUseCase) findTemplate(ctx context.Context, s TemplateStore, garageID, id string) (PrintTemplate, error) {
-	list, err := s.ListTemplates(ctx, garageID)
-	if err != nil {
-		return PrintTemplate{}, apperror.Internal("read print template", err)
-	}
-
-	for _, t := range list {
-		if t.ID == id {
-			return t, nil
-		}
-	}
-
-	return PrintTemplate{}, templateError("read print template", ErrTemplateNotFound)
-}
-
 func checkTemplate(t printmodel.DocumentType, name string, draft design.Layout) error {
-	if n := len([]rune(name)); n == 0 || n > 60 {
-		return apperror.Validation("name", apperror.IssueInvalid, "a template's name is 1 to 60 characters")
+	if n := utf8.RuneCountInString(name); n == 0 || n > 60 || strings.ContainsFunc(name, unicode.IsControl) {
+		return apperror.Validation("name", apperror.IssueInvalid, "a template's name is 1 to 60 characters, without control characters")
 	}
 
 	return draft.Validate(t)
@@ -269,7 +261,15 @@ func templateError(op string, err error) error {
 func (uc *DocumentUseCase) designedTemplate(
 	ctx context.Context, garageID string, t printmodel.DocumentType, paper printmodel.Paper, state PrintState,
 ) (render.Template, bool, error) {
-	if uc.Templates == nil || state.FirstVersion > 0 && state.FirstDesignID == "" {
+	if uc.Templates == nil {
+		if state.FirstDesignID != "" {
+			return render.Template{}, false, apperror.Internal("find template", errDesignGone)
+		}
+
+		return render.Template{}, false, nil
+	}
+
+	if state.FirstVersion > 0 && state.FirstDesignID == "" {
 		return render.Template{}, false, nil
 	}
 

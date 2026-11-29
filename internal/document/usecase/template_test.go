@@ -60,6 +60,15 @@ func (f *fakeTemplates) find(id string) (int, error) {
 	return 0, usecase.ErrTemplateNotFound
 }
 
+func (f *fakeTemplates) Template(_ context.Context, _, id string) (usecase.PrintTemplate, error) {
+	i, err := f.find(id)
+	if err != nil {
+		return usecase.PrintTemplate{}, err
+	}
+
+	return f.list[i], nil
+}
+
 func (f *fakeTemplates) UpdateTemplate(_ context.Context, _, id, name string, draft design.Layout) (usecase.PrintTemplate, error) {
 	i, err := f.find(id)
 	if err != nil {
@@ -166,11 +175,12 @@ func TestPrintTemplateLifecycle(t *testing.T) {
 	assertAppError(t, err, apperror.CodeAlreadyExists)
 
 	for name, tpl := range map[string]usecase.PrintTemplate{
-		"a label":         {Type: printmodel.TypeQuote, Paper: printmodel.Label5030, Name: "x", Draft: design.Default(printmodel.TypeQuote, printmodel.A4)},
-		"a repair order":  {Type: printmodel.TypeRepairOrder, Paper: printmodel.A4, Name: "x", Draft: design.Default(printmodel.TypeQuote, printmodel.A4)},
-		"no name":         {Type: printmodel.TypeQuote, Paper: printmodel.A5, Name: " ", Draft: design.Default(printmodel.TypeQuote, printmodel.A5)},
-		"a long name":     {Type: printmodel.TypeQuote, Paper: printmodel.A5, Name: string(bytes.Repeat([]byte("a"), 61)), Draft: design.Default(printmodel.TypeQuote, printmodel.A5)},
-		"an empty layout": {Type: printmodel.TypeQuote, Paper: printmodel.A5, Name: "x"},
+		"a label":             {Type: printmodel.TypeQuote, Paper: printmodel.Label5030, Name: "x", Draft: design.Default(printmodel.TypeQuote, printmodel.A4)},
+		"a repair order":      {Type: printmodel.TypeRepairOrder, Paper: printmodel.A4, Name: "x", Draft: design.Default(printmodel.TypeQuote, printmodel.A4)},
+		"no name":             {Type: printmodel.TypeQuote, Paper: printmodel.A5, Name: " ", Draft: design.Default(printmodel.TypeQuote, printmodel.A5)},
+		"a long name":         {Type: printmodel.TypeQuote, Paper: printmodel.A5, Name: string(bytes.Repeat([]byte("a"), 61)), Draft: design.Default(printmodel.TypeQuote, printmodel.A5)},
+		"an empty layout":     {Type: printmodel.TypeQuote, Paper: printmodel.A5, Name: "x"},
+		"a control character": {Type: printmodel.TypeQuote, Paper: printmodel.A5, Name: "Mẫu\x07", Draft: design.Default(printmodel.TypeQuote, printmodel.A5)},
 	} {
 		_, err := uc.CreatePrintTemplate(ctx, garageID, tpl)
 		assertAppError(t, err, apperror.CodeInvalidArgument)
@@ -328,4 +338,17 @@ func TestDefaultPrintLayout(t *testing.T) {
 
 	_, err = usecase.DefaultPrintLayout(printmodel.TypeQuote, printmodel.Label5030)
 	assertAppError(t, err, apperror.CodeInvalidArgument)
+}
+
+// TestReprintNeedsTheTemplateStore: a document first printed with a garage's
+// template is never reprinted with a built-in one of the same number.
+func TestReprintNeedsTheTemplateStore(t *testing.T) {
+	t.Parallel()
+
+	uc, d := newUseCase(t)
+	expectQuote(d)
+	d.Prints.log = []printRecord{{Type: printmodel.TypeQuote, DocumentID: quoteID, Paper: printmodel.A4, Version: 1, DesignID: "v-1"}}
+
+	_, err := uc.QuotePDF(t.Context(), garageID, quoteID, usecase.PrintOn(printmodel.A4))
+	assertAppError(t, err, apperror.CodeInternal)
 }

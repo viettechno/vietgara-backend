@@ -32,6 +32,14 @@ func (m *memTemplates) CreateTemplate(_ context.Context, _ string, t usecase.Pri
 	return t, nil
 }
 
+func (m *memTemplates) Template(_ context.Context, _, id string) (usecase.PrintTemplate, error) {
+	if len(m.list) == 0 || m.list[0].ID != id {
+		return usecase.PrintTemplate{}, usecase.ErrTemplateNotFound
+	}
+
+	return m.list[0], nil
+}
+
 func (m *memTemplates) UpdateTemplate(_ context.Context, _, id, name string, draft design.Layout) (usecase.PrintTemplate, error) {
 	if len(m.list) == 0 || m.list[0].ID != id {
 		return usecase.PrintTemplate{}, usecase.ErrTemplateNotFound

@@ -274,7 +274,7 @@ func Default(t printmodel.DocumentType, paper printmodel.Paper) Layout {
 
 	if t == printmodel.TypePaymentVoucher {
 		if !roll {
-			header.Fields = headerFields
+			header.Fields = slices.Clone(headerFields)
 		}
 
 		return Layout{Blocks: []Block{
@@ -292,7 +292,7 @@ func Default(t printmodel.DocumentType, paper printmodel.Paper) Layout {
 		header,
 		{Type: Title},
 		{Type: Info, Fields: []string{"customer", "vehicle", "bill_to", "status"}},
-		{Type: Items, Columns: itemColumns},
+		{Type: Items, Columns: slices.Clone(itemColumns)},
 		{Type: Totals},
 		{Type: Notes},
 	}}

@@ -338,21 +338,31 @@ func (p *page) notes(v view) {
 	}
 }
 
+// header draws the letterhead where the block is; the logo sits at the right
+// of its first lines and the text keeps clear of it.
 func (p *page) header(v view, b design.Block) {
 	pdf := p.pdf
+	top := pdf.GetY()
+	width := 0.0 // the text's width; 0 is the whole line
 
 	if b.ShowLogo && len(v.garage.Logo) > 0 {
-		drawLogo(pdf, p.lay, v.garage.Logo)
+		if logo := placeLogo(pdf, v.garage.Logo, p.lay.margin+p.content, top); logo > 0 {
+			width = p.content - logo - 4
+		}
 	}
 
 	a := alignOf(b.Align, "L")
 
 	pdf.SetFont(fontFamily, "B", p.size+6)
-	pdf.MultiCell(0, p.lineHeight()+3, v.garage.Name, "", a, false)
+	pdf.MultiCell(width, p.lineHeight()+3, v.garage.Name, "", a, false)
 	pdf.SetFont(fontFamily, "", p.size)
 
 	for _, line := range headerLines(v.garage, b.Fields) {
-		pdf.MultiCell(0, p.lineHeight(), line, "", a, false)
+		pdf.MultiCell(width, p.lineHeight(), line, "", a, false)
+	}
+
+	if width > 0 && pdf.GetY() < top+logoHeight {
+		pdf.SetY(top + logoHeight)
 	}
 
 	pdf.Ln(2)
@@ -421,32 +431,70 @@ func (p *page) items(v view, columns []string) {
 	}
 
 	h := p.lineHeight() + 2
+	headings := make([]string, len(columns))
+
+	for i, c := range columns {
+		headings[i] = columnHeadings[c]
+	}
 
 	pdf.Ln(2)
 	pdf.SetFont(fontFamily, "B", p.size)
 	pdf.SetFillColor(240, 240, 240)
 	pdf.SetTextColor(p.accent[0], p.accent[1], p.accent[2])
-
-	for i, c := range columns {
-		pdf.CellFormat(widths[i], h, columnHeadings[c], "1", 0, "L", true, 0, "")
-	}
-
+	p.tableRow(headings, columns, widths, h, true)
 	pdf.SetTextColor(0, 0, 0)
-	pdf.Ln(-1)
 	pdf.SetFont(fontFamily, "", p.size)
 
 	for _, line := range v.lines {
+		texts := make([]string, len(columns))
 		for i, c := range columns {
-			a := "R"
-			if c == design.ColumnDescription {
-				a = "L"
-			}
-
-			pdf.CellFormat(widths[i], h, cell(line, c), "1", 0, a, false, 0, "")
+			texts[i] = cell(line, c)
 		}
 
-		pdf.Ln(-1)
+		p.tableRow(texts, columns, widths, h, false)
 	}
+}
+
+// tableRow draws one row of the table, each cell wrapped to its width and the
+// row as tall as its tallest cell; a row that does not fit goes to the next
+// page. The description is aligned left, the figures right.
+func (p *page) tableRow(texts, columns []string, widths []float64, h float64, heading bool) {
+	pdf := p.pdf
+	rows := 1
+
+	for i, text := range texts {
+		rows = max(rows, len(pdf.SplitText(text, widths[i]-2*pdf.GetCellMargin())))
+	}
+
+	rowHeight := h * float64(rows)
+	_, pageHeight := pdf.GetPageSize()
+	_, bottom := pdf.GetAutoPageBreak()
+
+	if pdf.GetY()+rowHeight > pageHeight-bottom {
+		pdf.AddPage()
+	}
+
+	style := "D"
+	if heading {
+		style = "FD"
+	}
+
+	x, y := pdf.GetXY()
+
+	for i, text := range texts {
+		a := "R"
+		if heading || columns[i] == design.ColumnDescription {
+			a = "L"
+		}
+
+		pdf.Rect(x, y, widths[i], rowHeight, style)
+		pdf.SetXY(x, y)
+		pdf.MultiCell(widths[i], h, text, "", a, false)
+
+		x += widths[i]
+	}
+
+	pdf.SetXY(p.lay.margin, y+rowHeight)
 }
 
 func (p *page) signatures(v view) {

@@ -37,6 +37,14 @@ type agentHubEnv struct {
 func newAgentHubEnv(t *testing.T) *agentHubEnv {
 	t.Helper()
 
+	return newAgentHubEnvTick(t, 50*time.Millisecond)
+}
+
+// newAgentHubEnvTick is newAgentHubEnv with the hub's tick, set before it
+// serves.
+func newAgentHubEnvTick(t *testing.T, tick time.Duration) *agentHubEnv {
+	t.Helper()
+
 	e := newEnv(t)
 	e.garages.EXPECT().Get(anyArg, garageID).Return(defaultGarage(), nil).Maybe()
 
@@ -45,7 +53,7 @@ func newAgentHubEnv(t *testing.T) *agentHubEnv {
 		WithPrinting(printers, stubParts{})
 	store := agenttest.NewStore(time.Now)
 	hub := handler.NewAgentHub(uc)
-	hub.Tick = 50 * time.Millisecond
+	hub.Tick = tick
 	uc.WithAgents(store, store, agenttest.PassTx{}, hub)
 
 	server := httptest.NewServer(hub)
@@ -287,6 +295,79 @@ func TestAgentConnectionRefused(t *testing.T) {
 		_, _, err = first.Read(ctx)
 		assert.Equal(t, websocket.StatusCode(protocol.CloseReplaced), websocket.CloseStatus(err))
 	})
+}
+
+// A replaced connection gets its close code even when the replacement lands
+// while a ping is being written: pings run every millisecond here, so most
+// rounds hit one. Cancelling a write in progress used to drop the connection
+// with no close frame (status -1).
+func TestReplacedWhileWriting(t *testing.T) {
+	t.Parallel()
+
+	e := newAgentHubEnvTick(t, time.Millisecond)
+	_, key, _ := e.pair(t)
+
+	for round := range 30 {
+		first, _, err := e.dial(t, key)
+		require.NoError(t, err)
+		assert.Equal(t, protocol.TypeHello, readMessage(t, first).Type)
+
+		closed := make(chan websocket.StatusCode, 1)
+
+		go func() {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+
+			for {
+				if _, _, err := first.Read(ctx); err != nil {
+					closed <- websocket.CloseStatus(err)
+
+					return
+				}
+			}
+		}()
+
+		time.Sleep(time.Duration(round%5) * time.Millisecond)
+
+		second, _, err := e.dial(t, key)
+		require.NoError(t, err)
+
+		assert.Equal(t, websocket.StatusCode(protocol.CloseReplaced), <-closed, "round %d", round)
+
+		_ = second.Close(websocket.StatusNormalClosure, "")
+	}
+}
+
+// A connection that is ending writes nothing more, so the rest of a job batch
+// stays pending; a write already started gets a short grace, not the whole
+// write timeout.
+func TestWriteOnAnEndingConnection(t *testing.T) {
+	t.Parallel()
+
+	hub := handler.NewAgentHub(nil)
+	ctx, cancel := context.WithCancelCause(t.Context())
+	cancel(usecase.ErrAgentReplaced)
+
+	err := hub.WriteMessage(ctx, protocol.Message{Type: protocol.TypeJob})
+	require.ErrorIs(t, err, usecase.ErrAgentReplaced, "no write starts once the connection ends")
+
+	parent, end := context.WithCancel(t.Context())
+	grace, stop := handler.WriteContext(parent)
+
+	defer stop()
+
+	end()
+	require.NoError(t, grace.Err(), "a write in progress goes on when its connection ends")
+
+	select {
+	case <-grace.Done():
+	case <-time.After(handler.WriteGrace + 2*time.Second):
+		t.Fatal("the grace never ends")
+	}
+
+	unused, stopUnused := handler.WriteContext(t.Context())
+	stopUnused()
+	assert.Error(t, unused.Err(), "stop releases the write's context")
 }
 
 func TestPrintJobRPCs(t *testing.T) {

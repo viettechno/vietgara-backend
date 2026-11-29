@@ -41,7 +41,11 @@ func (m *memRepo) Get(_ context.Context, id string) (*domain.Request, error) {
 	return &c, nil
 }
 
-func (m *memRepo) Update(_ context.Context, _ string, u domain.Update, _ string, now time.Time) (domain.Status, string, error) {
+func (m *memRepo) Update(_ context.Context, id string, u domain.Update, _ string, now time.Time) (domain.Status, string, error) {
+	if id != m.r.ID {
+		return "", "", domain.ErrNotFound
+	}
+
 	status, note := m.r.Status, m.r.Note
 
 	m.r.Status = u.Status

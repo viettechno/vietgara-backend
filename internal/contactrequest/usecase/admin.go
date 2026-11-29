@@ -23,8 +23,9 @@ type AdminRepository interface {
 	List(ctx context.Context, status domain.Status, limit, offset int) ([]*domain.Request, int, int, error)
 	// Get returns domain.ErrNotFound when there is no such request.
 	Get(ctx context.Context, id string) (*domain.Request, error)
-	// Update returns the status and note the request had before, read under
-	// a row lock; domain.ErrNotFound when there is no such request.
+	// Update returns the status and note the request had before, those of the
+	// row version the update replaced; domain.ErrNotFound when there is no
+	// such request.
 	Update(ctx context.Context, id string, u domain.Update, actor string, now time.Time) (domain.Status, string, error)
 	// Purge deletes the requests older than the retention period and returns
 	// how many.

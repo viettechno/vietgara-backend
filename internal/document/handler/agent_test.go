@@ -289,6 +289,48 @@ func TestAgentConnectionRefused(t *testing.T) {
 	})
 }
 
+// A replaced connection gets its close code even when the replacement lands
+// while a ping is being written: pings run every millisecond here, so most
+// rounds hit one. Cancelling a write in progress used to drop the connection
+// with no close frame (status -1).
+func TestReplacedWhileWriting(t *testing.T) {
+	t.Parallel()
+
+	e := newAgentHubEnv(t)
+	e.hub.Tick = time.Millisecond
+	_, key, _ := e.pair(t)
+
+	for round := range 30 {
+		first, _, err := e.dial(t, key)
+		require.NoError(t, err)
+		assert.Equal(t, protocol.TypeHello, readMessage(t, first).Type)
+
+		closed := make(chan websocket.StatusCode, 1)
+
+		go func() {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+
+			for {
+				if _, _, err := first.Read(ctx); err != nil {
+					closed <- websocket.CloseStatus(err)
+
+					return
+				}
+			}
+		}()
+
+		time.Sleep(time.Duration(round%5) * time.Millisecond)
+
+		second, _, err := e.dial(t, key)
+		require.NoError(t, err)
+
+		assert.Equal(t, websocket.StatusCode(protocol.CloseReplaced), <-closed, "round %d", round)
+
+		_ = second.Close(websocket.StatusNormalClosure, "")
+	}
+}
+
 func TestPrintJobRPCs(t *testing.T) {
 	t.Parallel()
 

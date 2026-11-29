@@ -147,6 +147,12 @@ func (h *AgentHub) serve(parent context.Context, c *websocket.Conn, s usecase.Ag
 
 	err := h.run(ctx, c, s, conn.wake)
 
+	// Once ctx is cancelled, its cause says why, whatever the step that saw it
+	// (a database read reports only context.Canceled).
+	if ctx.Err() != nil {
+		err = context.Cause(ctx)
+	}
+
 	code, reason := websocket.StatusInternalError, "internal error"
 
 	switch {
@@ -189,7 +195,7 @@ func (h *AgentHub) run(ctx context.Context, c *websocket.Conn, s usecase.AgentSe
 				return err
 			}
 
-			pingCtx, cancel := context.WithTimeout(ctx, h.WriteTimeout)
+			pingCtx, cancel := context.WithTimeout(writeContext(ctx), h.WriteTimeout)
 			err := c.Ping(pingCtx)
 
 			cancel()
@@ -292,7 +298,7 @@ func (h *AgentHub) write(ctx context.Context, c *websocket.Conn, msg protocol.Me
 		return err //nolint:wrapcheck // a message always encodes
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, h.WriteTimeout+time.Duration(len(data)/(32<<10))*time.Second)
+	ctx, cancel := context.WithTimeout(writeContext(ctx), h.WriteTimeout+time.Duration(len(data)/(32<<10))*time.Second)
 	defer cancel()
 
 	return c.Write(ctx, websocket.MessageText, data) //nolint:wrapcheck // the connection's end
@@ -334,3 +340,9 @@ func (h *AgentHub) forget(ctx context.Context, s usecase.AgentSession) {
 		slog.WarnContext(ctx, "print agent disconnect not recorded", "agent_id", s.AgentID, "error", err)
 	}
 }
+
+// writeContext keeps ctx's values but not its cancellation. Cancelling a write
+// in progress makes the websocket library close the connection at once, with
+// no close frame, so the agent would not learn why (replaced, revoked). A write
+// still ends within its timeout, and the connection's loop stops after it.
+func writeContext(ctx context.Context) context.Context { return context.WithoutCancel(ctx) }

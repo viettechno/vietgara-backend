@@ -3,6 +3,7 @@
 package domain
 
 import (
+	"errors"
 	"net/mail"
 	"strings"
 	"time"
@@ -11,6 +12,9 @@ import (
 
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
+
+// ErrNotFound is returned for a request that does not exist (or was deleted).
+var ErrNotFound = errors.New("contact request not found")
 
 // Status of a request: support marks it handled by hand.
 type Status string
@@ -63,6 +67,54 @@ type Request struct {
 	UserAgent    string
 	Status       Status
 	CreatedAt    time.Time
+	// Note is staff's note on how the request was handled (G-34).
+	Note string
+	// UpdatedByName and UpdatedAt are who last changed the status or the
+	// note, and when; empty until a member of staff changes one.
+	UpdatedByName string
+	UpdatedAt     *time.Time
+}
+
+// RetentionMonths is how long a request is kept from when it was sent (CS-05,
+// decided on 29/11/2026).
+const RetentionMonths = 12
+
+// DeleteAt is when the request will be deleted.
+func (r *Request) DeleteAt() time.Time { return r.CreatedAt.AddDate(0, RetentionMonths, 0) }
+
+// PurgeCutoff is the creation time before which a request is deleted at now.
+func PurgeCutoff(now time.Time) time.Time { return now.AddDate(0, -RetentionMonths, 0) }
+
+// Update is what staff change on a request: its status and, when Note is
+// set, its note.
+type Update struct {
+	Status Status
+	Note   *string
+}
+
+// maxNote is the longest note, in characters; the column is as wide.
+const maxNote = 1000
+
+// Validate checks an update: a known status, and a note without control
+// characters but new lines.
+func (u Update) Validate() error {
+	if u.Status != StatusNew && u.Status != StatusHandled {
+		return apperror.Validation("status", apperror.IssueInvalid, "status is new or handled")
+	}
+
+	if u.Note == nil {
+		return nil
+	}
+
+	if utf8.RuneCountInString(*u.Note) > maxNote {
+		return apperror.Validation("note", apperror.IssueTooLong, "a note is at most 1,000 characters")
+	}
+
+	if strings.ContainsFunc(*u.Note, func(r rune) bool { return unicode.IsControl(r) && r != '\n' }) {
+		return apperror.Validation("note", apperror.IssueInvalid, "a note has no control characters")
+	}
+
+	return nil
 }
 
 // Input is what the website sends.

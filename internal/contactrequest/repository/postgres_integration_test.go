@@ -66,3 +66,80 @@ func TestContactRequestsUnderTheApplicationRole(t *testing.T) {
 	bad.Locale = "fr"
 	require.ErrorContains(t, repo.Create(ctx, bad), "contact_requests_locale_check")
 }
+
+// TestContactRequestsForStaff lists, updates and purges requests as the
+// application role (G-34, CS-05): a status change keeps the note, the
+// staff member's name is read back, and only the function deletes requests,
+// those sent before the cutoff.
+func TestContactRequestsForStaff(t *testing.T) {
+	pg := pgtest.StartMigrated(t)
+	ctx := t.Context()
+	pool := pg.AppPool(t)
+	repo := repository.NewPostgresRepository(pool)
+
+	staff := uuid.NewString()
+	_, err := pg.Admin.ExecContext(ctx, `INSERT INTO users (id, email, full_name) VALUES ($1, 'staff@example.com', 'Trần Hỗ Trợ')`, staff)
+	require.NoError(t, err)
+
+	old, recent, other := request("h1"), request("h2"), request("h3")
+	for _, r := range []*domain.Request{old, recent, other} {
+		require.NoError(t, repo.Create(ctx, r))
+	}
+
+	_, err = pg.Admin.ExecContext(ctx, `UPDATE contact_requests SET created_at = now() - interval '13 months' WHERE id = $1`, old.ID)
+	require.NoError(t, err)
+
+	list, total, newCount, err := repo.List(ctx, "", 10, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 3, total)
+	assert.Equal(t, 3, newCount)
+	require.Len(t, list, 3)
+	assert.Equal(t, old.ID, list[2].ID, "newest first")
+
+	note := "Đã gọi lại, hẹn demo 3/12"
+	now := time.Now().UTC().Truncate(time.Second)
+	require.NoError(t, repo.Update(ctx, recent.ID, domain.Update{Status: domain.StatusHandled, Note: &note}, staff, now))
+
+	got, err := repo.Get(ctx, recent.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusHandled, got.Status)
+	assert.Equal(t, note, got.Note)
+	assert.Equal(t, "Trần Hỗ Trợ", got.UpdatedByName)
+	require.NotNil(t, got.UpdatedAt)
+	assert.WithinDuration(t, now, *got.UpdatedAt, time.Second)
+
+	require.NoError(t, repo.Update(ctx, recent.ID, domain.Update{Status: domain.StatusNew}, staff, now))
+	got, err = repo.Get(ctx, recent.ID)
+	require.NoError(t, err)
+	assert.Equal(t, note, got.Note, "a status change keeps the note")
+
+	empty := ""
+	require.NoError(t, repo.Update(ctx, recent.ID, domain.Update{Status: domain.StatusHandled, Note: &empty}, staff, now))
+	got, err = repo.Get(ctx, recent.ID)
+	require.NoError(t, err)
+	assert.Empty(t, got.Note, "an empty note clears it")
+
+	handled, total, newCount, err := repo.List(ctx, domain.StatusHandled, 10, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	assert.Equal(t, 2, newCount, "the new count ignores the filter")
+	require.Len(t, handled, 1)
+
+	_, err = repo.Get(ctx, uuid.NewString())
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	_, err = repo.Get(ctx, "not-a-uuid")
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	require.ErrorIs(t, repo.Update(ctx, uuid.NewString(), domain.Update{Status: domain.StatusNew}, staff, now), domain.ErrNotFound)
+	require.ErrorIs(t, repo.Update(ctx, "x", domain.Update{Status: domain.StatusNew}, staff, now), domain.ErrNotFound)
+
+	deleted, err := repo.Purge(ctx, domain.PurgeCutoff(time.Now()))
+	require.NoError(t, err)
+	assert.Equal(t, 1, deleted, "only the request older than 12 months")
+
+	_, err = repo.Get(ctx, old.ID)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+
+	_, total, _, err = repo.List(ctx, "", 10, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+}

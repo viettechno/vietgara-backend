@@ -195,6 +195,12 @@ func (h *AgentHub) run(ctx context.Context, c *websocket.Conn, s usecase.AgentSe
 				return err
 			}
 
+			if ctx.Err() != nil {
+				return context.Cause(ctx)
+			}
+
+			// The grace also covers the wait for the pong: a closing
+			// connection may wait up to writeGrace for it.
 			graceCtx, stop := writeContext(ctx)
 			pingCtx, cancel := context.WithTimeout(graceCtx, h.WriteTimeout)
 			err := c.Ping(pingCtx)
@@ -364,21 +370,27 @@ const writeGrace = time.Second
 func writeContext(ctx context.Context) (context.Context, func()) {
 	grace, cancel := context.WithCancel(context.WithoutCancel(ctx))
 
-	var timer *time.Timer
-
-	var mu sync.Mutex
+	var (
+		mu      sync.Mutex
+		timer   *time.Timer
+		stopped bool
+	)
 
 	after := context.AfterFunc(ctx, func() {
 		mu.Lock()
 		defer mu.Unlock()
 
-		timer = time.AfterFunc(writeGrace, cancel)
+		if !stopped {
+			timer = time.AfterFunc(writeGrace, cancel)
+		}
 	})
 
 	return grace, func() {
 		after()
 
 		mu.Lock()
+		stopped = true
+
 		if timer != nil {
 			timer.Stop()
 		}

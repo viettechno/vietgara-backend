@@ -60,6 +60,8 @@ import (
 	catalogueHandler "github.com/viettechno/vietgara-backend/internal/catalogue/handler"
 	catalogueRepository "github.com/viettechno/vietgara-backend/internal/catalogue/repository"
 	contactHandler "github.com/viettechno/vietgara-backend/internal/contactrequest/handler"
+	contactRepository "github.com/viettechno/vietgara-backend/internal/contactrequest/repository"
+	contactUsecase "github.com/viettechno/vietgara-backend/internal/contactrequest/usecase"
 	customerHandler "github.com/viettechno/vietgara-backend/internal/customer/handler"
 	customerRepository "github.com/viettechno/vietgara-backend/internal/customer/repository"
 	customerUsecase "github.com/viettechno/vietgara-backend/internal/customer/usecase"
@@ -480,6 +482,14 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 		scheduleIdempotencyPurge(ctx, idempotencyKeys)
 	})
 
+	// The contact requests of the website, for platform staff (G-34); they
+	// are deleted 12 months after they were sent, checked daily (CS-05).
+	contactAdmin := contactUsecase.NewAdmin(contactRepository.NewPostgresRepository(pool), auditLog)
+
+	app.workers = append(app.workers, func(ctx context.Context) {
+		contactAdmin.SchedulePurge(ctx, contactPurgeInterval)
+	})
+
 	// gRPC server with the request pipeline of internal/middleware.
 	policies := apiPolicies()
 	app.grpcServer = grpc.NewServer(
@@ -499,6 +509,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	identityv1.RegisterMfaServiceServer(app.grpcServer, identitySrv)
 	platformv1.RegisterPlatformStaffServiceServer(app.grpcServer, platformStaff.server)
 	platformv1.RegisterPlatformAccessServiceServer(app.grpcServer, platformStaff.server)
+	platformv1.RegisterContactRequestServiceServer(app.grpcServer, contactHandler.NewAdminServer(contactAdmin))
 	supportv1.RegisterSupportServiceServer(app.grpcServer, support.server)
 	supportv1.RegisterGarageSupportServiceServer(app.grpcServer, support.server)
 	tenantv1.RegisterGarageServiceServer(app.grpcServer, tenantSrv)
@@ -624,6 +635,7 @@ func apiPolicies() middleware.Policies {
 		quoteHandler.Policies(), repairorderHandler.Policies(), inventoryHandler.Policies(), inventoryHandler.PurchaseOrderPolicies(), billingHandler.Policies(),
 		documentHandler.Policies(), reportingHandler.Policies(), supplierHandler.Policies(), fileHandler.Policies(), catalogueHandler.Policies(), catalogueHandler.JobPolicies(),
 		technicianHandler.Policies(), customerportalHandler.Policies(), dataimportHandler.Policies(), notificationHandler.Policies(), receivableHandler.Policies(), receivableHandler.PayablePolicies(),
+		contactHandler.Policies(),
 	)
 }
 
@@ -657,7 +669,7 @@ func buildGateway(
 		tenantv1.RegisterInvitationServiceHandler, tenantv1.RegisterRoleServiceHandler,
 		tenantv1.RegisterStaffGroupServiceHandler,
 		licensev1.RegisterLicenseServiceHandler, licensev1.RegisterLicenseAdminServiceHandler,
-		platformv1.RegisterPlatformStaffServiceHandler, platformv1.RegisterPlatformAccessServiceHandler,
+		platformv1.RegisterPlatformStaffServiceHandler, platformv1.RegisterPlatformAccessServiceHandler, platformv1.RegisterContactRequestServiceHandler,
 		supportv1.RegisterSupportServiceHandler, supportv1.RegisterGarageSupportServiceHandler,
 		customerv1.RegisterCustomerServiceHandler, customerv1.RegisterVehicleServiceHandler,
 		customerv1.RegisterCustomerLinkServiceHandler, customerv1.RegisterCustomerTaxProfileServiceHandler,

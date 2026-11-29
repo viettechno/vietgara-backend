@@ -130,6 +130,8 @@ services:
       # The dataset's admin user registers after startup, so the
       # register-time grant makes it a platform admin on a fresh stack.
       PLATFORM_ADMIN_EMAILS: admin@blackbox.vietgara.test
+      # The website's key: the suite sends contact requests as its function would.
+      CONTACT_REQUEST_KEY: ${BLACKBOX_CONTACT_KEY:-blackbox-contact-key-0123456789abcdef}
       MAIL_PROVIDER: smtp
       MAIL_FROM_ADDRESS: blackbox@vietgara.test
       MAIL_FROM_NAME: VietGara

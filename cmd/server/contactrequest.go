@@ -2,6 +2,7 @@ package main
 
 import (
 	"log/slog"
+	"time"
 
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 
@@ -11,6 +12,10 @@ import (
 	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
 	"github.com/viettechno/vietgara-backend/internal/platform/mail"
 )
+
+// contactPurgeInterval is how often the contact requests past their retention
+// are deleted.
+const contactPurgeInterval = 24 * time.Hour
 
 // buildContactRequests wires the website's contact request endpoint
 // (FR-WEB-04). CONTACT_REQUEST_KEY is the key the website's function sends;

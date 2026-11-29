@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/viettechno/vietgara-backend/internal/document/printmodel"
+	"github.com/viettechno/vietgara-backend/internal/document/render"
 	"github.com/viettechno/vietgara-backend/internal/document/usecase"
 	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
 )
@@ -85,20 +86,30 @@ func (s *PostgresPrintStore) Lock(ctx context.Context, garageID string, t printm
 }
 
 // State reads what the print log says about a document: the template
-// version of its first print on paper, and how many times it was printed.
+// version of its first print on paper (and the garage's template version it
+// used, if any), and how many times it was printed.
 func (s *PostgresPrintStore) State(
 	ctx context.Context, garageID string, t printmodel.DocumentType, documentID string, paper printmodel.Paper,
 ) (usecase.PrintState, error) {
-	var state usecase.PrintState
+	var (
+		state    usecase.PrintState
+		designID *string
+	)
 
 	err := platformdb.QuerierFromContext(ctx, s.pool).QueryRow(ctx, `
-		SELECT COALESCE((SELECT template_version FROM print_log
-		                 WHERE garage_id = $1 AND document_type = $2 AND document_id = $3 AND paper_size = $4
-		                 ORDER BY created_at, id LIMIT 1), 0),
-		       (SELECT count(*) FROM print_log WHERE garage_id = $1 AND document_type = $2 AND document_id = $3)`,
-		garageID, string(t), documentID, string(paper)).Scan(&state.FirstVersion, &state.Prints)
+		SELECT COALESCE(first.template_version, 0), first.template_version_id::text,
+		       (SELECT count(*) FROM print_log WHERE garage_id = $1 AND document_type = $2 AND document_id = $3)
+		FROM (SELECT 1) AS one
+		LEFT JOIN LATERAL (SELECT template_version, template_version_id FROM print_log
+		                   WHERE garage_id = $1 AND document_type = $2 AND document_id = $3 AND paper_size = $4
+		                   ORDER BY created_at, id LIMIT 1) AS first ON true`,
+		garageID, string(t), documentID, string(paper)).Scan(&state.FirstVersion, &designID, &state.Prints)
 	if err != nil {
 		return usecase.PrintState{}, fmt.Errorf("read print state: %w", err)
+	}
+
+	if designID != nil {
+		state.FirstDesignID = *designID
 	}
 
 	return state, nil
@@ -109,12 +120,12 @@ func (s *PostgresPrintStore) State(
 // keeps the order the prints were made in: the earliest row pins the template
 // version of a document's reprints.
 func (s *PostgresPrintStore) Record(
-	ctx context.Context, garageID string, t printmodel.DocumentType, documentID string, paper printmodel.Paper, version int, copyMark bool,
+	ctx context.Context, garageID string, t printmodel.DocumentType, documentID string, paper printmodel.Paper, tpl render.Template, copyMark bool,
 ) error {
 	_, err := platformdb.QuerierFromContext(ctx, s.pool).Exec(ctx, `
-		INSERT INTO print_log (garage_id, document_type, document_id, paper_size, template_version, copy, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp())`,
-		garageID, string(t), documentID, string(paper), version, copyMark)
+		INSERT INTO print_log (garage_id, document_type, document_id, paper_size, template_version, template_version_id, copy, created_at)
+		VALUES ($1, $2, $3, $4, $5, NULLIF($6, '')::uuid, $7, clock_timestamp())`,
+		garageID, string(t), documentID, string(paper), tpl.Version, tpl.DesignID, copyMark)
 	if err != nil {
 		return fmt.Errorf("log print: %w", err)
 	}

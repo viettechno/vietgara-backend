@@ -4,6 +4,9 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/document/printmodel"
 )
 
+// labelAddress labels an address on a roll and on a garage's template.
+const labelAddress = "Địa chỉ"
+
 // The roll templates of Release 13.0 (FR-DOC-06): the quick quote and the
 // payment voucher on K80 and K57, in Vietnamese, for the counter.
 
@@ -25,7 +28,7 @@ func quoteRoll(c *canvas, q printmodel.Quote, o Options) error {
 		{"Biển số", q.VehiclePlate},
 		{"Đơn vị", q.BillTo.Name},
 		{"MST", q.BillTo.TaxID},
-		{"Địa chỉ", q.BillTo.Address},
+		{labelAddress, q.BillTo.Address},
 	} {
 		if err := c.field(f[0], f[1]); err != nil {
 			return err
@@ -95,7 +98,7 @@ func paymentVoucherRoll(c *canvas, v printmodel.PaymentVoucher, o Options) error
 
 	for _, f := range [][2]string{
 		{"Người nộp tiền", v.PayerName},
-		{"Địa chỉ", v.PayerAddress},
+		{labelAddress, v.PayerAddress},
 		{"Lý do nộp", v.Reason},
 		{"Hình thức", v.Method},
 		{"Kèm theo", prefixed("Quyết toán ", v.SettlementNumber)},

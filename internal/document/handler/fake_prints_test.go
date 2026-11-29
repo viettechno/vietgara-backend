@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/viettechno/vietgara-backend/internal/document/printmodel"
+	"github.com/viettechno/vietgara-backend/internal/document/render"
 	"github.com/viettechno/vietgara-backend/internal/document/usecase"
 )
 
@@ -13,6 +14,7 @@ type printRecord struct {
 	DocumentID string
 	Paper      printmodel.Paper
 	Version    int
+	DesignID   string
 	Copy       bool
 }
 
@@ -63,7 +65,7 @@ func (f *fakePrints) State(
 		state.Prints++
 
 		if r.Paper == paper && state.FirstVersion == 0 {
-			state.FirstVersion = r.Version
+			state.FirstVersion, state.FirstDesignID = r.Version, r.DesignID
 		}
 	}
 
@@ -71,13 +73,13 @@ func (f *fakePrints) State(
 }
 
 func (f *fakePrints) Record(
-	_ context.Context, _ string, t printmodel.DocumentType, documentID string, paper printmodel.Paper, version int, copyMark bool,
+	_ context.Context, _ string, t printmodel.DocumentType, documentID string, paper printmodel.Paper, tpl render.Template, copyMark bool,
 ) error {
 	if f.err != nil {
 		return f.err
 	}
 
-	f.log = append(f.log, printRecord{Type: t, DocumentID: documentID, Paper: paper, Version: version, Copy: copyMark})
+	f.log = append(f.log, printRecord{Type: t, DocumentID: documentID, Paper: paper, Version: tpl.Version, DesignID: tpl.DesignID, Copy: copyMark})
 
 	return nil
 }

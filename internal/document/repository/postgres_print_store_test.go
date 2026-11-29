@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/viettechno/vietgara-backend/internal/document/printmodel"
+	"github.com/viettechno/vietgara-backend/internal/document/render"
 	"github.com/viettechno/vietgara-backend/internal/document/repository"
 	"github.com/viettechno/vietgara-backend/internal/document/usecase"
 	"github.com/viettechno/vietgara-backend/internal/platform/db/dbtest"
@@ -67,7 +68,7 @@ func TestState(t *testing.T) {
 	store := repository.NewPostgresPrintStore(nil)
 
 	tx := dbtest.New(t).
-		ExpectQueryRow("FROM print_log", dbtest.Row(1, 3)).
+		ExpectQueryRow("FROM print_log", dbtest.Row(1, (*string)(nil), 3)).
 		WithArgs(func(args []any) { assert.Equal(t, []any{garageID, "quote", documentID, "A4"}, args) }).
 		ExpectQueryRow("FROM print_log", dbtest.ErrRow(errBoom))
 	ctx := tx.Context(t.Context())
@@ -102,10 +103,10 @@ func TestRecord(t *testing.T) {
 
 	tx := dbtest.New(t).
 		ExpectExec("INSERT INTO print_log", dbtest.Tag(1), nil).
-		WithArgs(func(args []any) { assert.Equal(t, []any{garageID, "quote", documentID, "A5", 1, true}, args) }).
+		WithArgs(func(args []any) { assert.Equal(t, []any{garageID, "quote", documentID, "A5", 1, "", true}, args) }).
 		ExpectExec("INSERT INTO print_log", dbtest.Tag(0), errBoom)
 	ctx := tx.Context(t.Context())
 
-	require.NoError(t, store.Record(ctx, garageID, printmodel.TypeQuote, documentID, printmodel.A5, 1, true))
-	require.ErrorIs(t, store.Record(ctx, garageID, printmodel.TypeQuote, documentID, printmodel.A5, 1, true), errBoom)
+	require.NoError(t, store.Record(ctx, garageID, printmodel.TypeQuote, documentID, printmodel.A5, render.Template{Version: 1}, true))
+	require.ErrorIs(t, store.Record(ctx, garageID, printmodel.TypeQuote, documentID, printmodel.A5, render.Template{Version: 1}, true), errBoom)
 }

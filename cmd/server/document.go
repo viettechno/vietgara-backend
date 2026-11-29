@@ -75,7 +75,8 @@ func buildDocument(
 		documentQuotes{quotes: quotes}, documentRepairOrders{uc: repairOrders}, documentSettlements{uc: settlements},
 		documentStockMovements{uc: inventory}, documentRevenue{uc: reporting}, documentGarages{garages: garages, store: store},
 		documentInventory{uc: inventory}, documentRepository.NewPostgresPrintStore(pool),
-	).WithPrinting(documentRepository.NewPostgresPrinterStore(pool), documentParts{uc: catalogue})
+	).WithPrinting(documentRepository.NewPostgresPrinterStore(pool), documentParts{uc: catalogue}).
+		WithTemplates(documentRepository.NewPostgresTemplateStore(pool))
 
 	agents := documentRepository.NewPostgresAgentStore(pool)
 	hub := documentHandler.NewAgentHub(uc)

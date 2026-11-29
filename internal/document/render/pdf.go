@@ -148,6 +148,13 @@ const logoHeight = 18
 // library cannot read (a WebP, a corrupt file) is left out: a document
 // without a logo is better than no document.
 func drawLogo(pdf *fpdf.Fpdf, lay layout, logo []byte) {
+	pageWidth, _ := pdf.GetPageSize()
+	placeLogo(pdf, logo, pageWidth-lay.margin, lay.margin)
+}
+
+// placeLogo draws the logo logoHeight tall with its top right corner at
+// (right, top) and returns its width, 0 when it was left out.
+func placeLogo(pdf *fpdf.Fpdf, logo []byte, right, top float64) float64 {
 	var imageType string
 
 	switch http.DetectContentType(logo) {
@@ -156,7 +163,7 @@ func drawLogo(pdf *fpdf.Fpdf, lay layout, logo []byte) {
 	case "image/jpeg":
 		imageType = "JPG"
 	default:
-		return
+		return 0
 	}
 
 	pdf.RegisterImageOptionsReader("logo", fpdf.ImageOptions{ImageType: imageType, ReadDpi: false}, bytes.NewReader(logo))
@@ -164,17 +171,18 @@ func drawLogo(pdf *fpdf.Fpdf, lay layout, logo []byte) {
 	if pdf.Error() != nil {
 		pdf.ClearError()
 
-		return
+		return 0
 	}
 
 	info := pdf.GetImageInfo("logo")
 	if info == nil {
-		return
+		return 0
 	}
 
 	width := logoHeight * info.Width() / info.Height()
-	pageWidth, _ := pdf.GetPageSize()
-	pdf.ImageOptions("logo", pageWidth-lay.margin-width, lay.margin, width, logoHeight, false, fpdf.ImageOptions{ImageType: imageType}, 0, "")
+	pdf.ImageOptions("logo", right-width, top, width, logoHeight, false, fpdf.ImageOptions{ImageType: imageType}, 0, "")
+
+	return width
 }
 
 // writeLetterhead prints the logo and the garage's legal identity.

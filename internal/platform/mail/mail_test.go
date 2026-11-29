@@ -352,7 +352,11 @@ func TestRender(t *testing.T) {
 		})
 	}
 
-	_, err := mail.Render("nope", "vi", "a@b.c", "", otp)
+	empty, err := mail.RenderRaw("t", `{{define "subject"}}S{{end}}{{define "text"}}T{{end}}{{define "html"}}  {{end}}`, nil)
+	require.NoError(t, err)
+	assert.Empty(t, empty.HTML, "an empty html part gets no header, so Send still sees it empty")
+
+	_, err = mail.Render("nope", "vi", "a@b.c", "", otp)
 	require.ErrorContains(t, err, "unknown template")
 
 	_, err = mail.Render(mail.TemplateEmailVerification, "vi", "a@b.c", "", map[string]any{})

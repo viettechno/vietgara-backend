@@ -41,12 +41,12 @@ func TestStaffQueries(t *testing.T) {
 		ExpectQuery("FROM contact_requests c", dbtest.NewRows([]any{requestID}), nil).
 		ExpectQueryRow("WHERE c.id", dbtest.Row(row()...)).
 		ExpectQueryRow("WHERE c.id", dbtest.ErrRow(pgx.ErrNoRows)).
-		ExpectQueryRow("FOR UPDATE", dbtest.Row("new", "old note")).
+		ExpectQueryRow("RETURNING old.status", dbtest.Row("new", "old note")).
 		WithArgs(func(args []any) {
 			assert.Equal(t, []any{requestID, "handled", true, "x"}, args[:4], "the canonical form of the id reaches the database")
 		}).
-		ExpectQueryRow("FOR UPDATE", dbtest.ErrRow(pgx.ErrNoRows)).
-		ExpectQueryRow("FOR UPDATE", dbtest.ErrRow(errBoom)).
+		ExpectQueryRow("RETURNING old.status", dbtest.ErrRow(pgx.ErrNoRows)).
+		ExpectQueryRow("RETURNING old.status", dbtest.ErrRow(errBoom)).
 		ExpectQueryRow("count(*)", dbtest.Row(3, 1)).
 		ExpectQuery("WHERE c.status = $3", dbtest.NewRows(), nil).
 		ExpectQueryRow("count(*)", dbtest.Row(3, 1)).

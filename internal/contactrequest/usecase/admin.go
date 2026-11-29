@@ -96,7 +96,7 @@ func (a *Admin) Update(ctx context.Context, id string, u domain.Update) (*domain
 	}
 
 	if err := a.audit.Record(ctx, audit.Entry{
-		Actor: middleware.UserID(ctx), Action: "contact_request.updated", EntityType: "contact_request", EntityID: id,
+		Actor: middleware.UserID(ctx), Action: "contact_request.updated", EntityType: "contact_request", EntityID: after.ID,
 		Before: auditState{Status: beforeStatus, HasNote: beforeNote != ""},
 		After:  auditState{Status: after.Status, HasNote: after.Note != "", NoteChanged: after.Note != beforeNote},
 		IP:     middleware.ClientIP(ctx),

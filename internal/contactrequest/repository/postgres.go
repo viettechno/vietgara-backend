@@ -131,8 +131,9 @@ func (r *PostgresRepository) Get(ctx context.Context, id string) (*domain.Reques
 }
 
 // Update sets a request's status and, when given, its note, as changed by
-// actor now, and returns the status and note it had: the row is locked while
-// they are read, so a concurrent change cannot slip in between.
+// actor now, and returns the status and note it had (RETURNING old, Postgres
+// 18+): the values the update replaced, so a concurrent change cannot slip in
+// between reading and writing.
 func (r *PostgresRepository) Update(
 	ctx context.Context, id string, u domain.Update, actor string, now time.Time,
 ) (domain.Status, string, error) {
@@ -144,11 +145,10 @@ func (r *PostgresRepository) Update(
 	var status, note string
 
 	err = platformdb.QuerierFromContext(ctx, r.pool).QueryRow(ctx, `
-		UPDATE contact_requests c
-		SET status = $2, note = CASE WHEN $3 THEN NULLIF($4, '') ELSE c.note END,
+		UPDATE contact_requests
+		SET status = $2, note = CASE WHEN $3 THEN NULLIF($4, '') ELSE note END,
 		    staff_updated_by = NULLIF($5, '')::uuid, staff_updated_at = $6
-		FROM (SELECT id, status, note FROM contact_requests WHERE id = $1 FOR UPDATE) old
-		WHERE c.id = old.id
+		WHERE id = $1
 		RETURNING old.status, COALESCE(old.note, '')`,
 		parsed.String(), string(u.Status), u.Note != nil, ptrValue(u.Note), actor, now).Scan(&status, &note)
 	if errors.Is(err, pgx.ErrNoRows) {

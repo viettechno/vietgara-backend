@@ -71,6 +71,9 @@ type Config struct {
 	// admin for targets without a test inbox.
 	AdminEmail    string
 	AdminPassword string
+	// ContactKey is the website's key of the contact request endpoint
+	// (CONTACT_REQUEST_KEY); empty on a target that does not share it.
+	ContactKey string
 }
 
 var (
@@ -106,12 +109,14 @@ func load() (Config, error) {
 		AdminEmail:     os.Getenv("BLACKBOX_ADMIN_EMAIL"),
 		AdminPassword:  os.Getenv("BLACKBOX_ADMIN_PASSWORD"),
 		Slow:           os.Getenv("BLACKBOX_SLOW") == "1",
+		ContactKey:     os.Getenv("BLACKBOX_CONTACT_KEY"),
 	}
 
 	switch cfg.Target {
 	case Stubbed:
 		cfg.DatabaseURL = getenv("BLACKBOX_DATABASE_URL",
 			"postgres://vietgara:vietgara@localhost:15432/vietgara?sslmode=disable")
+		cfg.ContactKey = getenv("BLACKBOX_CONTACT_KEY", "blackbox-contact-key-0123456789abcdef")
 	case Staging:
 		if os.Getenv("BLACKBOX_API_URL") == "" {
 			return Config{}, fmt.Errorf("%w %q", errBlackboxAPIURLRequired, cfg.Target)

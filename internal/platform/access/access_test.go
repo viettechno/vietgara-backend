@@ -126,7 +126,7 @@ func TestCustomerCorrectIncludesRead(t *testing.T) {
 func TestPlatformCatalogue(t *testing.T) {
 	t.Parallel()
 
-	assert.Len(t, access.AllPlatform(), 12)
+	assert.Len(t, access.AllPlatform(), 14)
 	assert.True(t, access.PlatformPlanRead.IsValid())
 	assert.False(t, access.PlatformPermission("plan.delete").IsValid())
 	assert.Equal(t, "write", access.PlatformStaffWrite.Action())
@@ -156,7 +156,7 @@ func TestPlatformAccessCheck(t *testing.T) {
 	assert.True(t, staff.Any())
 	assert.True(t, admin.Any())
 	assert.False(t, nobody.Any())
-	assert.Len(t, admin.Effective(), 12)
+	assert.Len(t, admin.Effective(), 14)
 	assert.Equal(t, []access.PlatformPermission{access.PlatformSubscriptionRead}, staff.Effective())
 
 	ctx := access.WithPlatformAccess(t.Context(), staff)

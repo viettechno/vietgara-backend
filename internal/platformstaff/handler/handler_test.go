@@ -122,7 +122,7 @@ func TestRolesAndGroupsThroughTheAPI(t *testing.T) {
 
 	catalogue, err := f.srv.ListPlatformPermissions(ctx, &platformv1.ListPlatformPermissionsRequest{})
 	require.NoError(t, err)
-	require.Len(t, catalogue.GetData(), 12)
+	require.Len(t, catalogue.GetData(), 14)
 	assert.Equal(t, platformv1.PlatformPermission_PLATFORM_PERMISSION_PLAN_READ, catalogue.GetData()[0].GetPermission())
 	assert.Equal(t, "plan", catalogue.GetData()[0].GetModule())
 	assert.Equal(t, "read", catalogue.GetData()[0].GetAction())
@@ -289,7 +289,7 @@ func TestInvitationFlowThroughTheAPI(t *testing.T) {
 	adminAccess, err := f.srv.GetMyPlatformAccess(admin, &platformv1.GetMyPlatformAccessRequest{})
 	require.NoError(t, err)
 	assert.True(t, adminAccess.GetAccess().GetPlatformAdmin())
-	assert.Len(t, adminAccess.GetAccess().GetPermissions(), 12)
+	assert.Len(t, adminAccess.GetAccess().GetPermissions(), 14)
 
 	staff, err := f.srv.ListPlatformStaff(admin, &platformv1.ListPlatformStaffRequest{})
 	require.NoError(t, err)

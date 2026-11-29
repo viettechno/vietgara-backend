@@ -28,6 +28,8 @@ const (
 	PlatformSupportRead           PlatformPermission = "support.read"
 	PlatformSupportWrite          PlatformPermission = "support.write"
 	PlatformAuditRead             PlatformPermission = "audit.read"
+	PlatformContactRequestRead    PlatformPermission = "contact_request.read"
+	PlatformContactRequestWrite   PlatformPermission = "contact_request.write"
 	platformPermissionUnspecified PlatformPermission = ""
 )
 
@@ -51,6 +53,8 @@ var PlatformCatalog = []PlatformCatalogEntry{
 	{PlatformSupportRead, "support"},
 	{PlatformSupportWrite, "support"},
 	{PlatformAuditRead, "audit"},
+	{PlatformContactRequestRead, "contact_request"},
+	{PlatformContactRequestWrite, "contact_request"},
 }
 
 // Action returns the part after the module: "read" or "write".

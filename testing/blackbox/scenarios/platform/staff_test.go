@@ -345,6 +345,10 @@ func TestOrdinaryUsersHaveNoPlatformAccess(t *testing.T) {
 		"groups":      func() error { _, err := owner.API.ListPlatformGroups(ctx); return err },
 		"staff":       func() error { _, err := owner.API.ListPlatformStaff(ctx); return err },
 		"invitations": func() error { _, err := owner.API.ListPlatformInvitations(ctx); return err },
+		"contact requests": func() error {
+			_, err := owner.API.ListContactRequests(ctx, platformv1.ContactRequestStatus_CONTACT_REQUEST_STATUS_UNSPECIFIED, 1, 20)
+			return err
+		},
 		"create role": func() error {
 			_, err := owner.API.CreatePlatformRole(ctx, &platformv1.PlatformRole{Name: uniqueName("owner")})
 			return err
@@ -362,11 +366,11 @@ func TestOrdinaryUsersHaveNoPlatformAccess(t *testing.T) {
 	adminAccess, err := admin.API.GetMyPlatformAccess(ctx)
 	require.NoError(t, err)
 	assert.True(t, adminAccess.GetPlatformAdmin())
-	assert.Len(t, adminAccess.GetPermissions(), 12, "a Platform Admin holds every permission")
+	assert.Len(t, adminAccess.GetPermissions(), 14, "a Platform Admin holds every permission")
 
 	catalogue, err := admin.API.ListPlatformPermissions(ctx)
 	require.NoError(t, err)
-	assert.Len(t, catalogue, 12)
+	assert.Len(t, catalogue, 14)
 }
 
 // Scenario: E2E-PLT-012: the platform audit log is read with audit.read. A

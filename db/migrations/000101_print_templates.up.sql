@@ -84,6 +84,9 @@ $$;
 
 CREATE TRIGGER trigger_print_template_versions_immutable BEFORE UPDATE ON public.print_template_versions FOR EACH ROW EXECUTE FUNCTION public.print_template_versions_immutable();
 
+-- Like the print log: the application never changes or removes a version.
+REVOKE UPDATE, DELETE ON public.print_template_versions FROM vietgara_app;
+
 ALTER TABLE public.print_template_versions ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY print_template_versions_rls_policy ON public.print_template_versions USING ((garage_id = public.app_current_garage_id())) WITH CHECK ((garage_id = public.app_current_garage_id()));

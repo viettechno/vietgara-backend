@@ -2,7 +2,8 @@
 -- the built-in templates again, a reprint of one first printed with a
 -- garage's template included.
 
--- A print of a garage's template reprints with built-in version 1.
+-- A print of a garage's template reprints with built-in version 1 (the
+-- nearest layout the built-in templates keep for every type and paper).
 ALTER TABLE public.print_log NO FORCE ROW LEVEL SECURITY;
 UPDATE public.print_log SET template_version = 1 WHERE template_version_id IS NOT NULL;
 ALTER TABLE public.print_log FORCE ROW LEVEL SECURITY;

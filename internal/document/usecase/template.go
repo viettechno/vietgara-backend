@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/viettechno/vietgara-backend/internal/document/design"
@@ -248,7 +247,7 @@ func (uc *DocumentUseCase) PreviewPrintTemplate(
 }
 
 func checkTemplate(t printmodel.DocumentType, name string, draft design.Layout) error {
-	if n := utf8.RuneCountInString(name); n == 0 || n > 60 || strings.ContainsFunc(name, unicode.IsControl) {
+	if n := utf8.RuneCountInString(name); n == 0 || n > 60 || strings.ContainsFunc(name, design.Invisible) {
 		return apperror.Validation("name", apperror.IssueInvalid, "a template's name is 1 to 60 characters, without control characters")
 	}
 

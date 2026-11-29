@@ -65,6 +65,8 @@ func TestValidate(t *testing.T) {
 		"an empty text":               {printmodel.TypeQuote, layout(design.Block{Type: design.Text, Text: "  "}), "draft.blocks[0]"},
 		"a long text":                 {printmodel.TypeQuote, layout(design.Block{Type: design.Text, Text: strings.Repeat("a", 501)}), "draft.blocks[0]"},
 		"a control character":         {printmodel.TypeQuote, layout(design.Block{Type: design.Text, Text: "a\x1bb"}), "draft.blocks[0]"},
+		"a format character":          {printmodel.TypeQuote, layout(design.Block{Type: design.Text, Text: "a\u202eb"}), "draft.blocks[0]"},
+		"a title of spaces":           {printmodel.TypeQuote, layout(design.Block{Type: design.Title, Text: "   "}), "draft.blocks[0]"},
 		"a text on a divider":         {printmodel.TypeQuote, layout(design.Block{Type: design.Divider, Text: "x"}), "draft.blocks[0]"},
 		"a logo on a title":           {printmodel.TypeQuote, layout(design.Block{Type: design.Title, ShowLogo: true}), "draft.blocks[0]"},
 		"an alignment of the totals":  {printmodel.TypeQuote, layout(design.Block{Type: design.Totals, Align: "left"}), "draft.blocks[0]"},

@@ -199,6 +199,12 @@ func (b Block) validate(t printmodel.DocumentType) error {
 	return nil
 }
 
+// Invisible reports a character a text must not hold: a control or format
+// character (U+200B, U+202E, U+FEFF…) or a line or paragraph separator.
+func Invisible(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029'
+}
+
 // checkOptions checks that a block sets only the options of its type.
 func checkOptions(b Block) error {
 	if b.ShowLogo && b.Type != Header {
@@ -228,11 +234,15 @@ func checkText(b Block) error {
 		return blockError("a text block needs its text")
 	}
 
+	if b.Type == Title && b.Text != "" && strings.TrimSpace(b.Text) == "" {
+		return blockError("a title is a text or empty, not spaces")
+	}
+
 	if utf8.RuneCountInString(b.Text) > maxTextRunes {
 		return blockError("a text is at most 500 characters")
 	}
 
-	if strings.ContainsFunc(b.Text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' }) {
+	if strings.ContainsFunc(strings.ReplaceAll(b.Text, "\n", ""), Invisible) {
 		return blockError("a text has no control characters")
 	}
 

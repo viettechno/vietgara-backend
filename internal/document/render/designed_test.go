@@ -2,6 +2,8 @@ package render_test
 
 import (
 	"bytes"
+	"image"
+	"image/color"
 	"image/png"
 	"testing"
 
@@ -119,4 +121,36 @@ func TestPreviewRoll(t *testing.T) {
 
 	_, err := render.PreviewRoll(printmodel.RepairOrder{}, printmodel.K80, design.Layout{})
 	require.ErrorIs(t, err, render.ErrModelMismatch)
+}
+
+// TestDesignedHeaderLogo draws the letterhead beside a logo, under a logo too
+// wide to write beside, and at the foot of a page (it moves to the next).
+func TestDesignedHeaderLogo(t *testing.T) {
+	t.Parallel()
+
+	logo := func(w, h int) []byte {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		img.Set(0, 0, color.Black)
+
+		var buf bytes.Buffer
+		require.NoError(t, png.Encode(&buf, img))
+
+		return buf.Bytes()
+	}
+
+	spacers := make([]design.Block, 25)
+	for i := range spacers {
+		spacers[i] = design.Block{Type: design.Spacer}
+	}
+
+	header := design.Block{Type: design.Header, ShowLogo: true, Fields: []string{"address"}, Align: "right"}
+
+	for _, img := range [][]byte{logo(200, 100), logo(800, 100)} {
+		for _, blocks := range [][]design.Block{{header}, append(append([]design.Block{}, spacers...), header)} {
+			q := printmodel.Quote{Garage: printmodel.GarageHeader{Name: "Gara An", Address: "12 Lê Lợi", Logo: img}, Number: "BG-1"}
+			data, err := render.Designed(printmodel.TypeQuote, printmodel.A5, "", 1, design.Layout{Style: design.Style{FontSize: 12}, Blocks: blocks}).Render(q, false)
+			require.NoError(t, err)
+			assert.True(t, bytes.HasPrefix(data, []byte("%PDF")))
+		}
+	}
 }

@@ -167,6 +167,17 @@ func (uc *DocumentUseCase) PublishPrintTemplate(ctx context.Context, garageID, i
 		return PrintTemplate{}, err
 	}
 
+	// A draft saved under older rules is checked again: a version never
+	// changes once published.
+	current, err := s.Template(ctx, garageID, id)
+	if err != nil {
+		return PrintTemplate{}, templateError("read print template", err)
+	}
+
+	if err := checkTemplate(current.Type, current.Name, current.Draft); err != nil {
+		return PrintTemplate{}, err
+	}
+
 	published, err := s.PublishTemplate(ctx, garageID, id)
 	if err != nil {
 		return PrintTemplate{}, templateError("publish print template", err)

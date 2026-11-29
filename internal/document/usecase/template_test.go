@@ -203,6 +203,12 @@ func TestPrintTemplateLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, published.Active)
 
+	store.list[0].Draft = design.Layout{} // saved under older rules
+	_, err = uc.PublishPrintTemplate(ctx, garageID, created.ID)
+	assertAppError(t, err, apperror.CodeInvalidArgument)
+
+	store.list[0].Draft = changed.Draft
+
 	_, err = uc.PublishPrintTemplate(ctx, garageID, "missing")
 	assertAppError(t, err, apperror.CodeNotFound)
 

@@ -338,16 +338,36 @@ func (p *page) notes(v view) {
 	}
 }
 
+// minHeaderText is the narrowest the letterhead's text is written beside the
+// logo, in mm.
+const minHeaderText = 40
+
 // header draws the letterhead where the block is; the logo sits at the right
 // of its first lines and the text keeps clear of it.
 func (p *page) header(v view, b design.Block) {
 	pdf := p.pdf
-	top := pdf.GetY()
 	width := 0.0 // the text's width; 0 is the whole line
+	logo := b.ShowLogo && len(v.garage.Logo) > 0
 
-	if b.ShowLogo && len(v.garage.Logo) > 0 {
-		if logo := placeLogo(pdf, v.garage.Logo, p.lay.margin+p.content, top); logo > 0 {
-			width = p.content - logo - 4
+	if logo {
+		// The logo and the lines beside it stay on one page.
+		_, pageHeight := pdf.GetPageSize()
+		if _, bottom := pdf.GetAutoPageBreak(); pdf.GetY()+logoHeight > pageHeight-bottom {
+			pdf.AddPage()
+		}
+	}
+
+	top := pdf.GetY()
+
+	if logo {
+		if drawn := placeLogo(pdf, v.garage.Logo, p.lay.margin+p.content, top); drawn > 0 {
+			width = p.content - drawn - 4
+			if width < minHeaderText {
+				// A logo too wide to write beside: the text goes under it.
+				width = 0
+
+				pdf.SetY(top + logoHeight + 2)
+			}
 		}
 	}
 

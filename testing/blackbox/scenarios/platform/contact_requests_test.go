@@ -89,11 +89,13 @@ func TestContactRequestsForPlatformStaff(t *testing.T) {
 	fixture.RequireAPIError(t, err, http.StatusForbidden, "PLATFORM_PERMISSION_REQUIRED")
 
 	updated, err := writer.API.UpdateContactRequest(ctx, id, handled, &note)
-	require.NoError(t, err, "write includes read")
+	require.NoError(t, err)
 	assert.Equal(t, handled, updated.GetStatus())
 	assert.Equal(t, note, updated.GetNote())
 	assert.NotEmpty(t, updated.GetUpdatedByName())
 	assert.NotNil(t, updated.GetUpdatedAt())
+
+	require.NotNil(t, findRequest(t, writer, handled, id), "write includes read")
 
 	reopened, err := writer.API.UpdateContactRequest(ctx, id, statusNew, nil)
 	require.NoError(t, err)
@@ -114,7 +116,10 @@ func TestContactRequestsForPlatformStaff(t *testing.T) {
 		if e.GetEntityId() == id && e.GetAction() == "contact_request.updated" {
 			changes++
 
-			assert.NotContains(t, e.GetAfterJson(), "0938", "the log keeps how it was handled, not the visitor's details")
+			for _, state := range []string{e.GetBeforeJson(), e.GetAfterJson()} {
+				assert.NotContains(t, state, "0938", "the log keeps how it was handled, not the visitor's details")
+				assert.NotContains(t, state, note, "nor the note's text")
+			}
 		}
 	}
 

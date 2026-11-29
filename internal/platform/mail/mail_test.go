@@ -343,14 +343,20 @@ func TestRender(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantSubject, msg.Subject)
 			assert.Contains(t, msg.Text, tt.wantText)
-			assert.NotEmpty(t, msg.HTML)
+			assert.True(t, strings.HasPrefix(msg.HTML, `<table role="presentation"`), "the brand header opens the html")
+			assert.Contains(t, msg.HTML, `<img src="`+mail.LogoURL+`"`)
+			assert.NotContains(t, msg.Text, mail.LogoURL, "the text part has no logo")
 			assert.Equal(t, tt.template, msg.Tag)
 			assert.NotContains(t, msg.HTML, "<A>", "html is escaped")
 			assert.NotContains(t, msg.HTML, "<support>", "html is escaped")
 		})
 	}
 
-	_, err := mail.Render("nope", "vi", "a@b.c", "", otp)
+	empty, err := mail.RenderRaw("t", `{{define "subject"}}S{{end}}{{define "text"}}T{{end}}{{define "html"}}  {{end}}`, nil)
+	require.NoError(t, err)
+	assert.Empty(t, empty.HTML, "an empty html part gets no header, so Send still sees it empty")
+
+	_, err = mail.Render("nope", "vi", "a@b.c", "", otp)
 	require.ErrorContains(t, err, "unknown template")
 
 	_, err = mail.Render(mail.TemplateEmailVerification, "vi", "a@b.c", "", map[string]any{})

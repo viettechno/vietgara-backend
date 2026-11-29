@@ -49,6 +49,17 @@ const (
 //go:embed templates
 var templateFS embed.FS
 
+// LogoURL is the brand mark shown above every HTML e-mail. It is served by the
+// public website, so a mail client loads it without signing in; the alt text
+// stands in when images are blocked.
+const LogoURL = "https://www.vietgara.vn/icon-512.png"
+
+// brandHeader opens the HTML body of every e-mail: the mark and the name.
+const brandHeader = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px 0">` +
+	`<tr><td style="padding:0 8px 0 0;vertical-align:middle">` +
+	`<img src="` + LogoURL + `" width="36" height="36" alt="VietGara" style="display:block;border:0">` +
+	`</td><td style="vertical-align:middle;font-family:Arial,sans-serif;font-size:20px;font-weight:700;color:#0f172a">VietGara</td></tr></table>`
+
 // Render builds a message from the template name in locale (falling back to
 // Vietnamese) with data, addressed to toEmail/toName.
 func Render(name, locale, toEmail, toName string, data any) (Message, error) {
@@ -89,6 +100,8 @@ func Render(name, locale, toEmail, toName string, data any) (Message, error) {
 
 		*part.dst = strings.TrimSpace(b.String())
 	}
+
+	msg.HTML = brandHeader + "\n" + msg.HTML
 
 	return msg, nil
 }

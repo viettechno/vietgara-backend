@@ -37,6 +37,14 @@ type agentHubEnv struct {
 func newAgentHubEnv(t *testing.T) *agentHubEnv {
 	t.Helper()
 
+	return newAgentHubEnvTick(t, 50*time.Millisecond)
+}
+
+// newAgentHubEnvTick is newAgentHubEnv with the hub's tick, set before it
+// serves.
+func newAgentHubEnvTick(t *testing.T, tick time.Duration) *agentHubEnv {
+	t.Helper()
+
 	e := newEnv(t)
 	e.garages.EXPECT().Get(anyArg, garageID).Return(defaultGarage(), nil).Maybe()
 
@@ -45,7 +53,7 @@ func newAgentHubEnv(t *testing.T) *agentHubEnv {
 		WithPrinting(printers, stubParts{})
 	store := agenttest.NewStore(time.Now)
 	hub := handler.NewAgentHub(uc)
-	hub.Tick = 50 * time.Millisecond
+	hub.Tick = tick
 	uc.WithAgents(store, store, agenttest.PassTx{}, hub)
 
 	server := httptest.NewServer(hub)
@@ -296,8 +304,7 @@ func TestAgentConnectionRefused(t *testing.T) {
 func TestReplacedWhileWriting(t *testing.T) {
 	t.Parallel()
 
-	e := newAgentHubEnv(t)
-	e.hub.Tick = time.Millisecond
+	e := newAgentHubEnvTick(t, time.Millisecond)
 	_, key, _ := e.pair(t)
 
 	for round := range 30 {
@@ -329,6 +336,38 @@ func TestReplacedWhileWriting(t *testing.T) {
 
 		_ = second.Close(websocket.StatusNormalClosure, "")
 	}
+}
+
+// A connection that is ending writes nothing more, so the rest of a job batch
+// stays pending; a write already started gets a short grace, not the whole
+// write timeout.
+func TestWriteOnAnEndingConnection(t *testing.T) {
+	t.Parallel()
+
+	hub := handler.NewAgentHub(nil)
+	ctx, cancel := context.WithCancelCause(t.Context())
+	cancel(usecase.ErrAgentReplaced)
+
+	err := hub.WriteMessage(ctx, protocol.Message{Type: protocol.TypeJob})
+	require.ErrorIs(t, err, usecase.ErrAgentReplaced, "no write starts once the connection ends")
+
+	parent, end := context.WithCancel(t.Context())
+	grace, stop := handler.WriteContext(parent)
+
+	defer stop()
+
+	end()
+	require.NoError(t, grace.Err(), "a write in progress goes on when its connection ends")
+
+	select {
+	case <-grace.Done():
+	case <-time.After(handler.WriteGrace + 2*time.Second):
+		t.Fatal("the grace never ends")
+	}
+
+	unused, stopUnused := handler.WriteContext(t.Context())
+	stopUnused()
+	assert.Error(t, unused.Err(), "stop releases the write's context")
 }
 
 func TestPrintJobRPCs(t *testing.T) {

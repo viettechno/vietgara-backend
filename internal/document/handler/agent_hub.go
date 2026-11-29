@@ -147,9 +147,9 @@ func (h *AgentHub) serve(parent context.Context, c *websocket.Conn, s usecase.Ag
 
 	err := h.run(ctx, c, s, conn.wake)
 
-	// Once ctx is cancelled, its cause says why, whatever the step that saw it
-	// (a database read reports only context.Canceled).
-	if ctx.Err() != nil {
+	// A step that saw the cancellation reports only context.Canceled (a
+	// database read, a write cut after its grace): the cause says why.
+	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
 		err = context.Cause(ctx)
 	}
 
@@ -195,10 +195,12 @@ func (h *AgentHub) run(ctx context.Context, c *websocket.Conn, s usecase.AgentSe
 				return err
 			}
 
-			pingCtx, cancel := context.WithTimeout(writeContext(ctx), h.WriteTimeout)
+			graceCtx, stop := writeContext(ctx)
+			pingCtx, cancel := context.WithTimeout(graceCtx, h.WriteTimeout)
 			err := c.Ping(pingCtx)
 
 			cancel()
+			stop()
 
 			if err != nil {
 				return err
@@ -298,7 +300,16 @@ func (h *AgentHub) write(ctx context.Context, c *websocket.Conn, msg protocol.Me
 		return err //nolint:wrapcheck // a message always encodes
 	}
 
-	ctx, cancel := context.WithTimeout(writeContext(ctx), h.WriteTimeout+time.Duration(len(data)/(32<<10))*time.Second)
+	// No new write once the connection is ending: the rest of a job batch
+	// stays pending for the next connection.
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+
+	graceCtx, stop := writeContext(ctx)
+	defer stop()
+
+	ctx, cancel := context.WithTimeout(graceCtx, h.WriteTimeout+time.Duration(len(data)/(32<<10))*time.Second)
 	defer cancel()
 
 	return c.Write(ctx, websocket.MessageText, data) //nolint:wrapcheck // the connection's end
@@ -341,8 +352,38 @@ func (h *AgentHub) forget(ctx context.Context, s usecase.AgentSession) {
 	}
 }
 
-// writeContext keeps ctx's values but not its cancellation. Cancelling a write
-// in progress makes the websocket library close the connection at once, with
-// no close frame, so the agent would not learn why (replaced, revoked). A write
-// still ends within its timeout, and the connection's loop stops after it.
-func writeContext(ctx context.Context) context.Context { return context.WithoutCancel(ctx) }
+// writeGrace is how long a write in progress may go on once its connection
+// is ending.
+const writeGrace = time.Second
+
+// writeContext is ctx for a write that has started: cancelling a write in
+// progress makes the websocket library drop the connection at once, with no
+// close frame, so the agent would not learn why it ends (replaced, revoked).
+// It is cancelled writeGrace after ctx is, so a stalled agent does not keep a
+// closing connection open. Call stop when the write is done.
+func writeContext(ctx context.Context) (context.Context, func()) {
+	grace, cancel := context.WithCancel(context.WithoutCancel(ctx))
+
+	var timer *time.Timer
+
+	var mu sync.Mutex
+
+	after := context.AfterFunc(ctx, func() {
+		mu.Lock()
+		defer mu.Unlock()
+
+		timer = time.AfterFunc(writeGrace, cancel)
+	})
+
+	return grace, func() {
+		after()
+
+		mu.Lock()
+		if timer != nil {
+			timer.Stop()
+		}
+		mu.Unlock()
+
+		cancel()
+	}
+}

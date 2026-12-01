@@ -111,12 +111,12 @@ func (uc *UseCase) Preview(ctx context.Context, req Request) (*domain.Preview, e
 // Confirm re-checks the file and imports it as a whole. A file with any error
 // is refused and nothing is written.
 func (uc *UseCase) Confirm(ctx context.Context, req Request) (*domain.Result, error) {
-	if err := requireFeature(req); err != nil {
-		return nil, err
-	}
-
 	if err := uc.basePermission(req.Type, req.Permissions); err != nil {
 		return nil, toAppError("confirm import", err)
+	}
+
+	if err := requireFeature(req); err != nil {
+		return nil, err
 	}
 
 	hash := sha256.Sum256(req.Content)

@@ -131,10 +131,6 @@ func (s *Server) ListAllPlans(ctx context.Context, _ *licensev1.ListAllPlansRequ
 
 // CreatePlan adds a plan; answers 201.
 func (s *Server) CreatePlan(ctx context.Context, req *licensev1.CreatePlanRequest) (*licensev1.CreatePlanResponse, error) {
-	if len(req.GetPlan().GetFeatures()) > 0 {
-		return nil, apperror.ToGRPCError(errFeaturesOutputOnly())
-	}
-
 	paths := planSettable
 	if len(req.GetPlan().GetCountedTransactionKinds()) == 0 {
 		// Left out, the counted kinds default to repair orders.

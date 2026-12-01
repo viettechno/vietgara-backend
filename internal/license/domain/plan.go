@@ -146,10 +146,10 @@ func sameSet[T comparable](a, b []T) bool {
 	return len(a) == len(b) && !slices.ContainsFunc(a, func(x T) bool { return !slices.Contains(b, x) })
 }
 
-// Includes reports whether the plan includes f: any catalogue feature it does
-// not exclude.
+// Includes reports whether the plan includes f: core, or any catalogue
+// feature it does not exclude.
 func (p *Plan) Includes(f Feature) bool {
-	return f.IsValid() && !slices.Contains(p.ExcludedFeatures, f)
+	return f == feature.Core || f.IsValid() && !slices.Contains(p.ExcludedFeatures, f)
 }
 
 // Features lists the features the plan includes, in display order.

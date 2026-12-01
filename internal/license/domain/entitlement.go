@@ -79,9 +79,9 @@ func (e *Entitlements) Features() []Feature {
 }
 
 // Includes reports whether the owner's plan includes f, whatever the state of
-// the subscription: any catalogue feature the plan does not exclude.
+// the subscription: core, or any catalogue feature the plan does not exclude.
 func (e *Entitlements) Includes(f Feature) bool {
-	return f.IsValid() && !slices.Contains(e.ExcludedFeatures, f)
+	return f == feature.Core || f.IsValid() && !slices.Contains(e.ExcludedFeatures, f)
 }
 
 // Limit returns the value of limit.

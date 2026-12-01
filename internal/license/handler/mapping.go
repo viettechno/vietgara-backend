@@ -317,6 +317,12 @@ func errFeaturesOutputOnly() error {
 func planFields(in *licensev1.Plan, paths []string) (usecase.PlanFields, error) {
 	var f usecase.PlanFields
 
+	// An old client that sends the included list is refused whatever its mask
+	// says, so the exclusions it knows nothing about are never reset by accident.
+	if len(in.GetFeatures()) > 0 {
+		return f, errFeaturesOutputOnly()
+	}
+
 	for _, path := range paths {
 		set, ok := planSetters[path]
 		if !ok {

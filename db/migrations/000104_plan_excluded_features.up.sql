@@ -3,9 +3,9 @@
 -- feature catalogue is inventory, receivables and reports; the five old values
 -- (customers, quotes, repair_orders, billing, documents) are core now and stay
 -- in the enum, which Postgres cannot shrink, but the application never accepts
--- them ('receivables' is added by the migration before this one: a new enum
--- value cannot be used in the transaction that adds it). The entitlements table was written and never read, and would go stale
--- with every new feature.
+-- them ('receivables' is added by the migration before this one). The
+-- entitlements table was written and never read, and would go stale with every
+-- new feature.
 
 ALTER TABLE public.plans
     ADD COLUMN excluded_features public.plan_feature[] DEFAULT '{}'::public.plan_feature[] NOT NULL;

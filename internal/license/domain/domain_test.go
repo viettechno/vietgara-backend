@@ -125,7 +125,7 @@ func TestEntitlements(t *testing.T) {
 	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReceivables}, e.Features())
 	assert.True(t, e.Includes(domain.FeatureInventory))
 	assert.False(t, e.Includes(domain.FeatureReports))
-	assert.False(t, e.Includes(feature.Core), "core is not an excludable feature")
+	assert.True(t, e.Includes(feature.Core), "core is always included")
 	assert.False(t, e.ReadOnly())
 
 	for limit, count := range map[domain.LimitType]int{domain.LimitGarages: 1, domain.LimitStaff: 19, domain.LimitTransactions: 99} {

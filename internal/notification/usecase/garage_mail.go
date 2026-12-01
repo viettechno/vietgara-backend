@@ -56,10 +56,10 @@ func (uc *NotificationUseCase) settingsOf(ctx context.Context, garageID string) 
 }
 
 // typeFeature is the plan feature of the e-mail types that belong to one; the
-// others are core.
+// others are core. (The purchase order e-mail is sent by the gated
+// SendPurchaseOrder call, so it needs no entry.)
 var typeFeature = map[domain.Type]feature.Feature{
 	domain.TypeLowStock:        feature.Inventory,
-	domain.TypePurchaseOrder:   feature.Inventory,
 	domain.TypePaymentReminder: feature.Receivables,
 }
 

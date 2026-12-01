@@ -239,6 +239,12 @@ func TestLicenseAdminService(t *testing.T) {
 	_, err = srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{PlanId: planID, Plan: &licensev1.Plan{}})
 	assert.Equal(t, "VALIDATION_ERROR", reason(err), "every field without a mask")
 
+	// An old client that sends the whole plan with the included list and no mask
+	// must not reset the exclusions it does not know.
+	_, err = srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{PlanId: planID, Plan: &licensev1.Plan{Features: []licensev1.Feature{licensev1.Feature_FEATURE_INVENTORY}}})
+	assert.Equal(t, "VALIDATION_ERROR", reason(err))
+	assert.Contains(t, status.Convert(err).Message(), "excludedFeatures")
+
 	all, err := srv.ListAllPlans(ctx, &licensev1.ListAllPlansRequest{})
 	require.NoError(t, err)
 	assert.Len(t, all.GetData(), 6)

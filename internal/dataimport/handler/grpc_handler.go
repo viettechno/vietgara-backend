@@ -16,6 +16,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/dataimport/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 )
 
 // ContentType is the MIME type of an .xlsx workbook.
@@ -38,11 +39,11 @@ func NewServer(imports *usecase.UseCase) *Server {
 func Policies() middleware.Policies {
 	member := access.Member()
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		inventoryv1.ImportService_DownloadImportTemplate_FullMethodName: middleware.GarageMethod(member),
 		inventoryv1.ImportService_PreviewImport_FullMethodName:          middleware.GarageMethod(member),
 		inventoryv1.ImportService_ConfirmImport_FullMethodName:          middleware.GarageMethod(member),
-	}
+	})
 }
 
 // DownloadImportTemplate streams the template workbook of a type.
@@ -113,13 +114,16 @@ func importRequest(
 }
 
 func permissions(ctx context.Context) usecase.Permissions {
+	excluded := !middleware.HasFeature(ctx, feature.Inventory)
+
 	a, ok := access.FromContext(ctx)
 	if !ok {
-		return usecase.Permissions{}
+		return usecase.Permissions{InventoryExcluded: excluded}
 	}
 
 	return usecase.Permissions{
-		CatalogueWrite: a.Has(access.CatalogueWrite), InventoryWrite: a.Has(access.InventoryWrite),
+		InventoryExcluded: excluded,
+		CatalogueWrite:    a.Has(access.CatalogueWrite), InventoryWrite: a.Has(access.InventoryWrite),
 		InventoryCostRead: a.Has(access.InventoryCostRead), InventoryCount: a.Has(access.InventoryCount),
 	}
 }

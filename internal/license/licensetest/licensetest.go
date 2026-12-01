@@ -29,7 +29,6 @@ type Store struct {
 	settings   domain.PaymentSettings
 	files      map[string]string // file id -> content type
 	lastRemind time.Time
-	Flags      map[string]map[domain.Feature]bool
 	Emails     map[string]string // user -> e-mail for Search
 	Fail       map[string]error
 	Garages    map[string]int // user -> garages in use
@@ -44,14 +43,14 @@ type Store struct {
 // pro (2 garages, 20 staff, 100/day) and a hidden legacy plan.
 func NewStore() *Store {
 	s := &Store{
-		plans: map[string]*domain.Plan{}, subs: map[string]*domain.Subscription{}, files: map[string]string{}, Flags: map[string]map[domain.Feature]bool{},
+		plans: map[string]*domain.Plan{}, subs: map[string]*domain.Subscription{}, files: map[string]string{},
 		Emails: map[string]string{}, Fail: map[string]error{}, Garages: map[string]int{}, Staff: map[string]int{}, Owners: map[string]string{},
 	}
 
 	for _, p := range []*domain.Plan{
-		{ID: "p-trial", Code: domain.TrialPlanCode, Name: "Trial", Currency: "VND", BillingCycle: domain.BillingCycleMonthly, MaxGarages: 1, MaxStaff: 5, MaxTransactionsPerDay: 2, TrialDays: 60, CountedKinds: domain.AllTransactionKinds, Features: domain.AllFeatures, Active: true},
-		{ID: "p-starter", Code: "starter", Name: "Starter", Price: 299000, Currency: "VND", BillingCycle: domain.BillingCycleMonthly, MaxGarages: 1, MaxStaff: 5, MaxTransactionsPerDay: 50, Features: []domain.Feature{domain.FeatureCustomers}, Public: true, Active: true, SortOrder: 10},
-		{ID: "p-pro", Code: "pro", Name: "Pro", Price: 599000, Currency: "VND", BillingCycle: domain.BillingCycleYearly, MaxGarages: 2, MaxStaff: 20, MaxTransactionsPerDay: 100, Features: domain.AllFeatures, Public: true, Active: true, SortOrder: 20},
+		{ID: "p-trial", Code: domain.TrialPlanCode, Name: "Trial", Currency: "VND", BillingCycle: domain.BillingCycleMonthly, MaxGarages: 1, MaxStaff: 5, MaxTransactionsPerDay: 2, TrialDays: 60, CountedKinds: domain.AllTransactionKinds, Active: true},
+		{ID: "p-starter", Code: "starter", Name: "Starter", Price: 299000, Currency: "VND", BillingCycle: domain.BillingCycleMonthly, MaxGarages: 1, MaxStaff: 5, MaxTransactionsPerDay: 50, ExcludedFeatures: []domain.Feature{domain.FeatureReports}, Public: true, Active: true, SortOrder: 10},
+		{ID: "p-pro", Code: "pro", Name: "Pro", Price: 599000, Currency: "VND", BillingCycle: domain.BillingCycleYearly, MaxGarages: 2, MaxStaff: 20, MaxTransactionsPerDay: 100, Public: true, Active: true, SortOrder: 20},
 		{ID: "p-legacy", Code: "legacy", Name: "Legacy", Currency: "VND", BillingCycle: domain.BillingCycleMonthly, MaxGarages: 1, MaxStaff: 1, MaxTransactionsPerDay: 1, Active: false},
 	} {
 		s.plans[p.ID] = p
@@ -336,20 +335,6 @@ func (s *Store) Search(_ context.Context, f usecase.SubscriptionFilter) (*usecas
 	return page, nil
 }
 
-// Replace implements usecase.EntitlementRepository.
-func (s *Store) Replace(_ context.Context, userID string, flags map[domain.Feature]bool) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if err := s.fail("entitlements"); err != nil {
-		return err
-	}
-
-	s.Flags[userID] = flags
-
-	return nil
-}
-
 // OwnerUsage implements usecase.UsageReader.
 func (s *Store) OwnerUsage(_ context.Context, owner string) (int, int, error) {
 	if err := s.fail("usage"); err != nil {
@@ -420,15 +405,15 @@ func NewEnv() *Env {
 	clock := usecase.WithClock(func() time.Time { return e.Now })
 
 	e.Subscriptions = usecase.NewSubscriptionUseCase(usecase.SubscriptionDeps{
-		Plans: e.Store.Plans(), Subscriptions: e.Store, Entitlements: e.Store, Usage: e.Store, Counter: e.Counter,
+		Plans: e.Store.Plans(), Subscriptions: e.Store, Usage: e.Store, Counter: e.Counter,
 		Events: e.Store, Cache: e.Cache, Audit: e.Store,
 	}, clock)
 	e.Payments = usecase.NewPaymentUseCase(usecase.PaymentDeps{
-		Plans: e.Store.Plans(), Subscriptions: e.Store, Entitlements: e.Store, Payments: e.Store, Files: e.Store, Usage: e.Store,
+		Plans: e.Store.Plans(), Subscriptions: e.Store, Payments: e.Store, Files: e.Store, Usage: e.Store,
 		Events: e.Store, Cache: e.Cache, Audit: e.Store,
 	}, clock)
 	e.Entitlements = usecase.NewEntitlementUseCase(e.Store, e.Cache, e.Store, e.Counter, e.Subscriptions, clock)
-	e.Expiry = usecase.NewExpiryJob(e.Store, e.Store, e.Store, e.Cache, e.Store, e.Store, clock, usecase.WithGracePeriod(domain.GracePeriod))
+	e.Expiry = usecase.NewExpiryJob(e.Store, e.Store, e.Cache, e.Store, e.Store, clock, usecase.WithGracePeriod(domain.GracePeriod))
 
 	return e
 }

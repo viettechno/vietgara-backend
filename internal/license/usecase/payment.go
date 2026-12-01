@@ -44,7 +44,6 @@ const (
 type PaymentDeps struct {
 	Plans         PlanRepository
 	Subscriptions SubscriptionRepository
-	Entitlements  EntitlementRepository
 	Payments      PaymentRepository
 	Files         FileStore
 	Usage         UsageReader
@@ -74,7 +73,7 @@ func NewPaymentUseCase(deps PaymentDeps, opts ...Option) *PaymentUseCase {
 	return &PaymentUseCase{
 		plans: deps.Plans, subscriptions: deps.Subscriptions, payments: deps.Payments, files: deps.Files,
 		usage: deps.Usage, events: deps.Events, audit: deps.Audit,
-		sync: syncer{entitlements: deps.Entitlements, events: deps.Events, cache: deps.Cache},
+		sync: syncer{events: deps.Events, cache: deps.Cache},
 		opts: newOptions(opts),
 	}
 }

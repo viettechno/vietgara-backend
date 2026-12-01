@@ -17,6 +17,7 @@ import (
 	notificationRepository "github.com/viettechno/vietgara-backend/internal/notification/repository"
 	notificationUsecase "github.com/viettechno/vietgara-backend/internal/notification/usecase"
 	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/mail"
 	quoteUsecase "github.com/viettechno/vietgara-backend/internal/quote/usecase"
 	tenantDomain "github.com/viettechno/vietgara-backend/internal/tenant/domain"
@@ -47,6 +48,7 @@ func buildNotification(
 	customerUC *customerUsecase.CustomerUseCase,
 	garages *tenantRepo.PostgresGarageRepository,
 	documents *documentUsecase.DocumentUseCase,
+	features feature.Checker,
 	signingKey []byte,
 ) *notificationModule {
 	transactor := garageTransactor{tx: tx}
@@ -59,7 +61,7 @@ func buildNotification(
 			customers: customers, vehicles: vehicles, links: customerRepository.NewPostgresLinkRepository(pool), users: users, uc: customerUC,
 		},
 		Garages: notificationGarages{garages: garages}, Staff: notificationRepository.NewPostgresStaff(pool),
-		Receipts: notificationReceipts{documents: documents}, Tx: transactor,
+		Receipts: notificationReceipts{documents: documents}, Tx: transactor, Features: features,
 		OptOutKey: optOutKey(signingKey), BaseURL: appBaseURL(),
 	})
 

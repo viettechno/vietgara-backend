@@ -13,6 +13,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/license/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/httpapi"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
@@ -48,7 +49,7 @@ func Policies() middleware.Policies {
 	entitlements := middleware.GarageMethod(access.Member())
 	entitlements.SkipLicense = true
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		licensev1.LicenseService_ListPlans_FullMethodName:                 middleware.UnverifiedMethod(),
 		licensev1.LicenseService_GetMySubscription_FullMethodName:         middleware.UserMethod(),
 		licensev1.LicenseService_CreatePlanPaymentRequest_FullMethodName:  middleware.UserMethod(),
@@ -74,7 +75,7 @@ func Policies() middleware.Policies {
 		licensev1.LicenseAdminService_GetPlatformPaymentSettings_FullMethodName:    middleware.PlatformMethod(access.PlatformPlanRead),
 		licensev1.LicenseAdminService_UpdatePlatformPaymentSettings_FullMethodName: middleware.PlatformMethod(access.PlatformPlanWrite),
 		licensev1.LicenseAdminService_UploadPaymentQr_FullMethodName:               middleware.PlatformMethod(access.PlatformPlanWrite),
-	}
+	})
 }
 
 // ListPlans returns the plans owners may choose.
@@ -84,7 +85,7 @@ func (s *Server) ListPlans(ctx context.Context, _ *licensev1.ListPlansRequest) (
 		return nil, apperror.ToGRPCError(err)
 	}
 
-	return &licensev1.ListPlansResponse{Data: plansToProto(plans)}, nil
+	return &licensev1.ListPlansResponse{Data: plansToProto(plans), FeatureCatalogue: featuresToProto(featureCatalogue)}, nil
 }
 
 // GetMySubscription returns the caller's subscription and usage.
@@ -125,11 +126,15 @@ func (s *Server) ListAllPlans(ctx context.Context, _ *licensev1.ListAllPlansRequ
 		return nil, apperror.ToGRPCError(err)
 	}
 
-	return &licensev1.ListAllPlansResponse{Data: plansToProto(plans)}, nil
+	return &licensev1.ListAllPlansResponse{Data: plansToProto(plans), FeatureCatalogue: featuresToProto(featureCatalogue)}, nil
 }
 
 // CreatePlan adds a plan; answers 201.
 func (s *Server) CreatePlan(ctx context.Context, req *licensev1.CreatePlanRequest) (*licensev1.CreatePlanResponse, error) {
+	if len(req.GetPlan().GetFeatures()) > 0 {
+		return nil, apperror.ToGRPCError(errFeaturesOutputOnly())
+	}
+
 	paths := planSettable
 	if len(req.GetPlan().GetCountedTransactionKinds()) == 0 {
 		// Left out, the counted kinds default to repair orders.

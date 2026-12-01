@@ -47,23 +47,23 @@ func (_m *MockLicenseChecker) EXPECT() *MockLicenseChecker_Expecter {
 	return &MockLicenseChecker_Expecter{mock: &_m.Mock}
 }
 
-// LicenseMode provides a mock function for the type MockLicenseChecker
-func (_mock *MockLicenseChecker) LicenseMode(ctx context.Context, garageID string) (middleware.LicenseMode, error) {
+// License provides a mock function for the type MockLicenseChecker
+func (_mock *MockLicenseChecker) License(ctx context.Context, garageID string) (middleware.License, error) {
 	ret := _mock.Called(ctx, garageID)
 
 	if len(ret) == 0 {
-		panic("no return value specified for LicenseMode")
+		panic("no return value specified for License")
 	}
 
-	var r0 middleware.LicenseMode
+	var r0 middleware.License
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (middleware.LicenseMode, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (middleware.License, error)); ok {
 		return returnFunc(ctx, garageID)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) middleware.LicenseMode); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) middleware.License); ok {
 		r0 = returnFunc(ctx, garageID)
 	} else {
-		r0 = ret.Get(0).(middleware.LicenseMode)
+		r0 = ret.Get(0).(middleware.License)
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
 		r1 = returnFunc(ctx, garageID)
@@ -73,19 +73,19 @@ func (_mock *MockLicenseChecker) LicenseMode(ctx context.Context, garageID strin
 	return r0, r1
 }
 
-// MockLicenseChecker_LicenseMode_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LicenseMode'
-type MockLicenseChecker_LicenseMode_Call struct {
+// MockLicenseChecker_License_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'License'
+type MockLicenseChecker_License_Call struct {
 	*mock.Call
 }
 
-// LicenseMode is a helper method to define mock.On call
+// License is a helper method to define mock.On call
 //   - ctx context.Context
 //   - garageID string
-func (_e *MockLicenseChecker_Expecter) LicenseMode(ctx any, garageID any) *MockLicenseChecker_LicenseMode_Call {
-	return &MockLicenseChecker_LicenseMode_Call{Call: _e.mock.On("LicenseMode", ctx, garageID)}
+func (_e *MockLicenseChecker_Expecter) License(ctx any, garageID any) *MockLicenseChecker_License_Call {
+	return &MockLicenseChecker_License_Call{Call: _e.mock.On("License", ctx, garageID)}
 }
 
-func (_c *MockLicenseChecker_LicenseMode_Call) Run(run func(ctx context.Context, garageID string)) *MockLicenseChecker_LicenseMode_Call {
+func (_c *MockLicenseChecker_License_Call) Run(run func(ctx context.Context, garageID string)) *MockLicenseChecker_License_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -103,12 +103,12 @@ func (_c *MockLicenseChecker_LicenseMode_Call) Run(run func(ctx context.Context,
 	return _c
 }
 
-func (_c *MockLicenseChecker_LicenseMode_Call) Return(licenseMode middleware.LicenseMode, err error) *MockLicenseChecker_LicenseMode_Call {
-	_c.Call.Return(licenseMode, err)
+func (_c *MockLicenseChecker_License_Call) Return(license middleware.License, err error) *MockLicenseChecker_License_Call {
+	_c.Call.Return(license, err)
 	return _c
 }
 
-func (_c *MockLicenseChecker_LicenseMode_Call) RunAndReturn(run func(ctx context.Context, garageID string) (middleware.LicenseMode, error)) *MockLicenseChecker_LicenseMode_Call {
+func (_c *MockLicenseChecker_License_Call) RunAndReturn(run func(ctx context.Context, garageID string) (middleware.License, error)) *MockLicenseChecker_License_Call {
 	_c.Call.Return(run)
 	return _c
 }

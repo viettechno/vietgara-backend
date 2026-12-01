@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/viettechno/vietgara-backend/internal/mocks"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/receivable/domain"
 	"github.com/viettechno/vietgara-backend/internal/receivable/usecase"
 )
@@ -329,4 +331,50 @@ func TestReceivableUseCase_RunReminders_Heal(t *testing.T) {
 
 		require.NoError(t, uc.RunReminders(t.Context()))
 	})
+}
+
+// A garage whose plan excludes receivables gets no reminders; the job goes on
+// with the other garages and keeps the receivables (Release 12.1).
+func TestReceivableUseCase_RunReminders_PlanWithoutReceivables(t *testing.T) {
+	t.Parallel()
+
+	const otherGarage = "99999999-9999-9999-9999-999999999999"
+
+	d := &deps{
+		Repo: mocks.NewMockReceivableRepository(t), Settlements: mocks.NewMockReceivableSettlementReader(t),
+		Garages: mocks.NewMockReceivableGarageReader(t), Sender: mocks.NewMockReceivableReminderSender(t),
+		PaidOut: mocks.NewMockReceivablePaidOutReader(t), Tx: mocks.NewMockReceivableTransactor(t), Audit: mocks.NewMockReceivableAuditLogger(t),
+	}
+
+	// The plan of garageID excludes receivables; the lookup of otherGarage fails.
+	plan := planFunc(func(garage string, f feature.Feature) (bool, error) {
+		if garage == otherGarage {
+			return false, errBoom
+		}
+
+		return f != feature.Receivables, nil
+	})
+
+	uc := usecase.NewReceivableUseCase(usecase.Deps{
+		Repo: d.Repo, Settlements: d.Settlements, Garages: d.Garages, Sender: d.Sender, PaidOut: d.PaidOut, Tx: d.Tx, Audit: d.Audit,
+		Features: plan, Now: func() time.Time { return now },
+	})
+
+	d.noMissing()
+	d.Repo.EXPECT().ReminderGarages(mock.Anything).Return([]string{garageID, otherGarage}, nil).Once()
+
+	// Both garages are looked at inside their own transaction; garageID's
+	// plan excludes receivables, so nothing of it is read. The failed lookup of
+	// the other one lets it through: its settings are read.
+	d.Tx.EXPECT().InGarage(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
+		func(ctx context.Context, _ string, fn func(context.Context) error) error { return fn(ctx) }).Maybe()
+	d.Repo.EXPECT().GetSettings(mock.Anything, otherGarage).Return(domain.Settings{PaymentTermsDays: 7}, nil).Once()
+
+	require.NoError(t, uc.RunReminders(t.Context()))
+}
+
+type planFunc func(garageID string, f feature.Feature) (bool, error)
+
+func (p planFunc) HasFeature(_ context.Context, garageID string, f feature.Feature) (bool, error) {
+	return p(garageID, f)
 }

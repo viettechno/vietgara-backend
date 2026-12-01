@@ -17,6 +17,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/document/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 )
 
 // Server implements documentv1.DocumentServiceServer.
@@ -32,7 +33,9 @@ func NewServer(uc *usecase.DocumentUseCase) *Server {
 }
 
 // Policies declares the permission every RPC requires in its garage,
-// matching the module whose data it renders.
+// matching the module whose data it renders, and the plan feature of that
+// module: documents of the core modules are core, the inventory, receivable
+// and report documents belong to their features.
 func Policies() middleware.Policies {
 	quoteRead := access.Requires(access.QuoteRead)
 	repairOrderRead := access.Requires(access.RepairOrderRead)
@@ -41,33 +44,33 @@ func Policies() middleware.Policies {
 	reportRead := access.Requires(access.ReportRead)
 	costRead := access.Requires(access.InventoryCostRead)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		documentv1.DocumentService_ExportQuotePdf_FullMethodName:             middleware.GarageMethod(quoteRead),
 		documentv1.DocumentService_ExportRepairOrderPdf_FullMethodName:       middleware.GarageMethod(repairOrderRead),
 		documentv1.DocumentService_ExportSettlementReceiptPdf_FullMethodName: middleware.GarageMethod(billingRead),
 		documentv1.DocumentService_ExportPaymentVoucherPdf_FullMethodName:    middleware.GarageMethod(billingRead),
-		documentv1.DocumentService_ExportStockMovementsExcel_FullMethodName:  middleware.GarageMethod(inventoryRead),
-		documentv1.DocumentService_ExportRevenueExcel_FullMethodName:         middleware.GarageMethod(reportRead),
-		documentv1.DocumentService_ExportGoodsReceiptPdf_FullMethodName:      middleware.GarageMethod(inventoryRead),
-		documentv1.DocumentService_ExportPurchaseOrderPdf_FullMethodName:     middleware.GarageMethod(inventoryRead),
-		documentv1.DocumentService_PrintPurchaseOrderPdf_FullMethodName:      middleware.GarageMethod(inventoryRead),
-		documentv1.DocumentService_ExportStockIssuePdf_FullMethodName:        middleware.GarageMethod(inventoryRead),
-		documentv1.DocumentService_ExportStockCountExcel_FullMethodName:      middleware.GarageMethod(inventoryRead),
-		documentv1.DocumentService_ExportPurchasesExcel_FullMethodName:       middleware.GarageMethod(costRead),
-		documentv1.DocumentService_ExportStockValuationExcel_FullMethodName:  middleware.GarageMethod(costRead),
+		documentv1.DocumentService_ExportStockMovementsExcel_FullMethodName:  middleware.GarageMethod(inventoryRead).In(feature.Inventory),
+		documentv1.DocumentService_ExportRevenueExcel_FullMethodName:         middleware.GarageMethod(reportRead).In(feature.Reports),
+		documentv1.DocumentService_ExportGoodsReceiptPdf_FullMethodName:      middleware.GarageMethod(inventoryRead).In(feature.Inventory),
+		documentv1.DocumentService_ExportPurchaseOrderPdf_FullMethodName:     middleware.GarageMethod(inventoryRead).In(feature.Inventory),
+		documentv1.DocumentService_PrintPurchaseOrderPdf_FullMethodName:      middleware.GarageMethod(inventoryRead).In(feature.Inventory),
+		documentv1.DocumentService_ExportStockIssuePdf_FullMethodName:        middleware.GarageMethod(inventoryRead).In(feature.Inventory),
+		documentv1.DocumentService_ExportStockCountExcel_FullMethodName:      middleware.GarageMethod(inventoryRead).In(feature.Inventory),
+		documentv1.DocumentService_ExportPurchasesExcel_FullMethodName:       middleware.GarageMethod(costRead).In(feature.Inventory),
+		documentv1.DocumentService_ExportStockValuationExcel_FullMethodName:  middleware.GarageMethod(costRead).In(feature.Inventory),
 
-		documentv1.DocumentService_ExportSupplierPayablesExcel_FullMethodName:         middleware.GarageMethod(billingRead),
-		documentv1.DocumentService_ExportPaymentOutVoucherPdf_FullMethodName:          middleware.GarageMethod(billingRead),
-		documentv1.DocumentService_PrintPaymentOutVoucherPdf_FullMethodName:           middleware.GarageMethod(billingRead),
-		documentv1.DocumentService_ExportReceivablesExcel_FullMethodName:              middleware.GarageMethod(billingRead),
-		documentv1.DocumentService_ExportReceivableReconciliationExcel_FullMethodName: middleware.GarageMethod(billingRead),
+		documentv1.DocumentService_ExportSupplierPayablesExcel_FullMethodName:         middleware.GarageMethod(billingRead).In(feature.Receivables),
+		documentv1.DocumentService_ExportPaymentOutVoucherPdf_FullMethodName:          middleware.GarageMethod(billingRead).In(feature.Receivables),
+		documentv1.DocumentService_PrintPaymentOutVoucherPdf_FullMethodName:           middleware.GarageMethod(billingRead).In(feature.Receivables),
+		documentv1.DocumentService_ExportReceivablesExcel_FullMethodName:              middleware.GarageMethod(billingRead).In(feature.Receivables),
+		documentv1.DocumentService_ExportReceivableReconciliationExcel_FullMethodName: middleware.GarageMethod(billingRead).In(feature.Receivables),
 
 		documentv1.DocumentService_PrintQuotePdf_FullMethodName:             middleware.GarageMethod(quoteRead),
 		documentv1.DocumentService_PrintRepairOrderPdf_FullMethodName:       middleware.GarageMethod(repairOrderRead),
 		documentv1.DocumentService_PrintSettlementReceiptPdf_FullMethodName: middleware.GarageMethod(billingRead),
 		documentv1.DocumentService_PrintPaymentVoucherPdf_FullMethodName:    middleware.GarageMethod(billingRead),
-		documentv1.DocumentService_PrintGoodsReceiptPdf_FullMethodName:      middleware.GarageMethod(inventoryRead),
-		documentv1.DocumentService_PrintStockIssuePdf_FullMethodName:        middleware.GarageMethod(inventoryRead),
+		documentv1.DocumentService_PrintGoodsReceiptPdf_FullMethodName:      middleware.GarageMethod(inventoryRead).In(feature.Inventory),
+		documentv1.DocumentService_PrintStockIssuePdf_FullMethodName:        middleware.GarageMethod(inventoryRead).In(feature.Inventory),
 
 		// The print settings belong to the garage, like its profile.
 		documentv1.DocumentService_GetPrintSettings_FullMethodName:   middleware.GarageMethod(access.Member()),
@@ -106,7 +109,7 @@ func Policies() middleware.Policies {
 		documentv1.DocumentService_ResetPrintTemplate_FullMethodName:    middleware.GarageMethod(access.Requires(access.GarageWrite)),
 		documentv1.DocumentService_PreviewPrintTemplate_FullMethodName:  middleware.GarageMethod(access.Member()),
 		documentv1.DocumentService_GetDefaultPrintLayout_FullMethodName: middleware.GarageMethod(access.Member()),
-	}
+	})
 }
 
 func pdfBody(data []byte) *httpbody.HttpBody {

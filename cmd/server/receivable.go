@@ -18,6 +18,7 @@ import (
 	notificationUsecase "github.com/viettechno/vietgara-backend/internal/notification/usecase"
 	"github.com/viettechno/vietgara-backend/internal/platform/audit"
 	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/numbering"
 	receivableDomain "github.com/viettechno/vietgara-backend/internal/receivable/domain"
 	receivableHandler "github.com/viettechno/vietgara-backend/internal/receivable/handler"
@@ -52,6 +53,7 @@ func buildReceivable(
 	suppliers *supplierRepository.PostgresRepository,
 	users *identityRepo.PostgresUserRepository,
 	auditLog *audit.Logger,
+	features feature.Checker,
 ) *receivableModule {
 	repo := receivableRepository.NewPostgresRepository(pool)
 
@@ -63,6 +65,7 @@ func buildReceivable(
 		PaidOut:     repo,
 		Tx:          garageTransactor{tx: tx},
 		Audit:       auditLog,
+		Features:    features,
 	})
 
 	payables := receivableUsecase.NewPayableUseCase(receivableUsecase.PayableDeps{

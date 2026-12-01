@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/viettechno/vietgara-backend/internal/license/domain"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 )
 
 var start = time.Date(2026, 9, 1, 8, 0, 0, 0, time.UTC)
@@ -18,7 +19,7 @@ const trialLength = 14 * 24 * time.Hour
 func trialPlan() *domain.Plan {
 	return &domain.Plan{
 		ID: "plan-trial", Code: domain.TrialPlanCode, MaxGarages: 1, MaxStaff: 5, MaxTransactionsPerDay: 50,
-		TrialDays: 14, Features: []domain.Feature{domain.FeatureQuotes, domain.FeatureInventory}, Active: true,
+		TrialDays: 14, Active: true,
 	}
 }
 
@@ -26,7 +27,7 @@ func proPlan() *domain.Plan {
 	return &domain.Plan{
 		ID: "plan-pro", Code: "pro", Name: "Pro", Currency: "VND", Public: true, Active: true,
 		BillingCycle: domain.BillingCycleMonthly, MaxGarages: 2, MaxStaff: 20, MaxTransactionsPerDay: 100,
-		Features: []domain.Feature{domain.FeatureReports, domain.FeatureQuotes},
+		ExcludedFeatures: []domain.Feature{domain.FeatureReports},
 	}
 }
 
@@ -120,8 +121,11 @@ func TestEntitlements(t *testing.T) {
 	sub := domain.NewTrial("user-1", proPlan(), start)
 	e := domain.NewEntitlements(sub)
 
-	assert.Equal(t, []domain.Feature{domain.FeatureQuotes, domain.FeatureReports}, e.Features)
-	assert.True(t, e.HasFeature(domain.FeatureReports))
+	assert.Equal(t, []domain.Feature{domain.FeatureReports}, e.ExcludedFeatures)
+	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReceivables}, e.Features())
+	assert.True(t, e.Includes(domain.FeatureInventory))
+	assert.False(t, e.Includes(domain.FeatureReports))
+	assert.False(t, e.Includes(feature.Core), "core is not an excludable feature")
 	assert.False(t, e.ReadOnly())
 
 	for limit, count := range map[domain.LimitType]int{domain.LimitGarages: 1, domain.LimitStaff: 19, domain.LimitTransactions: 99} {
@@ -135,16 +139,23 @@ func TestEntitlements(t *testing.T) {
 	_, err := e.WithinLimit("max_bays", 1)
 	require.ErrorIs(t, err, domain.ErrUnknownLimit)
 
-	flags := domain.FeatureFlags(sub)
-	assert.Len(t, flags, 7)
-	assert.True(t, flags[domain.FeatureQuotes])
-	assert.False(t, flags[domain.FeatureInventory])
-
 	sub.Status = domain.StatusSuspended
 	locked := domain.NewEntitlements(sub)
-	assert.Empty(t, locked.Features)
+	assert.Empty(t, locked.Features(), "a locked subscription uses no feature")
+	assert.Equal(t, []domain.Feature{domain.FeatureReports}, locked.ExcludedFeatures)
 	assert.True(t, locked.ReadOnly())
-	assert.False(t, domain.FeatureFlags(sub)[domain.FeatureQuotes])
+}
+
+func TestPlanFeatures(t *testing.T) {
+	t.Parallel()
+
+	p := proPlan()
+	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReceivables}, p.Features())
+	assert.True(t, p.Includes(domain.FeatureInventory))
+	assert.False(t, p.Includes(domain.FeatureReports))
+	assert.False(t, p.Includes("quotes"), "only catalogue features are included or excluded")
+
+	assert.Equal(t, domain.AllFeatures, (&domain.Plan{}).Features(), "a plan without exclusions has every feature")
 }
 
 func TestPlanValidation(t *testing.T) {
@@ -166,7 +177,7 @@ func TestPlanValidation(t *testing.T) {
 		"limits.maxGarages":            func(p *domain.Plan) { p.MaxGarages = 0 },
 		"limits.maxStaff":              func(p *domain.Plan) { p.MaxStaff = -1 },
 		"limits.maxTransactionsPerDay": func(p *domain.Plan) { p.MaxTransactionsPerDay = 0 },
-		"features":                     func(p *domain.Plan) { p.Features = []domain.Feature{"x"} },
+		"excludedFeatures":             func(p *domain.Plan) { p.ExcludedFeatures = []domain.Feature{"x"} },
 	}
 
 	for field, mutate := range mutations {
@@ -177,8 +188,33 @@ func TestPlanValidation(t *testing.T) {
 		assert.Contains(t, err.Error(), field)
 	}
 
-	assert.Equal(t, []domain.Feature{domain.FeatureCustomers, domain.FeatureReports},
-		domain.NormalizeFeatures([]domain.Feature{domain.FeatureReports, "bogus", domain.FeatureCustomers, domain.FeatureReports}))
+	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReports},
+		feature.Normalize([]domain.Feature{domain.FeatureReports, "bogus", domain.FeatureInventory, domain.FeatureReports}))
+}
+
+func TestPlanValidationOfExcludedFeatures(t *testing.T) {
+	t.Parallel()
+
+	for name, excluded := range map[string][]domain.Feature{
+		"core":        {feature.Core},
+		"old feature": {"customers"},
+		"empty":       {""},
+	} {
+		p := proPlan()
+		p.ExcludedFeatures = excluded
+		require.ErrorIs(t, p.Validate(), domain.InvalidPlanError("excludedFeatures"), name)
+	}
+
+	p := proPlan()
+	p.ExcludedFeatures = []domain.Feature{domain.FeatureInventory, domain.FeatureReceivables, domain.FeatureReports}
+	require.NoError(t, p.Validate(), "a plan may exclude every feature")
+
+	trial := trialPlan()
+	trial.Name, trial.Currency, trial.BillingCycle = "Trial", "VND", domain.BillingCycleMonthly
+	require.NoError(t, trial.Validate())
+
+	trial.ExcludedFeatures = []domain.Feature{domain.FeatureReports}
+	require.ErrorIs(t, trial.Validate(), domain.InvalidPlanError("excludedFeatures"), "the trial includes every feature")
 }
 
 func activeSubscription(paid, balance int64) *domain.Subscription {
@@ -369,7 +405,6 @@ func TestCountsTransaction(t *testing.T) {
 	assert.True(t, plan.CountsTransaction(domain.TransactionRepairOrder))
 	assert.False(t, plan.CountsTransaction(domain.TransactionQuote))
 
-	plan.Features = domain.AllFeatures
 	sub := &domain.Subscription{Status: domain.StatusActive, Plan: plan}
 	e := domain.NewEntitlements(sub)
 	assert.True(t, e.CountsTransaction(domain.TransactionRepairOrder))
@@ -398,8 +433,8 @@ func TestSameTerms(t *testing.T) {
 	base := func() *domain.Plan {
 		return &domain.Plan{
 			Price: 100, Currency: "VND", BillingCycle: domain.BillingCycleYearly, MaxGarages: 1, MaxStaff: 5, MaxTransactionsPerDay: 50,
-			CountedKinds: []domain.TransactionKind{domain.TransactionRepairOrder, domain.TransactionQuote},
-			Features:     []domain.Feature{domain.FeatureQuotes, domain.FeatureReports},
+			CountedKinds:     []domain.TransactionKind{domain.TransactionRepairOrder, domain.TransactionQuote},
+			ExcludedFeatures: []domain.Feature{domain.FeatureInventory, domain.FeatureReports},
 		}
 	}
 
@@ -415,7 +450,7 @@ func TestSameTerms(t *testing.T) {
 
 	reordered := base()
 	reordered.CountedKinds = []domain.TransactionKind{domain.TransactionQuote, domain.TransactionRepairOrder}
-	reordered.Features = []domain.Feature{domain.FeatureReports, domain.FeatureQuotes}
+	reordered.ExcludedFeatures = []domain.Feature{domain.FeatureReports, domain.FeatureInventory, domain.FeatureReports}
 	assert.True(t, base().SameTerms(reordered), "the order of kinds and features is not a term")
 
 	changes := map[string]func(p *domain.Plan){
@@ -426,7 +461,7 @@ func TestSameTerms(t *testing.T) {
 		"staff":    func(p *domain.Plan) { p.MaxStaff++ },
 		"daily":    func(p *domain.Plan) { p.MaxTransactionsPerDay++ },
 		"kinds":    func(p *domain.Plan) { p.CountedKinds = []domain.TransactionKind{domain.TransactionRepairOrder} },
-		"features": func(p *domain.Plan) { p.Features = []domain.Feature{domain.FeatureQuotes, domain.FeatureInventory} },
+		"features": func(p *domain.Plan) { p.ExcludedFeatures = []domain.Feature{domain.FeatureInventory} },
 	}
 	for name, change := range changes {
 		p := base()

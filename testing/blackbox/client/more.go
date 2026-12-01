@@ -87,6 +87,14 @@ func (c *Client) ListAllPlans(ctx context.Context) ([]*licensev1.Plan, error) {
 	return resp.GetData(), err
 }
 
+// ListFeatureCatalogue returns the features a plan may exclude, in display
+// order, as the plan list of the admin answers them. Platform admin only.
+func (c *Client) ListFeatureCatalogue(ctx context.Context) ([]licensev1.Feature, error) {
+	resp, err := call[licensev1.ListAllPlansResponse](ctx, c, http.MethodGet, "/api/v1/admin/plans", nil)
+
+	return resp.GetFeatureCatalogue(), err
+}
+
 // CreatePlan creates a plan. Platform admin only.
 func (c *Client) CreatePlan(ctx context.Context, plan *licensev1.Plan) (*licensev1.Plan, error) {
 	return call[licensev1.Plan](ctx, c, http.MethodPost, "/api/v1/admin/plans", plan)

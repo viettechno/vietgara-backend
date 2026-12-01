@@ -10,20 +10,15 @@ import (
 	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
 )
 
-// syncer propagates a subscription change to the derived entitlements: the
-// entitlements table, an entitlement.updated event and, once the
-// transaction commits, the shared cache entry.
+// syncer propagates a subscription change to the derived entitlements: an
+// entitlement.updated event and, once the transaction commits, the shared
+// cache entry.
 type syncer struct {
-	entitlements EntitlementRepository
-	events       EventPublisher
-	cache        EntitlementCache
+	events EventPublisher
+	cache  EntitlementCache
 }
 
 func (s syncer) entitlementsChanged(ctx context.Context, sub *domain.Subscription) error {
-	if err := s.entitlements.Replace(ctx, sub.UserID, domain.FeatureFlags(sub)); err != nil {
-		return err
-	}
-
 	err := s.events.Publish(ctx, EventEntitlementUpdated, "", sub.UserID, map[string]any{
 		keyUserID:   sub.UserID,
 		keyStatus:   sub.Status,

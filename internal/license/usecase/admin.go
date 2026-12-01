@@ -3,11 +3,13 @@ package usecase
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/viettechno/vietgara-backend/internal/license/domain"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/audit"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 )
 
 // PlanFields are the settable plan fields; nil fields are left unchanged.
@@ -23,7 +25,7 @@ type PlanFields struct {
 	MaxTransactionsPerDay *int
 	CountedKinds          *[]domain.TransactionKind
 	TrialDays             *int
-	Features              *[]domain.Feature
+	ExcludedFeatures      *[]domain.Feature
 	Public                *bool
 	Active                *bool
 	SortOrder             *int
@@ -42,12 +44,12 @@ func (uc *SubscriptionUseCase) ListAllPlans(ctx context.Context) ([]*domain.Plan
 // CreatePlan adds a plan to the catalogue (FR-LIC-05).
 func (uc *SubscriptionUseCase) CreatePlan(ctx context.Context, fields PlanFields) (*domain.Plan, error) {
 	plan := &domain.Plan{
-		Currency: "VND", BillingCycle: domain.BillingCycleYearly, Active: true, Features: []domain.Feature{},
+		Currency: "VND", BillingCycle: domain.BillingCycleYearly, Active: true, ExcludedFeatures: []domain.Feature{},
 		CountedKinds: []domain.TransactionKind{domain.TransactionRepairOrder},
 	}
 	applyPlanFields(plan, fields)
 
-	if err := plan.Validate(); err != nil {
+	if err := validPlan(plan); err != nil {
 		return nil, toAppError("create plan", err)
 	}
 
@@ -75,7 +77,7 @@ func (uc *SubscriptionUseCase) UpdatePlan(ctx context.Context, planID string, fi
 	fields.Code = nil
 	applyPlanFields(plan, fields)
 
-	if err := plan.Validate(); err != nil {
+	if err := validPlan(plan); err != nil {
 		return nil, toAppError("update plan", err)
 	}
 
@@ -98,7 +100,7 @@ func (uc *SubscriptionUseCase) UpdatePlan(ctx context.Context, planID string, fi
 }
 
 // invalidateSubscribers drops the cached entitlements of the plan's owners, so
-// an edited limit, feature or counted kind applies at once and not when each
+// an edited limit, excluded feature or counted kind applies at once and not when each
 // cache entry expires. A failure only delays the change to the entry's TTL.
 func (uc *SubscriptionUseCase) invalidateSubscribers(ctx context.Context, planID string) {
 	owners, err := uc.plans.ListSubscriberIDs(ctx, planID)
@@ -114,7 +116,7 @@ func (uc *SubscriptionUseCase) invalidateSubscribers(ctx context.Context, planID
 }
 
 // checkTermsUnlocked refuses a change of a plan's commercial terms (price,
-// cycle, limits, features, counted kinds) while subscriptions use the plan:
+// cycle, limits, excluded features, counted kinds) while subscriptions use the plan:
 // the owners on it keep the terms they bought, and a change means a new plan.
 // The trial plan is the exception, because every owner starts on it and the
 // admin tunes its length and limits (FR-LIC-05).
@@ -179,6 +181,18 @@ func (uc *SubscriptionUseCase) auditPlan(ctx context.Context, action, planID str
 	return nil
 }
 
+// validPlan checks a plan an admin creates or edits and puts its excluded
+// features in display order, without duplicates.
+func validPlan(p *domain.Plan) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+
+	p.ExcludedFeatures = feature.Normalize(p.ExcludedFeatures)
+
+	return nil
+}
+
 func applyPlanFields(p *domain.Plan, f PlanFields) {
 	setString := func(dst, src *string) {
 		if src != nil {
@@ -218,8 +232,10 @@ func applyPlanFields(p *domain.Plan, f PlanFields) {
 		p.CountedKinds = domain.NormalizeTransactionKinds(*f.CountedKinds)
 	}
 
-	if f.Features != nil {
-		p.Features = domain.NormalizeFeatures(*f.Features)
+	if f.ExcludedFeatures != nil {
+		// As given: Validate refuses a value outside the catalogue, and
+		// validPlan then puts the rest in display order.
+		p.ExcludedFeatures = slices.Clone(*f.ExcludedFeatures)
 	}
 
 	if f.Public != nil {

@@ -34,7 +34,6 @@ type SubscriptionUseCase struct {
 type SubscriptionDeps struct {
 	Plans         PlanRepository
 	Subscriptions SubscriptionRepository
-	Entitlements  EntitlementRepository
 	Usage         UsageReader
 	Counter       TransactionCounter
 	Events        EventPublisher
@@ -50,7 +49,7 @@ func NewSubscriptionUseCase(deps SubscriptionDeps, opts ...Option) *Subscription
 		usage:         deps.Usage,
 		counter:       deps.Counter,
 		audit:         deps.Audit,
-		sync:          syncer{entitlements: deps.Entitlements, events: deps.Events, cache: deps.Cache},
+		sync:          syncer{events: deps.Events, cache: deps.Cache},
 		opts:          newOptions(opts),
 	}
 }

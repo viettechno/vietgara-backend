@@ -10,6 +10,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/customer/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/httpapi"
 	"github.com/viettechno/vietgara-backend/pkg/converter"
 )
@@ -33,14 +34,14 @@ func TaxProfilePolicies() middleware.Policies {
 	read := middleware.GarageMethod(access.Requires(access.CustomerRead))
 	write := middleware.GarageMethod(access.Requires(access.CustomerWrite))
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		customerv1.CustomerTaxProfileService_ListCustomerTaxProfiles_FullMethodName:    read,
 		customerv1.CustomerTaxProfileService_GetCustomerTaxProfile_FullMethodName:      read,
 		customerv1.CustomerTaxProfileService_CreateCustomerTaxProfile_FullMethodName:   write,
 		customerv1.CustomerTaxProfileService_UpdateCustomerTaxProfile_FullMethodName:   write,
 		customerv1.CustomerTaxProfileService_DeleteCustomerTaxProfile_FullMethodName:   write,
 		customerv1.CustomerTaxProfileService_ActivateCustomerTaxProfile_FullMethodName: write,
-	}
+	})
 }
 
 // ListCustomerTaxProfiles lists the customer's tax profiles.

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/viettechno/vietgara-backend/internal/inventory/domain"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/outbox"
 )
 
@@ -25,6 +26,16 @@ type repairOrderPayload struct {
 	RepairOrderID     string            `json:"repair_order_id"`
 	RepairOrderNumber string            `json:"repair_order_number"`
 	PartLines         []partLinePayload `json:"part_lines"`
+}
+
+// planIncludesInventory reports whether the event's garage may use inventory.
+// While its plan excludes it, the repair order consumers reserve and issue
+// nothing new: part lines keep working as core data, only the lines added or
+// changed after an upgrade reserve, and what releases stock keeps running (a
+// removed or reduced line, a cancelled or closed order), so no reservation
+// made before the exclusion outlives it (Release 12.1).
+func (uc *InventoryUseCase) planIncludesInventory(ctx context.Context, event outbox.Event) bool {
+	return feature.Allowed(ctx, uc.features, event.GarageID, feature.Inventory)
 }
 
 func decodeRepairOrder(event outbox.Event) (repairOrderPayload, bool) {
@@ -59,6 +70,10 @@ func (p repairOrderPayload) request(garageID string) CreateStockIssueRequest {
 // creates the draft stock issue, which reserves the order's parts. A
 // malformed event cannot succeed on retry and is dropped.
 func (uc *InventoryUseCase) HandleRepairOrderCreated(ctx context.Context, event outbox.Event) error {
+	if !uc.planIncludesInventory(ctx, event) {
+		return nil
+	}
+
 	payload, ok := decodeRepairOrder(event)
 	if !ok {
 		return nil
@@ -76,6 +91,12 @@ func (uc *InventoryUseCase) HandleRepairOrderLinesChanged(ctx context.Context, e
 	payload, ok := decodeRepairOrder(event)
 	if !ok {
 		return nil
+	}
+
+	if !uc.planIncludesInventory(ctx, event) {
+		// Lines removed or reduced still release their reservation; lines added
+		// or increased reserve nothing.
+		return uc.ReleaseStockIssue(ctx, payload.request(event.GarageID))
 	}
 
 	return uc.ResyncStockIssue(ctx, payload.request(event.GarageID))
@@ -122,6 +143,12 @@ func (uc *InventoryUseCase) HandleRepairOrderClosed(ctx context.Context, event o
 	payload, ok := decodeRepairOrder(event)
 	if !ok {
 		return nil
+	}
+
+	if !uc.planIncludesInventory(ctx, event) {
+		// An order that has no issue gets none: only the draft that exists
+		// (and holds a reservation) is posted.
+		return uc.postIfDraft(ctx, event.GarageID, payload.RepairOrderID)
 	}
 
 	if _, err := uc.CreateStockIssue(ctx, payload.request(event.GarageID)); err != nil {

@@ -99,11 +99,6 @@ type SubscriptionRepository interface {
 	NextCreditExpiry(ctx context.Context, userID string, now time.Time) (*time.Time, error)
 }
 
-// EntitlementRepository persists the per-user feature switches.
-type EntitlementRepository interface {
-	Replace(ctx context.Context, userID string, flags map[domain.Feature]bool) error
-}
-
 // EntitlementCache stores entitlements by owner user (LLD Section 3.3).
 // Implementations: Redis (Memorystore) and in-memory.
 type EntitlementCache interface {

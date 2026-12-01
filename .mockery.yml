@@ -199,10 +199,6 @@ packages:
         config:
           filename: "license_usecase_subscription_repository.go"
           dir: "./internal/mocks"
-      EntitlementRepository:
-        config:
-          filename: "license_usecase_entitlement_repository.go"
-          dir: "./internal/mocks"
       EntitlementCache:
         config:
           filename: "license_usecase_entitlement_cache.go"

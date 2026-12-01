@@ -10,6 +10,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/repairorder/usecase"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
@@ -30,7 +31,7 @@ func NewServer(uc *usecase.RepairOrderUseCase) *Server {
 func Policies() middleware.Policies {
 	read, write := access.Requires(access.RepairOrderRead), access.Requires(access.RepairOrderWrite)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		repairorderv1.RepairOrderService_ListRepairOrders_FullMethodName:      middleware.GarageMethod(read),
 		repairorderv1.RepairOrderService_CreateRepairOrder_FullMethodName:     middleware.GarageMethod(write),
 		repairorderv1.RepairOrderService_GetRepairOrder_FullMethodName:        middleware.GarageMethod(read),
@@ -39,7 +40,7 @@ func Policies() middleware.Policies {
 		repairorderv1.RepairOrderService_AddRepairOrderLine_FullMethodName:    middleware.GarageMethod(write),
 		repairorderv1.RepairOrderService_DeleteRepairOrderLine_FullMethodName: middleware.GarageMethod(write),
 		repairorderv1.RepairOrderService_CancelRepairOrder_FullMethodName:     middleware.GarageMethod(write),
-	}
+	})
 }
 
 // run calls fn with the caller's user id and converts use case errors

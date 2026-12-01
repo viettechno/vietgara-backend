@@ -18,6 +18,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/dataimport/template"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/audit"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -34,6 +35,10 @@ type Permissions struct {
 	InventoryWrite    bool
 	InventoryCostRead bool
 	InventoryCount    bool
+	// InventoryExcluded is set when the garage's plan excludes the inventory
+	// feature (zero value: included): stock imports are refused, and so is the
+	// opening stock of a parts file.
+	InventoryExcluded bool
 }
 
 // Dependencies wires the use case.
@@ -106,6 +111,10 @@ func (uc *UseCase) Preview(ctx context.Context, req Request) (*domain.Preview, e
 // Confirm re-checks the file and imports it as a whole. A file with any error
 // is refused and nothing is written.
 func (uc *UseCase) Confirm(ctx context.Context, req Request) (*domain.Result, error) {
+	if err := requireFeature(req); err != nil {
+		return nil, err
+	}
+
 	if err := uc.basePermission(req.Type, req.Permissions); err != nil {
 		return nil, toAppError("confirm import", err)
 	}
@@ -164,6 +173,17 @@ func (uc *UseCase) Confirm(ctx context.Context, req Request) (*domain.Result, er
 	}
 
 	return result, nil
+}
+
+// requireFeature refuses an import of stock (goods receipts, stock counts)
+// when the plan excludes inventory. The columns of a parts file that need the
+// feature are checked with the file (checkColumnPermissions).
+func requireFeature(req Request) error {
+	if req.Permissions.InventoryExcluded && (req.Type == domain.TypeGoodsReceipts || req.Type == domain.TypeStockCounts) {
+		return feature.NotInPlan(feature.Inventory)
+	}
+
+	return nil
 }
 
 // basePermission requires the permission of the import type itself.

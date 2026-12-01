@@ -26,7 +26,7 @@ var (
 )
 
 func planRow() []any {
-	return []any{"p-1", "pro", "Pro", "", int64(599000), "VND", "monthly", 2, 20, 100, []string{"repair_order", "quote"}, nil, []string{"quotes", "reports"}, true, true, 20, now, now}
+	return []any{"p-1", "pro", "Pro", "", int64(599000), "VND", "monthly", 2, 20, 100, []string{"repair_order", "quote"}, nil, []string{"inventory", "reports"}, true, true, 20, now, now}
 }
 
 func subRow() []any {
@@ -38,7 +38,7 @@ func TestPlanRepository(t *testing.T) {
 
 	repo := repository.NewPostgresPlanRepository(nil)
 	plan := &domain.Plan{
-		Code: "x", Features: []domain.Feature{domain.FeatureQuotes}, CountedKinds: []domain.TransactionKind{domain.TransactionRepairOrder},
+		Code: "x", ExcludedFeatures: []domain.Feature{domain.FeatureReports}, CountedKinds: []domain.TransactionKind{domain.TransactionRepairOrder},
 	}
 
 	tx := dbtest.New(t).
@@ -49,7 +49,7 @@ func TestPlanRepository(t *testing.T) {
 		ExpectQueryRow("p.code = $1", dbtest.ErrRow(errBoom)).
 		ExpectQueryRow("INSERT INTO plans", dbtest.Row("p-2", now, now)).WithArgs(func(args []any) {
 		assert.Equal(t, []string{"repair_order"}, args[9])
-		assert.Equal(t, []string{"quotes"}, args[11])
+		assert.Equal(t, []string{"reports"}, args[11])
 	}).
 		ExpectQueryRow("INSERT INTO plans", dbtest.ErrRow(dbtest.UniqueViolation("plans_code_key"))).
 		ExpectQueryRow("UPDATE plans", dbtest.Row(now)).
@@ -59,7 +59,7 @@ func TestPlanRepository(t *testing.T) {
 	plans, err := repo.ListPublic(ctx)
 	require.NoError(t, err)
 	require.Len(t, plans, 1)
-	assert.Equal(t, []domain.Feature{domain.FeatureQuotes, domain.FeatureReports}, plans[0].Features)
+	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReports}, plans[0].ExcludedFeatures)
 	assert.Equal(t, domain.BillingCycleMonthly, plans[0].BillingCycle)
 	assert.Equal(t, []domain.TransactionKind{domain.TransactionRepairOrder, domain.TransactionQuote}, plans[0].CountedKinds)
 	assert.Zero(t, plans[0].TrialDays)
@@ -96,8 +96,7 @@ func TestSubscriptionRepository(t *testing.T) {
 		ExpectQueryRow("UPDATE subscriptions", dbtest.Row(now)).
 		ExpectQuery("current_period_end < $1", dbtest.NewRows([]any{"user-1"}), nil).
 		ExpectQuery("current_period_end < $1", nil, errBoom).
-		ExpectQuery("current_period_end < $1", dbtest.NewRows([]any{"a", "b"}), nil).
-		ExpectExec("INSERT INTO entitlements", dbtest.Tag(7), nil)
+		ExpectQuery("current_period_end < $1", dbtest.NewRows([]any{"a", "b"}), nil)
 	ctx := tx.Context(t.Context())
 
 	inserted, err := repo.CreateIfAbsent(ctx, sub)
@@ -130,8 +129,6 @@ func TestSubscriptionRepository(t *testing.T) {
 	require.ErrorIs(t, err, errBoom)
 	_, err = repo.ListUserIDsDueBefore(ctx, now)
 	require.Error(t, err)
-
-	require.NoError(t, repo.Replace(ctx, "user-1", map[domain.Feature]bool{domain.FeatureQuotes: true}))
 }
 
 func TestSearch(t *testing.T) {
@@ -176,7 +173,7 @@ func TestCachesAndCounters(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 
 	ctx := t.Context()
-	e := &domain.Entitlements{UserID: "user-1", Status: domain.StatusActive, PlanCode: "pro", Features: []domain.Feature{domain.FeatureQuotes}}
+	e := &domain.Entitlements{UserID: "user-1", Status: domain.StatusActive, PlanCode: "pro", ExcludedFeatures: []domain.Feature{domain.FeatureReports}}
 
 	redisCache := repository.NewRedisEntitlementCache(client, time.Minute)
 	memoryCache := repository.NewMemoryEntitlementCache(time.Minute)
@@ -196,13 +193,17 @@ func TestCachesAndCounters(t *testing.T) {
 		require.NoError(t, c.set(e))
 		got, err = c.get("user-1")
 		require.NoError(t, err)
-		assert.Equal(t, e.Features, got.Features)
+		assert.Equal(t, e.ExcludedFeatures, got.ExcludedFeatures)
 
 		require.NoError(t, c.del("user-1"))
 		got, err = c.get("user-1")
 		require.NoError(t, err)
 		assert.Nil(t, got)
 	}
+
+	// The key carries the version of the cached shape (v2: excluded features),
+	// so an entry of an older build is never decoded into this one.
+	assert.Equal(t, "license:entitlement:v2:user-1", repository.CacheKey("user-1"))
 
 	require.NoError(t, client.Set(ctx, repository.CacheKey("bad"), "not json", 0).Err())
 	_, err := redisCache.Get(ctx, "bad")

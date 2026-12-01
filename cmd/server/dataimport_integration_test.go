@@ -154,7 +154,7 @@ func TestDataImport(t *testing.T) {
 	inv := buildInventory(pool, outbox.NewEventPublisher(pool), inventoryParts{partQuantities{uc: catalogue.uc}},
 		inventoryGarages{garages: tenantRepo.NewPostgresGarageRepository(pool)},
 		inventoryDirectory{suppliers: supplierRepo, users: identityRepo.NewPostgresUserRepository(pool)},
-		audit.NewLogger(pool))
+		audit.NewLogger(pool), nil)
 	usage.inventory = inv.repo
 
 	imports := buildDataImport(pool, catalogue.uc, inv.uc, supplierRepo, audit.NewLogger(pool)).uc
@@ -527,7 +527,7 @@ func TestDataImportAtTheLimit(t *testing.T) {
 	inv := buildInventory(pool, outbox.NewEventPublisher(pool), inventoryParts{partQuantities{uc: catalogue.uc}},
 		inventoryGarages{garages: tenantRepo.NewPostgresGarageRepository(pool)},
 		inventoryDirectory{suppliers: supplierRepo, users: identityRepo.NewPostgresUserRepository(pool)},
-		audit.NewLogger(pool))
+		audit.NewLogger(pool), nil)
 	usage.inventory = inv.repo
 	usage.quotes, usage.repairOrders = quoteRepository.NewPostgresRepository(pool), repairorderRepository.NewPostgresRepository(pool)
 

@@ -12,6 +12,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/customer/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -35,7 +36,7 @@ func Policies() middleware.Policies {
 	read, write := access.Requires(access.CustomerRead), access.Requires(access.CustomerWrite)
 	correct := access.Requires(access.CustomerCorrect)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		customerv1.CustomerService_ListCustomers_FullMethodName:    middleware.GarageMethod(read),
 		customerv1.CustomerService_GetCustomer_FullMethodName:      middleware.GarageMethod(read),
 		customerv1.CustomerService_LookupCustomers_FullMethodName:  middleware.GarageMethod(read),
@@ -53,7 +54,7 @@ func Policies() middleware.Policies {
 		customerv1.VehicleService_GetVehicleHistory_FullMethodName:  middleware.GarageMethod(read),
 		customerv1.VehicleService_CorrectVehicle_FullMethodName:     middleware.GarageMethod(correct),
 		customerv1.VehicleService_ChangeVehicleOwner_FullMethodName: middleware.GarageMethod(correct),
-	}
+	})
 }
 
 // run calls fn with the caller's user id and converts use case errors

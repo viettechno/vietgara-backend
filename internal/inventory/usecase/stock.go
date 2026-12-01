@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/viettechno/vietgara-backend/internal/inventory/domain"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 )
 
 // Events published by the Inventory module (Event Design Section 4).
@@ -30,6 +31,9 @@ type Dependencies struct {
 	Directory Directory
 	Sequences Sequencer
 	Audit     AuditLogger
+	// Features says whether a garage's plan includes inventory: the repair
+	// order consumers do nothing while it does not. Nil means it does.
+	Features feature.Checker
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 }
@@ -44,6 +48,7 @@ type InventoryUseCase struct {
 	sequences Sequencer
 	audit     AuditLogger
 	mailer    OrderMailer
+	features  feature.Checker
 	now       func() time.Time
 }
 
@@ -57,7 +62,7 @@ func NewInventoryUseCase(d Dependencies) *InventoryUseCase {
 
 	return &InventoryUseCase{
 		repo: d.Repo, parts: d.Parts, events: d.Events, garages: d.Garages, directory: d.Directory,
-		sequences: d.Sequences, audit: d.Audit, now: now,
+		sequences: d.Sequences, audit: d.Audit, features: d.Features, now: now,
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/receivable/domain"
 )
 
@@ -61,6 +62,13 @@ func (uc *ReceivableUseCase) remindGarage(ctx context.Context, garageID string) 
 	var today time.Time
 
 	err := uc.tx.InGarage(ctx, garageID, func(ctx context.Context) error {
+		// A plan without receivables gets no reminders; its receivables are kept
+		// and the reminders resume when a plan includes them again. Asked in
+		// the garage's transaction, which the garage lookup needs.
+		if !feature.Allowed(ctx, uc.features, garageID, feature.Receivables) {
+			return nil
+		}
+
 		var err error
 		if settings, err = uc.repo.GetSettings(ctx, garageID); err != nil {
 			return err

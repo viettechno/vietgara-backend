@@ -32,7 +32,6 @@ type ExpiryJob struct {
 // NewExpiryJob wires the expiry job.
 func NewExpiryJob(
 	subscriptions SubscriptionRepository,
-	entitlements EntitlementRepository,
 	events EventPublisher,
 	cache EntitlementCache,
 	payments PaymentRepository,
@@ -43,7 +42,7 @@ func NewExpiryJob(
 		subscriptions: subscriptions,
 		payments:      payments,
 		tx:            tx,
-		sync:          syncer{entitlements: entitlements, events: events, cache: cache},
+		sync:          syncer{events: events, cache: cache},
 		opts:          newOptions(opts),
 	}
 }

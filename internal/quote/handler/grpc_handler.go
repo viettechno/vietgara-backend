@@ -12,6 +12,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/quote/usecase"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
@@ -36,7 +37,7 @@ func NewServer(uc *usecase.QuoteUseCase) *Server {
 func Policies() middleware.Policies {
 	read, write := access.Requires(access.QuoteRead), access.Requires(access.QuoteWrite)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		quotev1.QuoteService_ListQuotes_FullMethodName:          middleware.GarageMethod(read),
 		quotev1.QuoteService_GetQuote_FullMethodName:            middleware.GarageMethod(read),
 		quotev1.QuoteService_CreateQuote_FullMethodName:         middleware.GarageMethod(write),
@@ -49,7 +50,7 @@ func Policies() middleware.Policies {
 
 		quotev1.PublicQuoteService_GetPublicQuote_FullMethodName:    middleware.PublicMethod(),
 		quotev1.PublicQuoteService_DecidePublicQuote_FullMethodName: middleware.PublicMethod(),
-	}
+	})
 }
 
 // run calls fn with the caller's user id and converts use case errors

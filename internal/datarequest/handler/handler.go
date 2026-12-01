@@ -12,6 +12,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/datarequest/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 	"github.com/viettechno/vietgara-backend/pkg/converter"
 )
@@ -31,12 +32,12 @@ func NewServer(uc *usecase.StaffUseCase) *Server { return &Server{uc: uc} }
 func Policies() middleware.Policies {
 	read, write := access.Requires(access.CustomerRead), access.Requires(access.CustomerWrite)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		customerv1.DataRequestService_ListDataRequests_FullMethodName:    middleware.GarageMethod(read),
 		customerv1.DataRequestService_GetDataRequest_FullMethodName:      middleware.GarageMethod(read),
 		customerv1.DataRequestService_CreateDataRequest_FullMethodName:   middleware.GarageMethod(write),
 		customerv1.DataRequestService_CompleteDataRequest_FullMethodName: middleware.GarageMethod(write),
-	}
+	})
 }
 
 // CreateDataRequest records a request made in person and acts on it.

@@ -9,6 +9,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/catalogue/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/converter"
 )
 
@@ -29,14 +30,14 @@ func NewJobServer(catalogue *usecase.UseCase) *JobServer {
 func JobPolicies() middleware.Policies {
 	read, write := access.Requires(access.QuoteRead), access.Requires(access.QuoteWrite)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		cataloguev1.JobService_ListJobs_FullMethodName:    middleware.GarageMethod(read),
 		cataloguev1.JobService_GetJob_FullMethodName:      middleware.GarageMethod(read),
 		cataloguev1.JobService_CreateJob_FullMethodName:   middleware.GarageMethod(write),
 		cataloguev1.JobService_UpdateJob_FullMethodName:   middleware.GarageMethod(write),
 		cataloguev1.JobService_DeleteJob_FullMethodName:   middleware.GarageMethod(write),
 		cataloguev1.JobService_ActivateJob_FullMethodName: middleware.GarageMethod(write),
-	}
+	})
 }
 
 func jobToProto(j *domain.Job) *cataloguev1.Job {

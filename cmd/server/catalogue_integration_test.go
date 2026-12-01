@@ -79,7 +79,7 @@ func TestCatalogueModule(t *testing.T) {
 	inv := buildInventory(pool, outbox.NewEventPublisher(pool), inventoryParts{partQuantities{uc: uc}},
 		inventoryGarages{garages: tenantRepo.NewPostgresGarageRepository(pool)},
 		inventoryDirectory{suppliers: supplierRepository.NewPostgresRepository(pool), users: identityRepo.NewPostgresUserRepository(pool)},
-		audit.NewLogger(pool)).uc
+		audit.NewLogger(pool), nil).uc
 
 	// receive records a completed goods receipt of one part line.
 	receive := func(ctx context.Context, partID, unitID, quantity string, cost int64) (*inventoryDomain.GoodsReceipt, error) {

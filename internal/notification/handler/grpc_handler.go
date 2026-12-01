@@ -12,6 +12,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/notification/domain"
 	"github.com/viettechno/vietgara-backend/internal/notification/usecase"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -35,11 +36,11 @@ func NewServer(uc *usecase.NotificationUseCase) *Server { return &Server{uc: uc}
 // settings, the garage permission changes them and reads the log, which
 // holds customers' e-mail addresses.
 func Policies() middleware.Policies {
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		notificationv1.NotificationService_GetNotificationSettings_FullMethodName:    middleware.GarageMethod(access.Member()),
 		notificationv1.NotificationService_UpdateNotificationSettings_FullMethodName: middleware.GarageMethod(access.Requires(access.GarageWrite)),
 		notificationv1.NotificationService_ListNotificationLog_FullMethodName:        middleware.GarageMethod(access.Requires(access.GarageWrite)),
-	}
+	})
 }
 
 // GetNotificationSettings returns the garage's choices for every type.

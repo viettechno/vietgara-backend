@@ -22,7 +22,7 @@ import (
 const (
 	planColumns = `p.id, p.code, p.name, p.description, p.price, p.currency, p.billing_cycle,
 		p.max_garages, p.max_staff, p.max_transactions_per_day, p.counted_transaction_kinds::text[], p.trial_days,
-		p.features::text[], p.is_public, p.is_active, p.sort_order, p.created_at, p.updated_at`
+		p.excluded_features::text[], p.is_public, p.is_active, p.sort_order, p.created_at, p.updated_at`
 
 	subscriptionColumns = `s.id, s.user_id, s.plan_id, s.status, s.trial_end_at,
 		s.current_period_start, s.current_period_end, s.grace_period_end, s.auto_renew,
@@ -59,14 +59,14 @@ func NewPostgresPlanRepository(pool *platformdb.Pool) *PostgresPlanRepository {
 func planDest(p *domain.Plan) (dest []any, finish func()) {
 	var (
 		cycle    string
-		features []string
+		excluded []string
 		kinds    []string
 		trial    *int32
 	)
 
 	dest = []any{
 		&p.ID, &p.Code, &p.Name, &p.Description, &p.Price, &p.Currency, &cycle,
-		&p.MaxGarages, &p.MaxStaff, &p.MaxTransactionsPerDay, &kinds, &trial, &features, &p.Public, &p.Active,
+		&p.MaxGarages, &p.MaxStaff, &p.MaxTransactionsPerDay, &kinds, &trial, &excluded, &p.Public, &p.Active,
 		&p.SortOrder, &p.CreatedAt, &p.UpdatedAt,
 	}
 
@@ -82,9 +82,9 @@ func planDest(p *domain.Plan) (dest []any, finish func()) {
 			p.CountedKinds = append(p.CountedKinds, domain.TransactionKind(k))
 		}
 
-		p.Features = make([]domain.Feature, 0, len(features))
-		for _, f := range features {
-			p.Features = append(p.Features, domain.Feature(f))
+		p.ExcludedFeatures = make([]domain.Feature, 0, len(excluded))
+		for _, f := range excluded {
+			p.ExcludedFeatures = append(p.ExcludedFeatures, domain.Feature(f))
 		}
 	}
 }
@@ -216,11 +216,11 @@ func featureStrings(features []domain.Feature) []string {
 func (r *PostgresPlanRepository) Create(ctx context.Context, p *domain.Plan) error {
 	err := platformdb.QuerierFromContext(ctx, r.pool).QueryRow(ctx, `
 		INSERT INTO plans (code, name, description, price, currency, billing_cycle, max_garages, max_staff,
-			max_transactions_per_day, counted_transaction_kinds, trial_days, features, is_public, is_active, sort_order)
+			max_transactions_per_day, counted_transaction_kinds, trial_days, excluded_features, is_public, is_active, sort_order)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::transaction_kind[], $11, $12::plan_feature[], $13, $14, $15)
 		RETURNING id, created_at, updated_at`,
 		p.Code, p.Name, p.Description, p.Price, p.Currency, string(p.BillingCycle), p.MaxGarages, p.MaxStaff,
-		p.MaxTransactionsPerDay, kindStrings(p.CountedKinds), trialDays(p), featureStrings(p.Features), p.Public, p.Active,
+		p.MaxTransactionsPerDay, kindStrings(p.CountedKinds), trialDays(p), featureStrings(p.ExcludedFeatures), p.Public, p.Active,
 		p.SortOrder,
 	).Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt)
 
@@ -237,12 +237,12 @@ func (r *PostgresPlanRepository) Update(ctx context.Context, p *domain.Plan) err
 	err := platformdb.QuerierFromContext(ctx, r.pool).QueryRow(ctx, `
 		UPDATE plans SET name = $2, description = $3, price = $4, currency = $5, billing_cycle = $6, max_garages = $7,
 			max_staff = $8, max_transactions_per_day = $9, counted_transaction_kinds = $10::transaction_kind[],
-			trial_days = $11, features = $12::plan_feature[], is_public = $13, is_active = $14, sort_order = $15,
+			trial_days = $11, excluded_features = $12::plan_feature[], is_public = $13, is_active = $14, sort_order = $15,
 			updated_at = now()
 		WHERE id = $1
 		RETURNING updated_at`,
 		p.ID, p.Name, p.Description, p.Price, p.Currency, string(p.BillingCycle), p.MaxGarages, p.MaxStaff,
-		p.MaxTransactionsPerDay, kindStrings(p.CountedKinds), trialDays(p), featureStrings(p.Features), p.Public, p.Active,
+		p.MaxTransactionsPerDay, kindStrings(p.CountedKinds), trialDays(p), featureStrings(p.ExcludedFeatures), p.Public, p.Active,
 		p.SortOrder,
 	).Scan(&p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -431,23 +431,4 @@ func (r *PostgresRepository) Search(ctx context.Context, f usecase.SubscriptionF
 	}
 
 	return page, rows.Err()
-}
-
-// Replace sets the user's feature switches to flags.
-func (r *PostgresRepository) Replace(ctx context.Context, userID string, flags map[domain.Feature]bool) error {
-	features := make([]string, 0, len(flags))
-	enabled := make([]bool, 0, len(flags))
-
-	for f, on := range flags {
-		features = append(features, string(f))
-		enabled = append(enabled, on)
-	}
-
-	_, err := platformdb.QuerierFromContext(ctx, r.pool).Exec(ctx, `
-		INSERT INTO entitlements (user_id, feature, enabled, updated_at)
-		SELECT $1, f::plan_feature, e, now() FROM unnest($2::text[], $3::boolean[]) AS t(f, e)
-		ON CONFLICT (user_id, feature) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()`,
-		userID, features, enabled)
-
-	return err
 }

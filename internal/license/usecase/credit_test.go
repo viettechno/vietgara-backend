@@ -13,6 +13,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/license/domain"
 	"github.com/viettechno/vietgara-backend/internal/license/licensetest"
 	"github.com/viettechno/vietgara-backend/internal/license/usecase"
+	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
 // payNow starts, declares and approves a payment, as the owner and an admin do.
@@ -353,7 +354,7 @@ func TestSubscribedPlanTermsAreLocked(t *testing.T) {
 		"garages":      {MaxGarages: new(21)},
 		"staff":        {MaxStaff: new(1)},
 		"transactions": {MaxTransactionsPerDay: new(1)},
-		"features":     {Features: &[]domain.Feature{domain.FeatureReports}},
+		"features":     {ExcludedFeatures: &[]domain.Feature{domain.FeatureReports}},
 		"counted":      {CountedKinds: &[]domain.TransactionKind{domain.TransactionQuote}},
 	}
 	for name, fields := range locked {
@@ -365,7 +366,7 @@ func TestSubscribedPlanTermsAreLocked(t *testing.T) {
 	// A form that sends every field back unchanged is not a change.
 	same := usecase.PlanFields{
 		Price: new(int64(950000)), BillingCycle: &monthly, MaxGarages: new(20), MaxStaff: new(200), MaxTransactionsPerDay: new(2000),
-		Features: &plan.Features, CountedKinds: &plan.CountedKinds, Currency: new("vnd"),
+		ExcludedFeatures: &plan.ExcludedFeatures, CountedKinds: &plan.CountedKinds, Currency: new("vnd"),
 		Name: new("Enterprise plus"), Description: new("for chains"), Public: new(false), Active: new(false), SortOrder: new(99),
 	}
 	renamed, err := e.Subscriptions.UpdatePlan(ctx, plan.ID, same)
@@ -429,6 +430,40 @@ func TestSupportContactDetails(t *testing.T) {
 	long := "0900000000000000000000000000000000000000000000000000000"
 	_, err = e.Payments.UpdateSettings(ctx, "admin", usecase.SettingsFields{SupportPhone: &long})
 	require.Error(t, err, "longer than the column")
+}
+
+// The trial includes every feature (FR-LIC-01): an admin may tune its length
+// and limits but cannot exclude a feature, and a plan with subscribers cannot
+// start excluding one.
+func TestTrialPlanCannotExcludeFeatures(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	e := licensetest.NewEnv()
+
+	_, err := e.Subscriptions.UpdatePlan(ctx, "p-trial", usecase.PlanFields{ExcludedFeatures: &[]domain.Feature{domain.FeatureReports}})
+	requireReason(t, err, apperror.ReasonValidation)
+
+	appErr, ok := apperror.As(err)
+	require.True(t, ok)
+	require.Len(t, appErr.Details, 1)
+	assert.Equal(t, "excludedFeatures", appErr.Details[0].Field, "a 422 on the field, not the database check")
+
+	_, err = e.Subscriptions.UpdatePlan(ctx, "p-trial", usecase.PlanFields{ExcludedFeatures: &[]domain.Feature{}, MaxStaff: new(9)})
+	require.NoError(t, err, "no exclusion is what the trial has")
+
+	plan, err := e.Subscriptions.CreatePlan(ctx, usecase.PlanFields{
+		Code: new("trial2"), Name: new("T"), MaxGarages: new(1), MaxStaff: new(1), MaxTransactionsPerDay: new(1),
+		ExcludedFeatures: &[]domain.Feature{domain.FeatureReports, domain.FeatureInventory, domain.FeatureReports},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReports}, plan.ExcludedFeatures, "in display order, once each")
+
+	_, err = e.Subscriptions.CreatePlan(ctx, usecase.PlanFields{
+		Code: new("bad"), Name: new("B"), MaxGarages: new(1), MaxStaff: new(1), MaxTransactionsPerDay: new(1),
+		ExcludedFeatures: &[]domain.Feature{"customers"},
+	})
+	requireReason(t, err, apperror.ReasonValidation)
 }
 
 // An entitlement cached before the counted kinds existed is read again from

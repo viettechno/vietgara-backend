@@ -62,9 +62,9 @@ func TestPoliciesAndWiring(t *testing.T) {
 	assert.Len(t, d.Handlers("user.email_verified"), 1)
 
 	e.Store.Owners["g-1"] = "owner"
-	mode, err := handler.NewEnforcement(e.Entitlements).LicenseMode(t.Context(), "g-1")
+	l, err := handler.NewEnforcement(e.Entitlements).License(t.Context(), "g-1")
 	require.NoError(t, err)
-	assert.Equal(t, middleware.LicenseFull, mode)
+	assert.Equal(t, middleware.License{}, l)
 }
 
 func TestLicenseService(t *testing.T) {
@@ -79,12 +79,19 @@ func TestLicenseService(t *testing.T) {
 	require.Len(t, plans.GetData(), 2)
 	assert.Equal(t, licensev1.BillingCycle_BILLING_CYCLE_YEARLY, plans.GetData()[1].GetBillingCycle())
 	assert.EqualValues(t, 20, plans.GetData()[1].GetLimits().GetMaxStaff())
+	assert.Equal(t, []licensev1.Feature{
+		licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES, licensev1.Feature_FEATURE_REPORTS,
+	}, plans.GetFeatureCatalogue(), "the catalogue of excludable features, in display order")
+	assert.Equal(t, []licensev1.Feature{licensev1.Feature_FEATURE_REPORTS}, plans.GetData()[0].GetExcludedFeatures())
+	assert.Equal(t, []licensev1.Feature{licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES}, plans.GetData()[0].GetFeatures())
 
 	sub, err := srv.GetMySubscription(ctx, &licensev1.GetMySubscriptionRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, licensev1.SubscriptionStatus_SUBSCRIPTION_STATUS_TRIAL, sub.GetSubscription().GetStatus())
 	assert.NotNil(t, sub.GetSubscription().GetTrialEndAt())
 	assert.NotNil(t, sub.GetSubscription().GetUsage())
+	assert.Len(t, sub.GetSubscription().GetPlan().GetFeatures(), 3, "the subscription's plan lists its included features")
+	assert.Empty(t, sub.GetSubscription().GetPlan().GetExcludedFeatures())
 
 	created, err := srv.CreatePlanPaymentRequest(ctx, &licensev1.CreatePlanPaymentRequestRequest{
 		PlanId: "p-pro", Kind: licensev1.PlanPaymentKind_PLAN_PAYMENT_KIND_CHANGE,
@@ -136,6 +143,7 @@ func TestLicenseService(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "g-1", ent.GetEntitlements().GetGarageId())
 	assert.False(t, ent.GetEntitlements().GetReadOnly())
+	assert.Len(t, ent.GetEntitlements().GetFeatures(), 3, "the trial includes every feature")
 
 	_, err = srv.GetGarageEntitlements(ctx, &licensev1.GetGarageEntitlementsRequest{GarageId: "unknown"})
 	assert.Equal(t, "NOT_FOUND", reason(err))
@@ -159,16 +167,38 @@ func TestLicenseAdminService(t *testing.T) {
 
 	created, err := srv.CreatePlan(ctx, &licensev1.CreatePlanRequest{Plan: &licensev1.Plan{
 		Code: "chain", Name: "Chain", Price: 1490000, Currency: "VND", BillingCycle: licensev1.BillingCycle_BILLING_CYCLE_MONTHLY,
-		Limits:   &licensev1.PlanLimits{MaxGarages: 10, MaxStaff: 100, MaxTransactionsPerDay: 1000},
-		Features: []licensev1.Feature{licensev1.Feature_FEATURE_REPORTS}, IsPublic: true, IsActive: true, SortOrder: 30,
+		Limits:           &licensev1.PlanLimits{MaxGarages: 10, MaxStaff: 100, MaxTransactionsPerDay: 1000},
+		ExcludedFeatures: []licensev1.Feature{licensev1.Feature_FEATURE_REPORTS}, IsPublic: true, IsActive: true, SortOrder: 30,
 	}})
 	require.NoError(t, err)
 
 	planID := created.GetPlan().GetId()
 	assert.EqualValues(t, 10, created.GetPlan().GetLimits().GetMaxGarages())
+	assert.Equal(t, []licensev1.Feature{licensev1.Feature_FEATURE_REPORTS}, created.GetPlan().GetExcludedFeatures())
+	assert.Equal(t, []licensev1.Feature{licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES}, created.GetPlan().GetFeatures())
 
-	_, err = srv.CreatePlan(ctx, &licensev1.CreatePlanRequest{Plan: &licensev1.Plan{Code: "x", Features: []licensev1.Feature{licensev1.Feature_FEATURE_UNSPECIFIED}}})
+	// A plan created with nothing excluded includes every feature.
+	every, err := srv.CreatePlan(ctx, &licensev1.CreatePlanRequest{Plan: &licensev1.Plan{
+		Code: "everything", Name: "Everything", Currency: "VND", BillingCycle: licensev1.BillingCycle_BILLING_CYCLE_YEARLY,
+		Limits: &licensev1.PlanLimits{MaxGarages: 1, MaxStaff: 1, MaxTransactionsPerDay: 1},
+	}})
+	require.NoError(t, err)
+	assert.Empty(t, every.GetPlan().GetExcludedFeatures())
+	assert.Len(t, every.GetPlan().GetFeatures(), 3)
+
+	for name, feats := range map[string][]licensev1.Feature{
+		"unspecified":        {licensev1.Feature_FEATURE_UNSPECIFIED},
+		"a core feature":     {licensev1.Feature(1)}, // FEATURE_CUSTOMERS, deprecated: core since 12.1
+		"an unknown feature": {99},
+	} {
+		_, err = srv.CreatePlan(ctx, &licensev1.CreatePlanRequest{Plan: &licensev1.Plan{Code: "x", ExcludedFeatures: feats}})
+		assert.Equal(t, "VALIDATION_ERROR", reason(err), name)
+	}
+
+	// The included list is output only (D12): an old client that sends it is refused.
+	_, err = srv.CreatePlan(ctx, &licensev1.CreatePlanRequest{Plan: &licensev1.Plan{Code: "x", Features: []licensev1.Feature{licensev1.Feature_FEATURE_REPORTS}}})
 	assert.Equal(t, "VALIDATION_ERROR", reason(err))
+	assert.Contains(t, status.Convert(err).Message(), "excludedFeatures")
 	_, err = srv.CreatePlan(ctx, &licensev1.CreatePlanRequest{Plan: &licensev1.Plan{Code: "chain", Name: "Dup", Limits: &licensev1.PlanLimits{MaxGarages: 1, MaxTransactionsPerDay: 1}, Currency: "VND", BillingCycle: licensev1.BillingCycle_BILLING_CYCLE_YEARLY}})
 	assert.Equal(t, "PLAN_CODE_TAKEN", reason(err))
 
@@ -190,12 +220,29 @@ func TestLicenseAdminService(t *testing.T) {
 	assert.Equal(t, "VALIDATION_ERROR", reason(err))
 	_, err = srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{PlanId: planID, Plan: &licensev1.Plan{Features: []licensev1.Feature{99}}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"features"}}})
 	assert.Equal(t, "VALIDATION_ERROR", reason(err))
+	_, err = srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{PlanId: planID, Plan: &licensev1.Plan{ExcludedFeatures: []licensev1.Feature{licensev1.Feature(5)}}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"excluded_features"}}})
+	assert.Equal(t, "VALIDATION_ERROR", reason(err), "a core feature cannot be excluded")
+
+	updated, err = srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{
+		PlanId: planID, Plan: &licensev1.Plan{ExcludedFeatures: []licensev1.Feature{licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_REPORTS}},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"excluded_features"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []licensev1.Feature{licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_REPORTS}, updated.GetPlan().GetExcludedFeatures())
+
+	updated, err = srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{
+		PlanId: planID, Plan: &licensev1.Plan{Name: "Renamed"}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"name"}},
+	})
+	require.NoError(t, err)
+	assert.Len(t, updated.GetPlan().GetExcludedFeatures(), 2, "a mask without excluded_features leaves them alone")
+
 	_, err = srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{PlanId: planID, Plan: &licensev1.Plan{}})
 	assert.Equal(t, "VALIDATION_ERROR", reason(err), "every field without a mask")
 
 	all, err := srv.ListAllPlans(ctx, &licensev1.ListAllPlansRequest{})
 	require.NoError(t, err)
-	assert.Len(t, all.GetData(), 5)
+	assert.Len(t, all.GetData(), 6)
+	assert.Len(t, all.GetFeatureCatalogue(), 3)
 
 	require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "user-1"))
 	e.Store.Emails["user-1"] = "owner@example.com"

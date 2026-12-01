@@ -9,6 +9,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/customer/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/converter"
 )
 
@@ -29,11 +30,11 @@ func NewLinkServer(uc *usecase.LinkUseCase) *LinkServer {
 func LinkPolicies() middleware.Policies {
 	write := middleware.GarageMethod(access.Requires(access.CustomerWrite))
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		customerv1.CustomerLinkService_RequestCustomerUserLink_FullMethodName: write,
 		customerv1.CustomerLinkService_ConfirmCustomerUserLink_FullMethodName: write,
 		customerv1.CustomerLinkService_UnlinkCustomerUser_FullMethodName:      write,
-	}
+	})
 }
 
 // RequestCustomerUserLink asks the user that owns the customer's verified

@@ -7,6 +7,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/tenant/usecase"
 )
 
@@ -28,7 +29,7 @@ func NewServer(uc *usecase.TenantUseCase) *Server {
 
 // Policies declares what every Tenant RPC requires (see middleware.Policy).
 func Policies() middleware.Policies {
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		tenantv1.GarageService_ListGarages_FullMethodName:      middleware.UserMethod(),
 		tenantv1.GarageService_CreateGarage_FullMethodName:     middleware.UserMethod(),
 		tenantv1.GarageService_GetGarage_FullMethodName:        withSkipLicense(middleware.GarageMethod(access.Member())),
@@ -60,7 +61,7 @@ func Policies() middleware.Policies {
 		tenantv1.StaffGroupService_CreateStaffGroup_FullMethodName: middleware.GarageMethod(access.OwnerOnly()),
 		tenantv1.StaffGroupService_UpdateStaffGroup_FullMethodName: middleware.GarageMethod(access.OwnerOnly()),
 		tenantv1.StaffGroupService_DeleteStaffGroup_FullMethodName: middleware.GarageMethod(access.OwnerOnly()),
-	}
+	})
 }
 
 func withSkipLicense(p middleware.Policy) middleware.Policy {

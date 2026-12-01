@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 )
 
 // publicMethods is the complete list of RPCs that need no access token. It is
@@ -102,6 +103,13 @@ func TestEveryRPCDeclaresItsAuthorization(t *testing.T) {
 			assert.Empty(t, policy.Platform, "%s is garage-scoped and platform-only at once", method)
 		}
 
+		if policy.Garage != nil || policy.Public {
+			assert.True(t, policy.Feature == feature.Core || policy.Feature.IsValid(),
+				"%s declares no plan feature: use feature.Core, or a catalogue feature (middleware.InFeature)", method)
+		} else {
+			assert.Empty(t, policy.Feature, "%s is a user or platform RPC: plan features gate garage-scoped and public RPCs only", method)
+		}
+
 		if policy.Idempotent {
 			assert.NotNil(t, policy.Garage, "%s requires an Idempotency-Key but is not garage-scoped", method)
 		}
@@ -158,5 +166,97 @@ func TestEveryPlatformPermissionGuardsSomething(t *testing.T) {
 		}
 
 		assert.True(t, guarded[name], "%s guards no RPC: give it to the RPC it is meant for, or list it in reservedPlatformPermissions", name)
+	}
+}
+
+// featureRPCs is, per catalogue feature, what a plan that excludes it loses
+// (Release 12.1): a whole service ("Service/*") or single RPCs of a mixed one;
+// every other RPC is core. Like publicMethods, it makes moving an RPC between
+// core and a feature show up in a review. The import types that need
+// inventory are checked by the import use case, not listed here.
+var featureRPCs = map[feature.Feature][]string{
+	feature.Inventory: {
+		"/vietgara.document.v1.DocumentService/ExportGoodsReceiptPdf",
+		"/vietgara.document.v1.DocumentService/ExportPurchaseOrderPdf",
+		"/vietgara.document.v1.DocumentService/ExportPurchasesExcel",
+		"/vietgara.document.v1.DocumentService/ExportStockCountExcel",
+		"/vietgara.document.v1.DocumentService/ExportStockIssuePdf",
+		"/vietgara.document.v1.DocumentService/ExportStockMovementsExcel",
+		"/vietgara.document.v1.DocumentService/ExportStockValuationExcel",
+		"/vietgara.document.v1.DocumentService/PrintGoodsReceiptPdf",
+		"/vietgara.document.v1.DocumentService/PrintPurchaseOrderPdf",
+		"/vietgara.document.v1.DocumentService/PrintStockIssuePdf",
+		"/vietgara.inventory.v1.InventoryService/*",
+		"/vietgara.inventory.v1.PurchaseOrderService/*",
+	},
+	feature.Receivables: {
+		"/vietgara.document.v1.DocumentService/ExportPaymentOutVoucherPdf",
+		"/vietgara.document.v1.DocumentService/ExportReceivableReconciliationExcel",
+		"/vietgara.document.v1.DocumentService/ExportReceivablesExcel",
+		"/vietgara.document.v1.DocumentService/ExportSupplierPayablesExcel",
+		"/vietgara.document.v1.DocumentService/PrintPaymentOutVoucherPdf",
+		"/vietgara.receivable.v1.PayableService/*",
+		"/vietgara.receivable.v1.ReceivableService/*",
+	},
+	feature.Reports: {
+		"/vietgara.document.v1.DocumentService/ExportRevenueExcel",
+		"/vietgara.reporting.v1.ReportingService/*",
+	},
+}
+
+// TestEveryFeatureDeclaresItsRPCs pins which RPCs each plan feature gates.
+func TestEveryFeatureDeclaresItsRPCs(t *testing.T) {
+	t.Parallel()
+
+	policies := apiPolicies()
+
+	// The service of a method is everything before the last slash.
+	service := func(method string) string { return method[:strings.LastIndex(method, "/")+1] }
+
+	total := map[string]int{}
+	byFeature := map[feature.Feature][]string{}
+	gated := map[feature.Feature]map[string]int{}
+
+	for method, policy := range policies {
+		total[service(method)]++
+
+		if policy.Feature == "" || policy.Feature == feature.Core {
+			continue
+		}
+
+		byFeature[policy.Feature] = append(byFeature[policy.Feature], method)
+
+		if gated[policy.Feature] == nil {
+			gated[policy.Feature] = map[string]int{}
+		}
+
+		gated[policy.Feature][service(method)]++
+	}
+
+	for _, f := range feature.Catalogue {
+		var got []string
+
+		for _, method := range byFeature[f] {
+			if gated[f][service(method)] != total[service(method)] {
+				got = append(got, method)
+			}
+		}
+
+		for svc, n := range gated[f] {
+			if n == total[svc] {
+				got = append(got, svc+"*")
+			}
+		}
+
+		sort.Strings(got)
+
+		want := append([]string(nil), featureRPCs[f]...)
+		sort.Strings(want)
+
+		assert.Equal(t, want, got, "the RPCs of the %s feature changed: update featureRPCs after review", f)
+	}
+
+	for f := range byFeature {
+		assert.True(t, f.IsValid(), "%s is not in feature.Catalogue", f)
 	}
 }

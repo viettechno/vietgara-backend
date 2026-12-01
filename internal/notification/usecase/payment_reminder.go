@@ -59,14 +59,14 @@ func (uc *NotificationUseCase) PaymentReminder(ctx context.Context, req PaymentR
 		return PaymentReminderResult{Sent: sent}, err
 	}
 
-	return PaymentReminderResult{Reason: uc.skipReasonOf(settings, customer)}, nil
+	return PaymentReminderResult{Reason: uc.skipReasonOf(ctx, req.GarageID, settings, customer)}, nil
 }
 
 // skipReasonOf says why toCustomer did not send a non-essential customer
 // e-mail, by the same order of checks.
-func (uc *NotificationUseCase) skipReasonOf(settings domain.Settings, customer CustomerInfo) string {
+func (uc *NotificationUseCase) skipReasonOf(ctx context.Context, garageID string, settings domain.Settings, customer CustomerInfo) string {
 	switch {
-	case !settings.Enabled(domain.TypePaymentReminder):
+	case !settings.Enabled(domain.TypePaymentReminder) || uc.planExcludes(ctx, garageID, domain.TypePaymentReminder):
 		return strings.ToUpper(string(domain.SkipDisabled))
 	case customer.Email == "":
 		return strings.ToUpper(string(domain.SkipNoEmail))

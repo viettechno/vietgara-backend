@@ -129,6 +129,10 @@ func (uc *UseCase) check(ctx context.Context, req Request) (*checkedFile, error)
 		return nil, domain.ErrUnsupportedType
 	}
 
+	if err := requireFeature(req); err != nil {
+		return nil, err
+	}
+
 	checked := &checkedFile{preview: domain.Preview{
 		Type: req.Type, Columns: template.Columns(req.Type), Counts: map[string]int{},
 		Errors: []domain.RowError{}, SampleRows: []domain.SampleRow{},
@@ -297,6 +301,10 @@ func sampleRows(t *table) []domain.SampleRow {
 func (uc *UseCase) checkColumnPermissions(t *table, req Request, s *sink) {
 	switch req.Type {
 	case domain.TypeParts:
+		if t.hasValue(template.ColOpeningQuantity) && req.Permissions.InventoryExcluded {
+			s.add(0, template.ColOpeningQuantity, domain.CodeFeatureNotInPlan, "opening stock is not included in your plan")
+		}
+
 		if t.hasValue(template.ColOpeningQuantity) && !req.Permissions.InventoryWrite {
 			s.add(0, template.ColOpeningQuantity, domain.CodePermissionRequired, "opening stock needs the inventory write permission")
 		}

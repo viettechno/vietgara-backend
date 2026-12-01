@@ -8,6 +8,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/outbox"
 	"github.com/viettechno/vietgara-backend/internal/receivable/usecase"
 )
@@ -29,14 +30,14 @@ func NewPayableServer(uc *usecase.PayableUseCase) *PayableServer {
 func PayablePolicies() middleware.Policies {
 	read, write := access.Requires(access.BillingRead), access.Requires(access.BillingWrite)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Receivables, middleware.Policies{
 		receivablev1.PayableService_ListSupplierPayables_FullMethodName:     middleware.GarageMethod(read),
 		receivablev1.PayableService_GetSupplierPayablesAging_FullMethodName: middleware.GarageMethod(read),
 		receivablev1.PayableService_ListPaymentOutVouchers_FullMethodName:   middleware.GarageMethod(read),
 		receivablev1.PayableService_GetPaymentOutVoucher_FullMethodName:     middleware.GarageMethod(read),
 		receivablev1.PayableService_CreatePaymentOutVoucher_FullMethodName:  middleware.GarageMethod(write),
 		receivablev1.PayableService_VoidPaymentOutVoucher_FullMethodName:    middleware.GarageMethod(write),
-	}
+	})
 }
 
 // SubscribePayables registers the consumers that make and cancel payables

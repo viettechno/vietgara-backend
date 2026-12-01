@@ -11,6 +11,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/httpapi"
 	"github.com/viettechno/vietgara-backend/internal/platformstaff/domain"
 	"github.com/viettechno/vietgara-backend/internal/platformstaff/usecase"
@@ -41,7 +42,7 @@ func Policies() middleware.Policies {
 	write := middleware.PlatformMethod(access.PlatformStaffWrite)
 	auditRead := middleware.PlatformMethod(access.PlatformAuditRead)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		platformv1.PlatformStaffService_ListPlatformPermissions_FullMethodName:   read,
 		platformv1.PlatformStaffService_ListPlatformRoles_FullMethodName:         read,
 		platformv1.PlatformStaffService_GetPlatformRole_FullMethodName:           read,
@@ -64,7 +65,7 @@ func Policies() middleware.Policies {
 		platformv1.PlatformAccessService_ListMyPlatformInvitations_FullMethodName: middleware.UserMethod(),
 		platformv1.PlatformAccessService_AcceptPlatformInvitation_FullMethodName:  middleware.UserMethod(),
 		platformv1.PlatformAccessService_DeclinePlatformInvitation_FullMethodName: middleware.UserMethod(),
-	}
+	})
 }
 
 // ListPlatformPermissions returns the permission catalogue.

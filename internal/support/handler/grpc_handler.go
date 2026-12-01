@@ -10,6 +10,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/httpapi"
 	"github.com/viettechno/vietgara-backend/internal/support/domain"
 	"github.com/viettechno/vietgara-backend/internal/support/usecase"
@@ -38,7 +39,7 @@ func NewServer(uc *usecase.UseCase) *Server { return &Server{uc: uc} }
 func Policies() middleware.Policies {
 	owner := middleware.Policy{Garage: &access.Rule{OwnerOnly: true, AllowInactive: true}, SkipLicense: true}
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		supportv1.SupportService_ListMySupportSessions_FullMethodName:    middleware.UserMethod(),
 		supportv1.SupportService_ListGarageDirectory_FullMethodName:      middleware.PlatformMethod(access.PlatformGarageDirectoryRead),
 		supportv1.SupportService_RequestSupportGrant_FullMethodName:      middleware.PlatformMethod(access.PlatformSupportWrite),
@@ -51,7 +52,7 @@ func Policies() middleware.Policies {
 		supportv1.GarageSupportService_ApproveSupportGrant_FullMethodName:     owner,
 		supportv1.GarageSupportService_RevokeSupportGrant_FullMethodName:      owner,
 		supportv1.GarageSupportService_ListSupportAccessLog_FullMethodName:    owner,
-	}
+	})
 }
 
 // ListMySupportSessions lists the garages the caller can read now.

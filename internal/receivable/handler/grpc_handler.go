@@ -12,6 +12,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/receivable/usecase"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
@@ -32,13 +33,13 @@ func NewServer(uc *usecase.ReceivableUseCase) *Server {
 func Policies() middleware.Policies {
 	read, write := access.Requires(access.BillingRead), access.Requires(access.BillingWrite)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Receivables, middleware.Policies{
 		receivablev1.ReceivableService_ListReceivables_FullMethodName:          middleware.GarageMethod(read),
 		receivablev1.ReceivableService_GetReceivable_FullMethodName:            middleware.GarageMethod(read),
 		receivablev1.ReceivableService_GetReceivableSettings_FullMethodName:    middleware.GarageMethod(read),
 		receivablev1.ReceivableService_UpdateReceivableSettings_FullMethodName: middleware.GarageMethod(write),
 		receivablev1.ReceivableService_GetReconciliationReport_FullMethodName:  middleware.GarageMethod(read),
-	}
+	})
 }
 
 // run calls fn with the caller's user id and converts use case errors to gRPC

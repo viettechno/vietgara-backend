@@ -11,6 +11,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/inventory/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -32,7 +33,7 @@ func Policies() middleware.Policies {
 	cost := access.Requires(access.InventoryCostRead)
 	adjust, count := access.Requires(access.InventoryAdjust), access.Requires(access.InventoryCount)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Inventory, middleware.Policies{
 		inventoryv1.InventoryService_ListStockLevels_FullMethodName:            middleware.GarageMethod(read),
 		inventoryv1.InventoryService_GetStockLevel_FullMethodName:              middleware.GarageMethod(read),
 		inventoryv1.InventoryService_ListStockTransactions_FullMethodName:      middleware.GarageMethod(read),
@@ -68,7 +69,7 @@ func Policies() middleware.Policies {
 		inventoryv1.InventoryService_ListRepairOrderPartReturns_FullMethodName: middleware.GarageMethod(read),
 		inventoryv1.InventoryService_GetPurchasesReport_FullMethodName:         middleware.GarageMethod(cost),
 		inventoryv1.InventoryService_GetStockValuationReport_FullMethodName:    middleware.GarageMethod(cost),
-	}
+	})
 }
 
 // run calls fn with the caller's user id and converts use case errors

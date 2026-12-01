@@ -10,6 +10,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 )
 
 func TestChainUnaryInterceptors(t *testing.T) {
@@ -56,4 +57,26 @@ func TestPlatformMethodNeedsAPermission(t *testing.T) {
 	t.Parallel()
 
 	assert.Panics(t, func() { middleware.PlatformMethod("") })
+}
+
+func TestInFeature(t *testing.T) {
+	t.Parallel()
+
+	rule := access.Requires(access.CustomerRead)
+	table := middleware.Policies{
+		"/x.v1.Svc/Get":      middleware.GarageMethod(rule),
+		"/x.v1.Svc/Reports":  middleware.GarageMethod(rule).In(feature.Reports),
+		"/x.v1.Svc/Public":   middleware.PublicMethod(),
+		"/x.v1.Svc/Me":       middleware.UserMethod(),
+		"/x.v1.Svc/Platform": middleware.PlatformMethod(access.PlatformPlanRead),
+	}
+
+	got := middleware.InFeature(feature.Inventory, table)
+
+	assert.Equal(t, feature.Inventory, got["/x.v1.Svc/Get"].Feature, "a garage-scoped policy without a feature takes it")
+	assert.Equal(t, feature.Reports, got["/x.v1.Svc/Reports"].Feature, "an explicit feature is never overridden")
+	assert.Equal(t, feature.Inventory, got["/x.v1.Svc/Public"].Feature, "a public policy takes it too")
+	assert.Empty(t, got["/x.v1.Svc/Me"].Feature, "user policies are left alone")
+	assert.Empty(t, got["/x.v1.Svc/Platform"].Feature, "platform policies are left alone")
+	assert.Empty(t, table["/x.v1.Svc/Get"].Feature, "the table given is not changed")
 }

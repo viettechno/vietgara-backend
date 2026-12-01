@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/viettechno/vietgara-backend/internal/notification/domain"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/mail"
 )
 
@@ -54,6 +55,21 @@ func (uc *NotificationUseCase) settingsOf(ctx context.Context, garageID string) 
 	return settings, garage, nil
 }
 
+// typeFeature is the plan feature of the e-mail types that belong to one; the
+// others are core.
+var typeFeature = map[domain.Type]feature.Feature{
+	domain.TypeLowStock:        feature.Inventory,
+	domain.TypePurchaseOrder:   feature.Inventory,
+	domain.TypePaymentReminder: feature.Receivables,
+}
+
+// planExcludes reports whether the garage's plan excludes the feature of typ.
+func (uc *NotificationUseCase) planExcludes(ctx context.Context, garageID string, typ domain.Type) bool {
+	f, ok := typeFeature[typ]
+
+	return ok && !feature.Allowed(ctx, uc.Features, garageID, f)
+}
+
 // toCustomer sends n to the customer: unless the garage switched the type
 // off, the customer has an address, did not opt out of a non-essential type
 // and the address did not bounce. It reports whether the e-mail went out.
@@ -66,7 +82,8 @@ func (uc *NotificationUseCase) toCustomer(
 	n.data["GaragePhone"], n.data["GarageAddress"] = garage.Phone, garage.Address
 
 	switch {
-	case !settings.Enabled(n.typ):
+	case !settings.Enabled(n.typ) || uc.planExcludes(ctx, n.garageID, n.typ):
+		// A type the plan excludes is skipped like one the garage switched off.
 		return false, uc.skip(ctx, n, customer.Email, domain.SkipDisabled)
 	case customer.Email == "":
 		return false, uc.skip(ctx, n, "", domain.SkipNoEmail)
@@ -92,7 +109,7 @@ func (uc *NotificationUseCase) toStaff(
 	n.data["GarageName"] = garage.Name
 	n.data["ConsoleURL"] = strings.TrimSuffix(uc.BaseURL, "/")
 
-	if !settings.Enabled(n.typ) {
+	if !settings.Enabled(n.typ) || uc.planExcludes(ctx, n.garageID, n.typ) {
 		return uc.skip(ctx, n, "", domain.SkipDisabled)
 	}
 

@@ -387,7 +387,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	// repair_order.* consumers (FR-INV-02/06/07/19/20).
 	supplierRepo := supplierRepository.NewPostgresRepository(pool)
 	inventory := buildInventory(pool, events, inventoryParts{partQuantities: quantities},
-		inventoryGarages{garages: garages}, inventoryDirectory{suppliers: supplierRepo, users: users}, auditLog)
+		inventoryGarages{garages: garages}, inventoryDirectory{suppliers: supplierRepo, users: users}, auditLog, license.entitlements)
 	catalogueRefs.inventory, catalogueRefs.quotes, catalogueRefs.repairOrders = inventory.repo, quote.quotes, repairOrder.repo
 	repairOrderIssueState.inventory = inventory.uc
 
@@ -434,13 +434,13 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	// registration confirmation and license renewal reminders. No RPCs of
 	// its own; every e-mail is triggered by an event consumer (wireEvents).
 	dataRequest := buildDataRequest(pool, garageTransactor{tx: tx}, mailer, customerUC, customerRepo, users, garages, signingKey)
-	notification := buildNotification(pool, tx, mailer, users, customerRepo, vehicleRepo, customerUC, garages, document.uc, signingKey)
+	notification := buildNotification(pool, tx, mailer, users, customerRepo, vehicleRepo, customerUC, garages, document.uc, license.entitlements, signingKey)
 	quoteNotifications.uc = notification.uc
 	inventory.uc.SetOrderMailer(inventoryOrderMailer{uc: notification.uc})
 
 	// Receivables (Release 11.0): what customers owe, with its reminders and
 	// reconciliation (FR-REC-01, 03, 04).
-	receivable := buildReceivable(pool, tx, billing.uc, repairOrder.uc, vehicleRepo, garages, notification.uc, supplierRepo, users, auditLog)
+	receivable := buildReceivable(pool, tx, billing.uc, repairOrder.uc, vehicleRepo, garages, notification.uc, supplierRepo, users, auditLog, license.entitlements)
 	document.uc.WithReceivables(documentReceivables{uc: receivable.uc}).WithPayables(documentPayables{uc: receivable.payables})
 
 	// Mobile BFFs (Phase 2): the Technician App's work list (Release 2.2)

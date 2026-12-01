@@ -159,6 +159,42 @@ func TestLicenseService(t *testing.T) {
 	require.Error(t, err)
 }
 
+// The included list is output only: an old client that sends it without a mask
+// is refused, so it cannot reset exclusions it does not know; a plan sent back
+// as fetched with a mask that leaves it out is an ordinary edit.
+func TestPlanFeaturesFieldIsOutputOnly(t *testing.T) {
+	t.Parallel()
+
+	srv, _ := newServer()
+	ctx := as(t, "admin")
+
+	created, err := srv.CreatePlan(ctx, &licensev1.CreatePlanRequest{Plan: &licensev1.Plan{
+		Code: "outonly", Name: "Out only", Currency: "VND", BillingCycle: licensev1.BillingCycle_BILLING_CYCLE_YEARLY,
+		Limits:           &licensev1.PlanLimits{MaxGarages: 1, MaxStaff: 1, MaxTransactionsPerDay: 1},
+		ExcludedFeatures: []licensev1.Feature{licensev1.Feature_FEATURE_REPORTS},
+	}})
+	require.NoError(t, err)
+
+	planID := created.GetPlan().GetId()
+
+	fetched, err := srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{
+		PlanId: planID, Plan: &licensev1.Plan{Name: "Fetched", Features: []licensev1.Feature{licensev1.Feature_FEATURE_INVENTORY}},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"name"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "Fetched", fetched.GetPlan().GetName())
+
+	_, err = srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{PlanId: planID, Plan: &licensev1.Plan{Features: []licensev1.Feature{licensev1.Feature_FEATURE_INVENTORY}}})
+	assert.Equal(t, "VALIDATION_ERROR", reason(err))
+	assert.Contains(t, status.Convert(err).Message(), "excludedFeatures")
+
+	again, err := srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{
+		PlanId: planID, Plan: &licensev1.Plan{Description: "x"}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"description"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []licensev1.Feature{licensev1.Feature_FEATURE_REPORTS}, again.GetPlan().GetExcludedFeatures(), "the refusal changed nothing")
+}
+
 func TestLicenseAdminService(t *testing.T) {
 	t.Parallel()
 
@@ -238,20 +274,6 @@ func TestLicenseAdminService(t *testing.T) {
 
 	_, err = srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{PlanId: planID, Plan: &licensev1.Plan{}})
 	assert.Equal(t, "VALIDATION_ERROR", reason(err), "every field without a mask")
-
-	// An old client that sends the whole plan with the included list and no mask
-	// must not reset the exclusions it does not know; a plan sent back as fetched
-	// with a mask that leaves features out is an ordinary edit.
-	fetched, err := srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{
-		PlanId: planID, Plan: &licensev1.Plan{Name: "Fetched", Features: []licensev1.Feature{licensev1.Feature_FEATURE_INVENTORY}},
-		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"name"}},
-	})
-	require.NoError(t, err)
-	assert.Equal(t, "Fetched", fetched.GetPlan().GetName())
-
-	_, err = srv.UpdatePlan(ctx, &licensev1.UpdatePlanRequest{PlanId: planID, Plan: &licensev1.Plan{Features: []licensev1.Feature{licensev1.Feature_FEATURE_INVENTORY}}})
-	assert.Equal(t, "VALIDATION_ERROR", reason(err))
-	assert.Contains(t, status.Convert(err).Message(), "excludedFeatures")
 
 	all, err := srv.ListAllPlans(ctx, &licensev1.ListAllPlansRequest{})
 	require.NoError(t, err)

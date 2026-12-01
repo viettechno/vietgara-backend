@@ -11,6 +11,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/file/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/httpapi"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 	"github.com/viettechno/vietgara-backend/pkg/converter"
@@ -32,11 +33,11 @@ func NewServer(uc *usecase.UseCase) *Server { return &Server{uc: uc} }
 func Policies() middleware.Policies {
 	member := middleware.GarageMethod(access.Member())
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		filev1.FileService_UploadFile_FullMethodName: member,
 		filev1.FileService_GetFileUrl_FullMethodName: member,
 		filev1.FileService_DeleteFile_FullMethodName: member,
-	}
+	})
 }
 
 func run[T any](ctx context.Context, fn func(actorID string) (T, error)) (T, error) {

@@ -40,20 +40,21 @@ func TestLicenseRepositoriesOnPostgres(t *testing.T) {
 	require.Len(t, public, 3, "seeded starter, professional and chain")
 	assert.Equal(t, 3, public[1].MaxGarages)
 	assert.Equal(t, domain.BillingCycleYearly, public[1].BillingCycle)
-	assert.ElementsMatch(t, domain.AllFeatures, public[0].Features, "every plan has every feature")
+	assert.Empty(t, public[0].ExcludedFeatures, "no plan sold excludes anything")
+	assert.Equal(t, domain.AllFeatures, public[0].Features(), "every plan has every feature")
 	assert.Equal(t, []domain.TransactionKind{domain.TransactionRepairOrder}, public[1].CountedKinds)
 
 	plan := &domain.Plan{
 		Code: "garage-plus", Name: "Garage+", Currency: "VND", BillingCycle: domain.BillingCycleYearly,
 		MaxGarages: 3, MaxStaff: 10, MaxTransactionsPerDay: 200, CountedKinds: []domain.TransactionKind{domain.TransactionQuote},
-		Features: []domain.Feature{domain.FeatureQuotes, domain.FeatureReports},
-		Public:   true, Active: true,
+		ExcludedFeatures: []domain.Feature{domain.FeatureReports},
+		Public:           true, Active: true,
 	}
 	require.NoError(t, plans.Create(ctx, plan))
 	require.ErrorIs(t, plans.Create(ctx, plan), domain.ErrPlanCodeTaken)
 
 	plan.Active = false
-	plan.Features = []domain.Feature{domain.FeatureInventory}
+	plan.ExcludedFeatures = []domain.Feature{domain.FeatureInventory, domain.FeatureReceivables}
 	require.NoError(t, plans.Update(ctx, plan))
 
 	stored, err := plans.FindByCode(ctx, "garage-plus")
@@ -61,7 +62,8 @@ func TestLicenseRepositoriesOnPostgres(t *testing.T) {
 	assert.False(t, stored.Active)
 	assert.Equal(t, []domain.TransactionKind{domain.TransactionQuote}, stored.CountedKinds)
 	assert.Zero(t, stored.TrialDays)
-	assert.Equal(t, []domain.Feature{domain.FeatureInventory}, stored.Features)
+	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReceivables}, stored.ExcludedFeatures)
+	assert.Equal(t, []domain.Feature{domain.FeatureReports}, stored.Features())
 
 	trial, err := plans.FindByCode(ctx, domain.TrialPlanCode)
 	require.NoError(t, err)
@@ -93,9 +95,6 @@ func TestLicenseRepositoriesOnPostgres(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, inserted)
 
-	require.NoError(t, subs.Replace(ctx, userID, domain.FeatureFlags(sub)))
-	require.NoError(t, subs.Replace(ctx, userID, domain.FeatureFlags(sub)), "upsert")
-
 	locked, err := subs.LockByUserID(ctx, userID)
 	require.NoError(t, err)
 	require.NoError(t, locked.Extend(5, time.Now().UTC()))
@@ -109,10 +108,66 @@ func TestLicenseRepositoriesOnPostgres(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, page.Total)
 	assert.Equal(t, "Minh", page.Items[0].FullName)
+}
 
-	var enabled int
-	require.NoError(t, admin.QueryRowContext(ctx, `SELECT count(*) FROM entitlements WHERE user_id = $1 AND enabled`, userID).Scan(&enabled))
-	assert.Equal(t, 7, enabled, "the trial enables every feature")
+// Release 12.1: a plan stores the features it excludes. The seeded plans
+// exclude none, the trial cannot exclude any, the write-only entitlements table
+// is gone, and a feature added to the enum later is included in every plan
+// without touching a row.
+func TestPlanExcludedFeaturesOnPostgres(t *testing.T) {
+	pool, admin := startLicenseDB(t)
+	ctx := t.Context()
+	plans := repository.NewPostgresPlanRepository(pool)
+
+	all, err := plans.ListAll(ctx)
+	require.NoError(t, err)
+	require.Len(t, all, 4, "trial, starter, professional and chain")
+
+	for _, p := range all {
+		assert.Empty(t, p.ExcludedFeatures, p.Code)
+		assert.Equal(t, domain.AllFeatures, p.Features(), p.Code)
+	}
+
+	var excluded int
+	require.NoError(t, admin.QueryRowContext(ctx, `SELECT count(*) FROM plans WHERE cardinality(excluded_features) > 0`).Scan(&excluded))
+	assert.Zero(t, excluded)
+
+	var (
+		entitlements sql.NullString
+		features     int
+	)
+
+	require.NoError(t, admin.QueryRowContext(ctx, `SELECT to_regclass('public.entitlements')::text`).Scan(&entitlements))
+	assert.False(t, entitlements.Valid, "the entitlements table is dropped")
+	require.NoError(t, admin.QueryRowContext(ctx,
+		`SELECT count(*) FROM information_schema.columns WHERE table_name = 'plans' AND column_name = 'features'`).Scan(&features))
+	assert.Zero(t, features, "plans.features is replaced by plans.excluded_features")
+
+	// The trial includes every feature, in the database as in the domain.
+	_, err = admin.ExecContext(ctx, `UPDATE plans SET excluded_features = '{reports}' WHERE code = 'trial'`)
+	require.ErrorContains(t, err, "plans_trial_includes_all")
+
+	// A plan that excludes two of the three features keeps the third.
+	_, err = admin.ExecContext(ctx, `UPDATE plans SET excluded_features = '{receivables,reports}' WHERE code = 'starter'`)
+	require.NoError(t, err)
+
+	starter, err := plans.FindByCode(ctx, "starter")
+	require.NoError(t, err)
+	assert.Equal(t, []domain.Feature{domain.FeatureReceivables, domain.FeatureReports}, starter.ExcludedFeatures)
+	assert.Equal(t, []domain.Feature{domain.FeatureInventory}, starter.Features())
+
+	// A new feature of a later release: ALTER TYPE ADD VALUE, no row changes.
+	// Plans read as before, and the catalogue (in code) is what grows.
+	_, err = admin.ExecContext(ctx, `ALTER TYPE plan_feature ADD VALUE IF NOT EXISTS 'booking'`)
+	require.NoError(t, err)
+
+	again, err := plans.FindByCode(ctx, "starter")
+	require.NoError(t, err)
+	assert.Equal(t, starter.ExcludedFeatures, again.ExcludedFeatures)
+
+	pro, err := plans.FindByCode(ctx, "professional")
+	require.NoError(t, err)
+	assert.Empty(t, pro.ExcludedFeatures, "a plan that excludes nothing includes the new feature too")
 }
 
 func TestPaymentRepositoryOnPostgres(t *testing.T) {
@@ -424,7 +479,7 @@ func TestDeleteRetiredTestPlansOnPostgres(t *testing.T) {
 		plan := &domain.Plan{
 			Code: code, Name: code, Currency: "VND", BillingCycle: domain.BillingCycleYearly,
 			MaxGarages: 1, MaxStaff: 1, MaxTransactionsPerDay: 1, CountedKinds: []domain.TransactionKind{domain.TransactionQuote},
-			Features: []domain.Feature{domain.FeatureQuotes}, Public: true, Active: active,
+			Public: true, Active: active,
 		}
 		require.NoError(t, plans.Create(ctx, plan))
 

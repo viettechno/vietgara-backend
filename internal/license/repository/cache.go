@@ -16,9 +16,11 @@ import (
 // invalidation is ever lost.
 const DefaultCacheTTL = 5 * time.Minute
 
-// CacheKey is the entitlement cache key of an owner (LLD Section 3.3).
+// CacheKey is the entitlement cache key of an owner (LLD Section 3.3). The
+// version changes with the shape of the cached value, so an entry written by
+// an older build is never decoded into the new one (v2: excluded features).
 func CacheKey(userID string) string {
-	return "license:entitlement:" + userID
+	return "license:entitlement:v2:" + userID
 }
 
 // RedisEntitlementCache stores entitlements as JSON in Redis (Memorystore),

@@ -11,6 +11,7 @@ import (
 	customerHandler "github.com/viettechno/vietgara-backend/internal/customer/handler"
 	"github.com/viettechno/vietgara-backend/internal/customerportal/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -32,14 +33,14 @@ func NewServer(uc *usecase.PortalUseCase) *Server {
 // person is a customer there, not staff -- so the use case checks the
 // vehicle is on one of their customer records instead.
 func Policies() middleware.Policies {
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		customerportalv1.CustomerPortalService_ListMyVehicles_FullMethodName:      middleware.UserMethod(),
 		customerportalv1.CustomerPortalService_GetMyVehicleHistory_FullMethodName: middleware.UserMethod(),
 		customerportalv1.CustomerPortalService_ListMyGarageLinks_FullMethodName:   middleware.UserMethod(),
 		customerportalv1.CustomerPortalService_AcceptGarageLink_FullMethodName:    middleware.UserMethod(),
 		customerportalv1.CustomerPortalService_DeclineGarageLink_FullMethodName:   middleware.UserMethod(),
 		customerportalv1.CustomerPortalService_UnlinkGarageLink_FullMethodName:    middleware.UserMethod(),
-	}
+	})
 }
 
 // ListMyVehicles serves the Customer App's vehicle list (FR-CAPP-02).

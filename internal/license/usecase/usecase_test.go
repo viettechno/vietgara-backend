@@ -15,6 +15,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/license/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/outbox"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
@@ -47,7 +48,6 @@ func TestTrialStart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusTrial, sub.Status)
 	assert.Equal(t, usecase.Usage{}, usage)
-	assert.True(t, e.Store.Flags["user-1"][domain.FeatureQuotes])
 	assert.Contains(t, e.Store.Events, usecase.EventEntitlementUpdated)
 
 	plans, err := e.Subscriptions.ListPlans(ctx)
@@ -100,9 +100,8 @@ func TestSubscriptionFailures(t *testing.T) {
 	ctx := t.Context()
 
 	for op, call := range map[string]func(e *licensetest.Env) error{
-		"plans.code":   func(e *licensetest.Env) error { return e.Subscriptions.EnsureTrial(ctx, "a") },
-		"subs.create":  func(e *licensetest.Env) error { return e.Subscriptions.EnsureTrial(ctx, "a") },
-		"entitlements": func(e *licensetest.Env) error { return e.Subscriptions.EnsureTrial(ctx, "a") },
+		"plans.code":  func(e *licensetest.Env) error { return e.Subscriptions.EnsureTrial(ctx, "a") },
+		"subs.create": func(e *licensetest.Env) error { return e.Subscriptions.EnsureTrial(ctx, "a") },
 		"plans.list": func(e *licensetest.Env) error {
 			_, err := e.Subscriptions.ListPlans(ctx)
 			return err
@@ -117,7 +116,7 @@ func TestSubscriptionFailures(t *testing.T) {
 		},
 	} {
 		e := licensetest.NewEnv()
-		if op != "plans.code" && op != "subs.create" && op != "entitlements" && op != "subs.find" {
+		if op != "plans.code" && op != "subs.create" && op != "subs.find" {
 			require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "a"))
 		}
 
@@ -141,7 +140,7 @@ func TestEntitlements(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, got, cached)
 
-	enabled, err := e.Entitlements.IsFeatureEnabled(ctx, "owner", domain.FeatureReports)
+	enabled, err := e.Entitlements.HasFeature(ctx, "g-1", feature.Reports)
 	require.NoError(t, err)
 	assert.True(t, enabled)
 
@@ -164,52 +163,103 @@ func TestEntitlements(t *testing.T) {
 	requireReason(t, err, apperror.ReasonNotFound)
 	_, err = e.Entitlements.ForGarage(ctx, "unknown-garage")
 	requireReason(t, err, apperror.ReasonNotFound)
-	_, err = e.Entitlements.IsFeatureEnabled(ctx, "nobody", domain.FeatureQuotes)
-	require.Error(t, err)
+	_, err = e.Entitlements.HasFeature(ctx, "unknown-garage", feature.Reports)
+	requireReason(t, err, apperror.ReasonNotFound)
 
 	e.Store.Fail["plans.code"] = errBoom
 	require.Error(t, e.Entitlements.CheckLimit(ctx, "brand-new", domain.LimitStaff, 0))
 	require.Error(t, consume(ctx, e, "brand-new", "quote"))
 }
 
-func TestLicenseMode(t *testing.T) {
+func TestLicense(t *testing.T) {
 	t.Parallel()
 
 	e := licensetest.NewEnv()
 	ctx := t.Context()
 	e.Store.Owners["g-1"] = "owner"
 
-	mode, err := e.Entitlements.LicenseMode(ctx, "g-1")
+	l, err := e.Entitlements.License(ctx, "g-1")
 	require.NoError(t, err)
-	assert.Equal(t, middleware.LicenseFull, mode, "no subscription yet")
+	assert.Equal(t, middleware.License{Mode: middleware.LicenseFull}, l, "no subscription yet")
+
+	has, err := e.Entitlements.HasFeature(ctx, "g-1", feature.Reports)
+	require.NoError(t, err)
+	assert.True(t, has, "no subscription yet: nothing is excluded")
 
 	require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "owner"))
 
 	// The authorized access in the context names the owner.
 	actx := access.WithAccess(ctx, &access.Access{GarageID: "g-2", OwnerUserID: "owner"})
-	mode, err = e.Entitlements.LicenseMode(actx, "g-2")
+	l, err = e.Entitlements.License(actx, "g-2")
 	require.NoError(t, err)
-	assert.Equal(t, middleware.LicenseFull, mode)
+	assert.Equal(t, middleware.LicenseFull, l.Mode)
+	assert.Empty(t, l.Excluded, "the trial includes every feature")
 
 	e.Now = e.Now.Add(trialLength + time.Hour)
 	require.NoError(t, e.Expiry.Run(ctx))
-	mode, err = e.Entitlements.LicenseMode(ctx, "g-1")
+	l, err = e.Entitlements.License(ctx, "g-1")
 	require.NoError(t, err)
-	assert.Equal(t, middleware.LicenseReadOnly, mode)
+	assert.Equal(t, middleware.LicenseReadOnly, l.Mode)
 
 	e.Now = e.Now.Add(domain.GracePeriod)
 	require.NoError(t, e.Expiry.Run(ctx))
-	mode, err = e.Entitlements.LicenseMode(ctx, "g-1")
+	l, err = e.Entitlements.License(ctx, "g-1")
 	require.NoError(t, err)
-	assert.Equal(t, middleware.LicenseLocked, mode)
+	assert.Equal(t, middleware.LicenseLocked, l.Mode)
 
-	_, err = e.Entitlements.LicenseMode(ctx, "unknown")
+	_, err = e.Entitlements.License(ctx, "unknown")
 	require.Error(t, err)
 
 	e.Store.Fail["subs.find"] = errBoom
 	require.NoError(t, e.Entitlements.Invalidate(ctx, "owner"))
-	_, err = e.Entitlements.LicenseMode(ctx, "g-1")
+	_, err = e.Entitlements.License(ctx, "g-1")
 	require.Error(t, err)
+}
+
+// The plan's exclusions are what the interceptor and the jobs see: on a plan
+// that leaves reports out, reports is excluded and the rest is included, and a
+// locked or read-only subscription still reports the same exclusions.
+func TestLicenseCarriesTheExcludedFeatures(t *testing.T) {
+	t.Parallel()
+
+	e := trialOwner(t)
+	ctx := t.Context()
+	e.Store.Owners["g-1"] = "user-1"
+
+	// The starter plan of the test catalogue excludes reports.
+	payNow(t, e, "p-starter", domain.PaymentChange)
+
+	l, err := e.Entitlements.License(ctx, "g-1")
+	require.NoError(t, err)
+	assert.Equal(t, middleware.LicenseFull, l.Mode)
+	assert.Equal(t, []feature.Feature{feature.Reports}, l.Excluded)
+	assert.True(t, l.Excludes(feature.Reports))
+	assert.False(t, l.Excludes(feature.Inventory))
+	assert.False(t, l.Excludes(feature.Core), "core is never excluded")
+
+	for f, want := range map[feature.Feature]bool{feature.Reports: false, feature.Inventory: true, feature.Receivables: true} {
+		got, err := e.Entitlements.HasFeature(ctx, "g-1", f)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, f)
+	}
+
+	// The cache holds the exclusions, not the included list: a feature added to
+	// the catalogue is included at once.
+	cached, err := e.Cache.Get(ctx, "user-1")
+	require.NoError(t, err)
+	require.NotNil(t, cached)
+	assert.Equal(t, []feature.Feature{feature.Reports}, cached.ExcludedFeatures)
+	assert.Equal(t, []feature.Feature{feature.Inventory, feature.Receivables}, cached.Features())
+
+	// A lapsed subscription is locked, and the exclusions stay.
+	e.Now = e.Now.AddDate(1, 0, 1).Add(domain.GracePeriod)
+	require.NoError(t, e.Expiry.Run(ctx))
+	require.NoError(t, e.Expiry.Run(ctx))
+
+	l, err = e.Entitlements.License(ctx, "g-1")
+	require.NoError(t, err)
+	assert.Equal(t, middleware.LicenseLocked, l.Mode)
+	assert.Equal(t, []feature.Feature{feature.Reports}, l.Excluded)
 }
 
 func TestExpiryJobAnnouncesALapse(t *testing.T) {
@@ -288,13 +338,13 @@ func TestAdmin(t *testing.T) {
 	plan, err := e.Subscriptions.CreatePlan(ctx, usecase.PlanFields{
 		Code: new("chain"), Name: new(" Chain "), Price: new(int64(1490000)), Currency: new(" vnd "),
 		BillingCycle: new(domain.BillingCycleMonthly), MaxGarages: new(10), MaxStaff: new(100), MaxTransactionsPerDay: new(1000),
-		Features: &[]domain.Feature{domain.FeatureReports, domain.FeatureCustomers}, Public: new(true), Active: new(true), SortOrder: new(30),
+		ExcludedFeatures: &[]domain.Feature{domain.FeatureReports, domain.FeatureInventory}, Public: new(true), Active: new(true), SortOrder: new(30),
 		Description: new("desc"),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "Chain", plan.Name)
 	assert.Equal(t, "VND", plan.Currency)
-	assert.Equal(t, []domain.Feature{domain.FeatureCustomers, domain.FeatureReports}, plan.Features)
+	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReports}, plan.ExcludedFeatures)
 
 	_, err = e.Subscriptions.CreatePlan(ctx, usecase.PlanFields{Code: new("chain"), Name: new("X"), MaxGarages: new(1), MaxTransactionsPerDay: new(1)})
 	requireReason(t, err, domain.ReasonPlanCodeTaken)

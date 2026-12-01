@@ -79,7 +79,7 @@ garages, invitations, roles) runs with only the user set.
 | `customers`, `vehicles`, `suppliers` | Current garage | Current garage |
 | `document_sequences`, `quotes`, `quote_lines`, `repair_orders`, `repair_order_lines` | Current garage | Current garage |
 
-Platform tables (`users`, `plans`, `subscriptions`, `entitlements`,
+Platform tables (`users`, `plans`, `subscriptions`,
 `outbox_events`, `processed_events`, `audit_log`, `platform_admins`) have no
 RLS; access to them is enforced by the owning module's service layer.
 
@@ -127,7 +127,6 @@ erDiagram
   staff_groups ||--o{ staff_group_members : contains
   garage_staff ||--o{ staff_group_members : "belongs to"
   plans ||--o{ subscriptions : "chosen by"
-  users ||--o{ entitlements : "entitled to"
   garages ||--o{ customers : serves
   customers ||--o{ vehicles : owns
   garages ||--o{ suppliers : "buys from"

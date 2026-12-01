@@ -20,6 +20,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 )
 
 // Policy is what one RPC requires from its caller.
@@ -38,8 +39,14 @@ type Policy struct {
 	// that are not garage-scoped.
 	Garage *access.Rule
 	// SkipLicense exempts a garage-scoped RPC from subscription
-	// enforcement (it must stay reachable to renew).
+	// enforcement and from the feature check (it must stay reachable to
+	// renew).
 	SkipLicense bool
+	// Feature is the plan feature the RPC belongs to, or feature.Core when no
+	// plan can exclude it (Release 12.1). Every garage-scoped and every public
+	// RPC declares one; a garage whose plan excludes it is answered
+	// FEATURE_NOT_IN_PLAN.
+	Feature feature.Feature
 	// Idempotent RPCs require an Idempotency-Key and replay the first
 	// response for a repeated key (see Idempotency). Garage-scoped only.
 	Idempotent bool
@@ -47,6 +54,23 @@ type Policy struct {
 
 // Policies maps full gRPC method names to their Policy.
 type Policies map[string]Policy
+
+// InFeature returns table with feature f declared on every garage-scoped or
+// public policy that names none; an explicit feature is kept, and user and
+// platform policies are left alone.
+func InFeature(f feature.Feature, table Policies) Policies {
+	out := make(Policies, len(table))
+
+	for method, p := range table {
+		if p.Feature == "" && (p.Garage != nil || p.Public) {
+			p.Feature = f
+		}
+
+		out[method] = p
+	}
+
+	return out
+}
 
 // Merge returns the union of several policy tables.
 func Merge(tables ...Policies) Policies {
@@ -80,6 +104,14 @@ func PlatformMethod(p access.PlatformPermission) Policy {
 
 // GarageMethod needs rule in the request's garage.
 func GarageMethod(rule access.Rule) Policy { return Policy{Garage: &rule} }
+
+// In returns p belonging to feature f, for a table whose RPCs are not all of
+// one feature.
+func (p Policy) In(f feature.Feature) Policy {
+	p.Feature = f
+
+	return p
+}
 
 // IdempotentGarageMethod is GarageMethod for a creation with financial
 // impact, which must be sent with an Idempotency-Key.

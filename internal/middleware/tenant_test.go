@@ -14,6 +14,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
 	"github.com/viettechno/vietgara-backend/internal/platform/auth"
 	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -94,6 +95,7 @@ func TestGarage_Authorization(t *testing.T) {
 		access     *access.Access
 		accessErr  error
 		mode       middleware.LicenseMode
+		excluded   []feature.Feature
 		modeErr    error
 		method     string
 		policy     *middleware.Policy
@@ -114,12 +116,28 @@ func TestGarage_Authorization(t *testing.T) {
 		{name: "read-only allows exporting a file", req: garageReq{id: garageID}, access: member, mode: middleware.LicenseReadOnly, method: methodExport},
 		{name: "read-only blocks printing, which writes the print log", req: garageReq{id: garageID}, access: member, mode: middleware.LicenseReadOnly, method: methodPrint, wantCode: codes.PermissionDenied, wantReason: middleware.ReasonSubscriptionReadOnly},
 		{name: "locked subscription blocks exporting", req: garageReq{id: garageID}, access: member, mode: middleware.LicenseLocked, method: methodExport, wantCode: codes.FailedPrecondition, wantReason: middleware.ReasonSubscriptionSuspended},
+		{name: "an excluded feature is refused", req: garageReq{id: garageID}, access: member, excluded: []feature.Feature{feature.Inventory}, policy: inFeature(rule, feature.Inventory), wantCode: codes.FailedPrecondition, wantReason: middleware.ReasonFeatureNotInPlan},
+		{name: "an excluded feature is refused for reads too", req: garageReq{id: garageID}, access: member, excluded: []feature.Feature{feature.Reports}, policy: inFeature(rule, feature.Reports), method: methodGarageRO, wantCode: codes.FailedPrecondition, wantReason: middleware.ReasonFeatureNotInPlan},
+		{name: "an excluded feature is refused for exports too", req: garageReq{id: garageID}, access: member, excluded: []feature.Feature{feature.Reports}, policy: inFeature(rule, feature.Reports), method: methodExport, wantCode: codes.FailedPrecondition, wantReason: middleware.ReasonFeatureNotInPlan},
+		{name: "another excluded feature does not matter", req: garageReq{id: garageID}, access: member, excluded: []feature.Feature{feature.Reports}, policy: inFeature(rule, feature.Inventory)},
+		{name: "core is never excluded", req: garageReq{id: garageID}, access: member, excluded: []feature.Feature{feature.Core}, policy: inFeature(rule, feature.Core)},
+		{name: "an RPC without a feature is not gated", req: garageReq{id: garageID}, access: member, excluded: []feature.Feature{feature.Inventory}},
+		{name: "locked wins over an excluded feature", req: garageReq{id: garageID}, access: member, mode: middleware.LicenseLocked, excluded: []feature.Feature{feature.Inventory}, policy: inFeature(rule, feature.Inventory), wantCode: codes.FailedPrecondition, wantReason: middleware.ReasonSubscriptionSuspended},
+		{name: "an excluded feature wins over read-only", req: garageReq{id: garageID}, access: member, mode: middleware.LicenseReadOnly, excluded: []feature.Feature{feature.Inventory}, policy: inFeature(rule, feature.Inventory), wantCode: codes.FailedPrecondition, wantReason: middleware.ReasonFeatureNotInPlan},
+		{name: "read-only still blocks a write of an included feature", req: garageReq{id: garageID}, access: member, mode: middleware.LicenseReadOnly, excluded: []feature.Feature{feature.Reports}, policy: inFeature(rule, feature.Inventory), wantCode: codes.PermissionDenied, wantReason: middleware.ReasonSubscriptionReadOnly},
+		{name: "permission is checked before the feature", req: garageReq{id: garageID}, access: &access.Access{Active: true}, excluded: []feature.Feature{feature.Inventory}, policy: inFeature(rule, feature.Inventory), wantCode: codes.PermissionDenied, wantReason: "PERMISSION_DENIED"},
 		{name: "license failure lets through", req: garageReq{id: garageID}, access: member, modeErr: errMiddlewareCacheDown},
 		{name: "license skipped", req: garageReq{id: garageID}, access: member, mode: middleware.LicenseLocked, policy: func() *middleware.Policy {
 			p := rule
 			p.SkipLicense = true
 
 			return &p
+		}()},
+		{name: "license skipped also skips the feature", req: garageReq{id: garageID}, access: member, excluded: []feature.Feature{feature.Inventory}, policy: func() *middleware.Policy {
+			p := inFeature(rule, feature.Inventory)
+			p.SkipLicense = true
+
+			return p
 		}()},
 	}
 
@@ -140,7 +158,7 @@ func TestGarage_Authorization(t *testing.T) {
 			}
 
 			if tt.access != nil && tt.access.Check(*policy.Garage) == nil && !policy.SkipLicense {
-				checker.EXPECT().LicenseMode(mock.Anything, garageID).Return(tt.mode, tt.modeErr)
+				checker.EXPECT().License(mock.Anything, garageID).Return(middleware.License{Mode: tt.mode, Excluded: tt.excluded}, tt.modeErr)
 			}
 
 			method := methodGarage
@@ -169,6 +187,79 @@ func TestGarage_Authorization(t *testing.T) {
 			assert.Equal(t, platformdb.Scope{GarageID: garageID, UserID: "user-1"}, tx.scope)
 		})
 	}
+}
+
+// inFeature is rule declared in feature f.
+func inFeature(rule middleware.Policy, f feature.Feature) *middleware.Policy {
+	p := rule.In(f)
+
+	return &p
+}
+
+// The licence the interceptor read is in the request's context, so a core RPC
+// can ask for a feature without a second cache read.
+func TestGarage_PutsTheLicenseInTheContext(t *testing.T) {
+	t.Parallel()
+
+	reader := mocks.NewMockAccessReader(t)
+	reader.EXPECT().GarageAccess(mock.Anything, garageID, "user-1").Return(&access.Access{Owner: true}, nil)
+
+	checker := mocks.NewMockLicenseChecker(t)
+	checker.EXPECT().License(mock.Anything, garageID).Return(middleware.License{Excluded: []feature.Feature{feature.Inventory}}, nil)
+
+	var inventory, reports bool
+
+	err := garagePipeline(t, &fakeTx{}, reader, checker, middleware.GarageMethod(access.Member()).In(feature.Core), methodGarage)(
+		garageReq{id: garageID}, func(ctx context.Context) error {
+			inventory, reports = middleware.HasFeature(ctx, feature.Inventory), middleware.HasFeature(ctx, feature.Reports)
+
+			return nil
+		})
+	require.NoError(t, err)
+	assert.False(t, inventory)
+	assert.True(t, reports)
+
+	assert.True(t, middleware.HasFeature(context.Background(), feature.Inventory), "no licence in the context: not restricted")
+}
+
+// An RPC that skips the licence check still answers with the garage's plan in
+// mind: the licence is read on the first HasFeature, once, and not at all when
+// nobody asks.
+func TestGarage_SkippedLicenseIsReadOnDemand(t *testing.T) {
+	t.Parallel()
+
+	policy := middleware.GarageMethod(access.Member())
+	policy.SkipLicense = true
+
+	run := func(t *testing.T, asks int) {
+		t.Helper()
+
+		reader := mocks.NewMockAccessReader(t)
+		reader.EXPECT().GarageAccess(mock.Anything, garageID, "user-1").Return(&access.Access{Owner: true}, nil)
+
+		checker := mocks.NewMockLicenseChecker(t)
+		if asks > 0 {
+			checker.EXPECT().License(mock.Anything, garageID).Return(middleware.License{Excluded: []feature.Feature{feature.Inventory}}, nil).Once()
+		}
+
+		var got []bool
+
+		err := garagePipeline(t, &fakeTx{}, reader, checker, policy, methodGarage)(garageReq{id: garageID}, func(ctx context.Context) error {
+			for range asks {
+				got = append(got, middleware.HasFeature(ctx, feature.Inventory))
+			}
+
+			return nil
+		})
+		require.NoError(t, err)
+
+		for _, ok := range got {
+			assert.False(t, ok)
+		}
+	}
+
+	t.Run("nobody asks", func(t *testing.T) { t.Parallel(); run(t, 0) })
+	t.Run("asked twice, read once", func(t *testing.T) { t.Parallel(); run(t, 2) })
 }
 
 func TestGarage_NilLicenseChecker(t *testing.T) {

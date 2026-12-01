@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/receivable/domain"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
@@ -20,6 +21,9 @@ type Deps struct {
 	PaidOut     PaidOutReader
 	Tx          Transactor
 	Audit       AuditLogger
+	// Features says whether a garage's plan includes receivables; the reminder
+	// job skips a garage whose plan excludes them. Nil means every garage does.
+	Features feature.Checker
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
 }
@@ -34,6 +38,7 @@ type ReceivableUseCase struct {
 	paidOut     PaidOutReader
 	tx          Transactor
 	audit       AuditLogger
+	features    feature.Checker
 	now         clock
 }
 
@@ -46,7 +51,7 @@ func NewReceivableUseCase(d Deps) *ReceivableUseCase {
 
 	return &ReceivableUseCase{
 		repo: d.Repo, settlements: d.Settlements, garages: d.Garages, sender: d.Sender,
-		paidOut: d.PaidOut, tx: d.Tx, audit: d.Audit, now: now,
+		paidOut: d.PaidOut, tx: d.Tx, audit: d.Audit, features: d.Features, now: now,
 	}
 }
 

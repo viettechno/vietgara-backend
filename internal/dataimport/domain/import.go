@@ -56,6 +56,7 @@ const (
 	CodeInvalidFile        = "INVALID_FILE"
 	CodeFileEmpty          = "FILE_EMPTY"
 	CodePermissionRequired = "PERMISSION_REQUIRED"
+	CodeFeatureNotInPlan   = "FEATURE_NOT_IN_PLAN"
 	CodeRequiredValue      = "REQUIRED_VALUE_MISSING"
 	CodeInvalidValue       = "INVALID_VALUE"
 	CodeSKUDuplicate       = "SKU_DUPLICATE"

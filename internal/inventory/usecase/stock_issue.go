@@ -120,7 +120,15 @@ func (uc *InventoryUseCase) ResyncStockIssue(ctx context.Context, req CreateStoc
 		return toAppError(op, err)
 	}
 
-	affected := append(linePartIDs(issue.Lines), linePartIDs(lines)...)
+	return uc.replaceLines(ctx, op, req.GarageID, issue, lines, linePartIDs(lines))
+}
+
+// replaceLines gives the draft issue its new lines and rechecks the parts the
+// change touched: those of the old lines and the extra ones given.
+func (uc *InventoryUseCase) replaceLines(
+	ctx context.Context, op, garageID string, issue *domain.StockIssue, lines []domain.StockIssueLine, extra []string,
+) error {
+	affected := append(linePartIDs(issue.Lines), extra...)
 	issue.Lines = lines
 
 	if err := uc.repo.ReplaceIssueLines(ctx, issue); err != nil {
@@ -130,16 +138,94 @@ func (uc *InventoryUseCase) ResyncStockIssue(ctx context.Context, req CreateStoc
 	// An issue left without lines is not listed by the recheck, so its own
 	// mark is cleared here.
 	if len(lines) == 0 && issue.IsShort {
-		if err := uc.markShort(ctx, req.GarageID, issue.ID, issue.RepairOrderID, false); err != nil {
+		if err := uc.markShort(ctx, garageID, issue.ID, issue.RepairOrderID, false); err != nil {
 			return toAppError(op, err)
 		}
 	}
 
-	if err := uc.recheckShortage(ctx, req.GarageID, affected); err != nil {
+	if err := uc.recheckShortage(ctx, garageID, affected); err != nil {
 		return toAppError(op, err)
 	}
 
 	return nil
+}
+
+// ReleaseStockIssue is ResyncStockIssue for a garage whose plan excludes
+// inventory: it only releases. The draft issue keeps the lines the order still
+// has, at the smaller of the reserved and the current quantity; a line added
+// to the order, or raised above what was reserved, reserves nothing, and an
+// order without an issue gets none (Release 12.1).
+func (uc *InventoryUseCase) ReleaseStockIssue(ctx context.Context, req CreateStockIssueRequest) error {
+	const op = "release stock issue"
+
+	issue, err := uc.repo.FindStockIssueByRepairOrder(ctx, req.GarageID, req.RepairOrderID, true)
+	if err != nil {
+		if isNotFound(err) {
+			return nil
+		}
+
+		return toAppError(op, err)
+	}
+
+	if issue.Status != domain.StockIssueDraft {
+		return nil
+	}
+
+	current, err := uc.issueLines(ctx, req)
+	if err != nil {
+		return toAppError(op, err)
+	}
+
+	lines := releasedLines(issue.Lines, current)
+	if sameLines(lines, issue.Lines) {
+		return nil
+	}
+
+	return uc.replaceLines(ctx, op, req.GarageID, issue, lines, nil)
+}
+
+// releasedLines are the lines an issue keeps when the order's part lines
+// changed and nothing may be reserved: those the issue already has and the
+// order still has, at the smaller of the two quantities.
+func releasedLines(reserved, current []domain.StockIssueLine) []domain.StockIssueLine {
+	held := make(map[string]domain.StockIssueLine, len(reserved))
+	for _, l := range reserved {
+		held[l.RepairOrderLineID] = l
+	}
+
+	lines := make([]domain.StockIssueLine, 0, len(reserved))
+
+	for _, l := range current {
+		before, ok := held[l.RepairOrderLineID]
+
+		switch {
+		case !ok || before.PartID != l.PartID:
+			// New to the issue: nothing reserved, so nothing to keep.
+		case domain.Less(l.Quantity, before.Quantity):
+			l.ID = before.ID
+			lines = append(lines, l)
+		default:
+			lines = append(lines, before)
+		}
+	}
+
+	return lines
+}
+
+// sameLines reports whether a and b are the same lines in the same order at the
+// same quantities.
+func sameLines(a, b []domain.StockIssueLine) bool {
+	if len(a) != len(b) {
+		return false
+	}
+
+	for i := range a {
+		if a[i].ID != b[i].ID || a[i].Quantity != b[i].Quantity {
+			return false
+		}
+	}
+
+	return true
 }
 
 // CancelStockIssue cancels the draft stock issue of a cancelled repair order,

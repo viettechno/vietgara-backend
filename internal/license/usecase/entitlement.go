@@ -10,6 +10,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/license/domain"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 )
 
 // EntitlementUseCase answers "what may this owner's garages use right now?"
@@ -91,41 +92,57 @@ func (uc *EntitlementUseCase) Invalidate(ctx context.Context, userID string) err
 	return uc.cache.Delete(ctx, userID)
 }
 
-// IsFeatureEnabled reports whether the owner's garages may use feature.
-func (uc *EntitlementUseCase) IsFeatureEnabled(ctx context.Context, userID string, feature domain.Feature) (bool, error) {
-	e, err := uc.Get(ctx, userID)
-	if err != nil {
-		return false, err
-	}
-
-	return e.HasFeature(feature), nil
-}
-
-// LicenseMode implements middleware.LicenseChecker from the garage owner's
-// subscription. An owner without a subscription yet is not blocked.
-func (uc *EntitlementUseCase) LicenseMode(ctx context.Context, garageID string) (middleware.LicenseMode, error) {
+// HasFeature implements feature.Checker: it reports whether the plan of the
+// garage's owner includes f. An owner without a subscription yet is not
+// restricted.
+func (uc *EntitlementUseCase) HasFeature(ctx context.Context, garageID string, f feature.Feature) (bool, error) {
 	owner, err := uc.garageOwner(ctx, garageID)
 	if err != nil {
-		return middleware.LicenseFull, err
+		return false, err
 	}
 
 	e, err := uc.Get(ctx, owner)
 	if err != nil {
 		if errors.Is(err, domain.ErrSubscriptionNotFound) {
-			return middleware.LicenseFull, nil
+			return true, nil
 		}
 
-		return middleware.LicenseFull, err
+		return false, err
 	}
+
+	return e.Includes(f), nil
+}
+
+// License implements middleware.LicenseChecker from the garage owner's
+// subscription: the mode and the features the plan excludes. An owner without
+// a subscription yet is not blocked.
+func (uc *EntitlementUseCase) License(ctx context.Context, garageID string) (middleware.License, error) {
+	owner, err := uc.garageOwner(ctx, garageID)
+	if err != nil {
+		return middleware.License{}, err
+	}
+
+	e, err := uc.Get(ctx, owner)
+	if err != nil {
+		if errors.Is(err, domain.ErrSubscriptionNotFound) {
+			return middleware.License{}, nil
+		}
+
+		return middleware.License{}, err
+	}
+
+	l := middleware.License{Excluded: e.ExcludedFeatures}
 
 	switch {
 	case !e.Status.AllowsReads():
-		return middleware.LicenseLocked, nil
+		l.Mode = middleware.LicenseLocked
 	case !e.Status.AllowsWrites():
-		return middleware.LicenseReadOnly, nil
+		l.Mode = middleware.LicenseReadOnly
 	default:
-		return middleware.LicenseFull, nil
+		l.Mode = middleware.LicenseFull
 	}
+
+	return l, nil
 }
 
 // CheckLimit refuses a new garage or staff member once current usage

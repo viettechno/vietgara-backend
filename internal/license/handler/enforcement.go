@@ -8,7 +8,7 @@ import (
 )
 
 // Enforcement is the middleware.LicenseChecker of the request pipeline:
-// garage requests are enforced against their owner's subscription, read
+// garage requests are enforced against their owner's subscription and plan, read
 // from the entitlement cache (LLD Section 3.3).
 type Enforcement struct {
 	entitlements *usecase.EntitlementUseCase
@@ -19,7 +19,7 @@ func NewEnforcement(entitlements *usecase.EntitlementUseCase) *Enforcement {
 	return &Enforcement{entitlements: entitlements}
 }
 
-// LicenseMode implements middleware.LicenseChecker.
-func (e *Enforcement) LicenseMode(ctx context.Context, garageID string) (middleware.LicenseMode, error) {
-	return e.entitlements.LicenseMode(ctx, garageID)
+// License implements middleware.LicenseChecker.
+func (e *Enforcement) License(ctx context.Context, garageID string) (middleware.License, error) {
+	return e.entitlements.License(ctx, garageID)
 }

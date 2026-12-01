@@ -32,14 +32,14 @@ func statusFromProto(s licensev1.SubscriptionStatus) domain.SubscriptionStatus {
 }
 
 var features = map[domain.Feature]licensev1.Feature{
-	domain.FeatureCustomers:    licensev1.Feature_FEATURE_CUSTOMERS,
-	domain.FeatureQuotes:       licensev1.Feature_FEATURE_QUOTES,
-	domain.FeatureRepairOrders: licensev1.Feature_FEATURE_REPAIR_ORDERS,
-	domain.FeatureInventory:    licensev1.Feature_FEATURE_INVENTORY,
-	domain.FeatureBilling:      licensev1.Feature_FEATURE_BILLING,
-	domain.FeatureDocuments:    licensev1.Feature_FEATURE_DOCUMENTS,
-	domain.FeatureReports:      licensev1.Feature_FEATURE_REPORTS,
+	domain.FeatureInventory:   licensev1.Feature_FEATURE_INVENTORY,
+	domain.FeatureReceivables: licensev1.Feature_FEATURE_RECEIVABLES,
+	domain.FeatureReports:     licensev1.Feature_FEATURE_REPORTS,
 }
+
+// featureCatalogue is every excludable feature in display order, for the plan
+// forms of the clients.
+var featureCatalogue = domain.AllFeatures
 
 func featuresToProto(in []domain.Feature) []licensev1.Feature {
 	out := make([]licensev1.Feature, 0, len(in))
@@ -50,6 +50,8 @@ func featuresToProto(in []domain.Feature) []licensev1.Feature {
 	return out
 }
 
+// featuresFromProto maps the features of a request; a value outside the
+// catalogue (unspecified, or one of the five that became core) is refused.
 func featuresFromProto(in []licensev1.Feature) ([]domain.Feature, bool) {
 	out := make([]domain.Feature, 0, len(in))
 
@@ -143,7 +145,8 @@ func planToProto(p *domain.Plan) *licensev1.Plan {
 		BillingCycle:            cycleToProto(p.BillingCycle),
 		Limits:                  limitsToProto(p.MaxGarages, p.MaxStaff, p.MaxTransactionsPerDay),
 		TrialDays:               int32(p.TrialDays), //nolint:gosec // a trial lasts days
-		Features:                featuresToProto(p.Features),
+		Features:                featuresToProto(p.Features()),
+		ExcludedFeatures:        featuresToProto(p.ExcludedFeatures),
 		CountedTransactionKinds: transactionKindsToProto(p.CountedKinds),
 		IsPublic:                p.Public,
 		IsActive:                p.Active,
@@ -209,7 +212,7 @@ func entitlementsToProto(garageID string, e *domain.Entitlements) *licensev1.Ent
 		GarageId:         garageID,
 		Status:           statuses[e.Status],
 		PlanCode:         e.PlanCode,
-		Features:         featuresToProto(e.Features),
+		Features:         featuresToProto(e.Features()),
 		Limits:           limitsToProto(e.MaxGarages, e.MaxStaff, e.MaxTransactionsPerDay),
 		ReadOnly:         e.ReadOnly(),
 		CurrentPeriodEnd: converter.TimeToProto(e.CurrentPeriodEnd),
@@ -237,7 +240,7 @@ const pathLimits = "limits"
 
 // planSettable are the plan fields admins may set; code only on create.
 var planSettable = []string{
-	"code", "name", "description", "price", "currency", "billing_cycle", pathLimits, "features", "is_public", "is_active", "sort_order",
+	"code", "name", "description", "price", "currency", "billing_cycle", pathLimits, "excluded_features", "is_public", "is_active", "sort_order",
 	"trial_days", "counted_transaction_kinds",
 }
 
@@ -291,16 +294,24 @@ var planSetters = map[string]func(f *usecase.PlanFields, in *licensev1.Plan) err
 
 		return nil
 	},
-	"features": func(f *usecase.PlanFields, in *licensev1.Plan) error {
-		feats, ok := featuresFromProto(in.GetFeatures())
+	"excluded_features": func(f *usecase.PlanFields, in *licensev1.Plan) error {
+		feats, ok := featuresFromProto(in.GetExcludedFeatures())
 		if !ok {
-			return apperror.Validation("features", apperror.IssueInvalid, "unknown feature")
+			return apperror.Validation("excludedFeatures", apperror.IssueInvalid, "excludedFeatures: unknown feature, or a core feature that no plan excludes")
 		}
 
-		f.Features = &feats
+		f.ExcludedFeatures = &feats
 
 		return nil
 	},
+	// features is the output-only list of included features: refused, so an
+	// admin client that does not know excluded_features cannot drop a feature
+	// by accident.
+	"features": func(*usecase.PlanFields, *licensev1.Plan) error { return errFeaturesOutputOnly() },
+}
+
+func errFeaturesOutputOnly() error {
+	return apperror.Validation("features", apperror.IssueInvalid, "output only; send excludedFeatures")
 }
 
 func planFields(in *licensev1.Plan, paths []string) (usecase.PlanFields, error) {

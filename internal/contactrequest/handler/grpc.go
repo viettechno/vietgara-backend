@@ -11,6 +11,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/contactrequest/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -31,10 +32,10 @@ func NewAdminServer(uc *usecase.Admin) *AdminServer { return &AdminServer{uc: uc
 
 // Policies declares the platform permission of each RPC.
 func Policies() middleware.Policies {
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		platformv1.ContactRequestService_ListContactRequests_FullMethodName:  middleware.PlatformMethod(access.PlatformContactRequestRead),
 		platformv1.ContactRequestService_UpdateContactRequest_FullMethodName: middleware.PlatformMethod(access.PlatformContactRequestWrite),
-	}
+	})
 }
 
 var statusFromProto = map[platformv1.ContactRequestStatus]domain.Status{

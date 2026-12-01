@@ -11,6 +11,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/billing/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -30,14 +31,14 @@ func NewServer(uc *usecase.SettlementUseCase) *Server {
 func Policies() middleware.Policies {
 	read, write := access.Requires(access.BillingRead), access.Requires(access.BillingWrite)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		billingv1.SettlementService_ListSettlements_FullMethodName:         middleware.GarageMethod(read),
 		billingv1.SettlementService_CreateSettlement_FullMethodName:        middleware.IdempotentGarageMethod(write),
 		billingv1.SettlementService_GetSettlement_FullMethodName:           middleware.GarageMethod(read),
 		billingv1.SettlementService_UpdateSettlement_FullMethodName:        middleware.GarageMethod(write),
 		billingv1.SettlementService_RecordSettlementPayment_FullMethodName: middleware.IdempotentGarageMethod(write),
 		billingv1.SettlementService_VoidSettlementPayment_FullMethodName:   middleware.GarageMethod(write),
-	}
+	})
 }
 
 // run calls fn with the caller's user id and converts use case errors

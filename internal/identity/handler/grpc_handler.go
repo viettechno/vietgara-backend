@@ -8,6 +8,7 @@ import (
 
 	identityv1 "github.com/viettechno/vietgara-proto/apis-go/vietgara/identity/v1"
 
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/googleid"
 
 	"github.com/viettechno/vietgara-backend/internal/identity/usecase"
@@ -52,7 +53,7 @@ func (s *Server) WithGoogleIDTokenVerifier(v GoogleIDTokenVerifier) *Server {
 // public; the profile
 // and e-mail verification work before the e-mail is verified.
 func Policies() middleware.Policies {
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		identityv1.AuthService_Register_FullMethodName:                 middleware.PublicMethod(),
 		identityv1.AuthService_Login_FullMethodName:                    middleware.PublicMethod(),
 		identityv1.AuthService_SignInWithGoogleIdToken_FullMethodName:  middleware.PublicMethod(),
@@ -76,5 +77,5 @@ func Policies() middleware.Policies {
 		identityv1.MfaService_ConfirmMfaEnrollment_FullMethodName:    middleware.UserMethod(),
 		identityv1.MfaService_RegenerateRecoveryCodes_FullMethodName: middleware.UserMethod(),
 		identityv1.MfaService_DisableMfa_FullMethodName:              middleware.UserMethod(),
-	}
+	})
 }

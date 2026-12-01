@@ -125,7 +125,9 @@ func TestSubmitAndApprove(t *testing.T) {
 		assert.Equal(t, e.Now.AddDate(1, 0, 0), sub.CurrentPeriodEnd)
 		assert.Contains(t, e.Store.Events, usecase.EventPaymentApproved)
 		assert.Contains(t, e.Store.Events, usecase.EventPlanChanged)
-		assert.True(t, e.Store.Flags["user-1"][domain.FeatureQuotes], "the entitlements follow the plan")
+		ent, err := e.Entitlements.Get(ctx, "user-1")
+		require.NoError(t, err)
+		assert.Equal(t, "pro", ent.PlanCode, "the entitlements follow the plan")
 	})
 
 	t.Run("a reviewed request is final", func(t *testing.T) {

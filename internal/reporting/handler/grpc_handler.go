@@ -9,6 +9,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/reporting/usecase"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
@@ -29,13 +30,13 @@ func NewServer(uc *usecase.ReportingUseCase) *Server {
 func Policies() middleware.Policies {
 	read := access.Requires(access.ReportRead)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Reports, middleware.Policies{
 		reportingv1.ReportingService_GetRevenueReport_FullMethodName:    middleware.GarageMethod(read),
 		reportingv1.ReportingService_GetTechnicianReport_FullMethodName: middleware.GarageMethod(read),
 		// The profit calls also need inventory.cost.read, which their handlers check.
 		reportingv1.ReportingService_GetProfitReport_FullMethodName:      middleware.GarageMethod(read),
 		reportingv1.ReportingService_GetRepairOrderProfit_FullMethodName: middleware.GarageMethod(access.Requires(access.RepairOrderRead)),
-	}
+	})
 }
 
 // GetRevenueReport serves the Web Admin Dashboard's revenue chart and KPI

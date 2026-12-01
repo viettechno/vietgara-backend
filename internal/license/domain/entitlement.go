@@ -4,6 +4,8 @@ import (
 	"errors"
 	"slices"
 	"time"
+
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 )
 
 // LimitType names a countable resource capped by a plan.
@@ -26,8 +28,9 @@ type Entitlements struct {
 	UserID   string             `json:"user_id"`
 	Status   SubscriptionStatus `json:"status"`
 	PlanCode string             `json:"plan_code"`
-	// Features lists the enabled features, in display order.
-	Features              []Feature `json:"features"`
+	// ExcludedFeatures are the features the plan leaves out, so a feature a
+	// deploy adds is included at once, without waiting for the cache TTL.
+	ExcludedFeatures      []Feature `json:"excluded_features"`
 	MaxGarages            int       `json:"max_garages"`
 	MaxStaff              int       `json:"max_staff"`
 	MaxTransactionsPerDay int       `json:"max_transactions_per_day"`
@@ -37,25 +40,20 @@ type Entitlements struct {
 }
 
 // NewEntitlements derives an owner's entitlements from the subscription:
-// the plan's features and limits, no features while locked.
+// the plan's excluded features and limits. A locked subscription has no
+// features at all (Features reports none).
 func NewEntitlements(s *Subscription) *Entitlements {
-	e := &Entitlements{
+	return &Entitlements{
 		UserID:                s.UserID,
 		Status:                s.Status,
 		PlanCode:              s.Plan.Code,
-		Features:              []Feature{},
+		ExcludedFeatures:      feature.Normalize(s.Plan.ExcludedFeatures),
 		MaxGarages:            s.Plan.MaxGarages,
 		MaxStaff:              s.Plan.MaxStaff,
 		MaxTransactionsPerDay: s.Plan.MaxTransactionsPerDay,
 		CountedKinds:          NormalizeTransactionKinds(s.Plan.CountedKinds),
 		CurrentPeriodEnd:      s.CurrentPeriodEnd,
 	}
-
-	if s.Status.AllowsReads() {
-		e.Features = NormalizeFeatures(s.Plan.Features)
-	}
-
-	return e
 }
 
 // CountsTransaction reports whether a document of kind counts against the
@@ -69,9 +67,21 @@ func (e *Entitlements) ReadOnly() bool {
 	return !e.Status.AllowsWrites()
 }
 
-// HasFeature reports whether feature is enabled.
-func (e *Entitlements) HasFeature(feature Feature) bool {
-	return slices.Contains(e.Features, feature)
+// Features lists the features the owner's garages may use, in display order:
+// the catalogue minus the plan's exclusions, and none while the subscription
+// is locked.
+func (e *Entitlements) Features() []Feature {
+	if !e.Status.AllowsReads() {
+		return []Feature{}
+	}
+
+	return feature.Without(e.ExcludedFeatures)
+}
+
+// Includes reports whether the owner's plan includes f, whatever the state of
+// the subscription: core, or any catalogue feature the plan does not exclude.
+func (e *Entitlements) Includes(f Feature) bool {
+	return f == feature.Core || f.IsValid() && !slices.Contains(e.ExcludedFeatures, f)
 }
 
 // Limit returns the value of limit.
@@ -97,16 +107,4 @@ func (e *Entitlements) WithinLimit(limit LimitType, count int) (bool, error) {
 	}
 
 	return count < allowed, nil
-}
-
-// FeatureFlags returns the per-feature switches persisted in the
-// entitlements table: every feature, enabled only if the owner may
-// currently use it.
-func FeatureFlags(s *Subscription) map[Feature]bool {
-	flags := make(map[Feature]bool, len(AllFeatures))
-	for _, f := range AllFeatures {
-		flags[f] = s.Plan.HasFeature(f) && s.Status.AllowsReads()
-	}
-
-	return flags
 }

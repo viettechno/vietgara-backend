@@ -55,12 +55,12 @@ func buildLicense(
 	subscriptionRepo := licenseRepo.NewPostgresRepository(pool)
 
 	subscriptions := licenseUsecase.NewSubscriptionUseCase(licenseUsecase.SubscriptionDeps{
-		Plans: plans, Subscriptions: subscriptionRepo, Entitlements: subscriptionRepo, Usage: accessReader,
+		Plans: plans, Subscriptions: subscriptionRepo, Usage: accessReader,
 		Counter: counter, Events: events, Cache: cache, Audit: auditLog,
 	})
 	entitlements := licenseUsecase.NewEntitlementUseCase(subscriptionRepo, cache, garageOwners{garages: garages}, counter, subscriptions)
 	payments := licenseUsecase.NewPaymentUseCase(licenseUsecase.PaymentDeps{
-		Plans: plans, Subscriptions: subscriptionRepo, Entitlements: subscriptionRepo, Payments: subscriptionRepo,
+		Plans: plans, Subscriptions: subscriptionRepo, Payments: subscriptionRepo,
 		Files: paymentFiles{files: files}, Usage: accessReader, Events: events, Cache: cache, Audit: auditLog,
 	})
 
@@ -70,7 +70,7 @@ func buildLicense(
 		subscriptions: subscriptions,
 		entitlements:  entitlements,
 		payments:      payments,
-		expiryJob:     licenseUsecase.NewExpiryJob(subscriptionRepo, subscriptionRepo, events, cache, subscriptionRepo, tx),
+		expiryJob:     licenseUsecase.NewExpiryJob(subscriptionRepo, events, cache, subscriptionRepo, tx),
 	}
 }
 

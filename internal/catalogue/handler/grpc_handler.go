@@ -15,6 +15,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/catalogue/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/httpapi"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 	"github.com/viettechno/vietgara-backend/pkg/converter"
@@ -43,7 +44,7 @@ func NewServer(catalogue *usecase.UseCase) *Server {
 func Policies() middleware.Policies {
 	read, write := access.Requires(access.CatalogueRead), access.Requires(access.CatalogueWrite)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		cataloguev1.CatalogueService_ListParts_FullMethodName:    middleware.GarageMethod(read),
 		cataloguev1.CatalogueService_GetPart_FullMethodName:      middleware.GarageMethod(read),
 		cataloguev1.CatalogueService_CreatePart_FullMethodName:   middleware.GarageMethod(write),
@@ -67,7 +68,7 @@ func Policies() middleware.Policies {
 		cataloguev1.CatalogueService_CreatePartCategory_FullMethodName: middleware.GarageMethod(write),
 		cataloguev1.CatalogueService_UpdatePartCategory_FullMethodName: middleware.GarageMethod(write),
 		cataloguev1.CatalogueService_DeletePartCategory_FullMethodName: middleware.GarageMethod(write),
-	}
+	})
 }
 
 // deleteOutcome runs a delete-or-deactivate use case and maps its outcome.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
 	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/observability"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
@@ -21,6 +22,7 @@ const (
 	ReasonGarageInactive        = "GARAGE_INACTIVE"
 	ReasonSubscriptionSuspended = "SUBSCRIPTION_SUSPENDED"
 	ReasonSubscriptionReadOnly  = "SUBSCRIPTION_READ_ONLY"
+	ReasonFeatureNotInPlan      = feature.ReasonNotInPlan
 )
 
 // GarageScoped is implemented by any request message carrying a
@@ -45,7 +47,8 @@ const ReasonPlatformDenied = "PLATFORM_PERMISSION_REQUIRED"
 // Inside it, garage-scoped RPCs are authorized against the policy's rule
 // (owner or active member holding the permission, Security Architecture
 // 3.2) and the garage owner's subscription is enforced (LLD 3.3): a
-// locked subscription blocks everything, a past-due one blocks writes.
+// locked subscription blocks everything, then a feature the plan excludes,
+// and a past-due one blocks writes.
 func Garage(
 	tx Transactor, reader access.Reader, platform access.PlatformReader, license LicenseChecker, support SupportSessions,
 ) grpc.UnaryServerInterceptor {
@@ -140,21 +143,26 @@ func authorizeGarage(
 
 	ctx = access.WithAccess(ctx, user)
 
-	if policy.SkipLicense || license == nil {
+	if license == nil {
 		return ctx, nil
 	}
 
-	switch licenseMode(ctx, license, scope.GarageID) {
-	case LicenseLocked:
-		return nil, apperror.New(apperror.CodeFailedPrecondition, msgLicenseLocked).WithReason(ReasonSubscriptionSuspended)
-	case LicenseReadOnly:
-		if !allowedWhenReadOnly(method) {
-			return nil, apperror.New(apperror.CodePermissionDenied, msgLicenseReadOnly).WithReason(ReasonSubscriptionReadOnly)
-		}
-	case LicenseFull:
+	if policy.SkipLicense {
+		return withLicenseLoader(ctx, license, scope.GarageID), nil
 	}
 
-	return ctx, nil
+	l := garageLicense(ctx, license, scope.GarageID)
+
+	switch {
+	case l.Mode == LicenseLocked:
+		return nil, apperror.New(apperror.CodeFailedPrecondition, msgLicenseLocked).WithReason(ReasonSubscriptionSuspended)
+	case l.Excludes(policy.Feature):
+		return nil, feature.NotInPlan(policy.Feature)
+	case l.Mode == LicenseReadOnly && !allowedWhenReadOnly(method):
+		return nil, apperror.New(apperror.CodePermissionDenied, msgLicenseReadOnly).WithReason(ReasonSubscriptionReadOnly)
+	}
+
+	return WithLicense(ctx, l), nil
 }
 
 // checkRule reports why user is not allowed rule, as an API error.
@@ -173,14 +181,14 @@ func checkRule(user *access.Access, rule access.Rule) error {
 	}
 }
 
-func licenseMode(ctx context.Context, checker LicenseChecker, garageID string) LicenseMode {
-	mode, err := checker.LicenseMode(ctx, garageID)
+func garageLicense(ctx context.Context, checker LicenseChecker, garageID string) License {
+	l, err := checker.License(ctx, garageID)
 	if err != nil {
 		// Licensing must not take the API down: let the request through.
 		slog.Warn("license check failed, allowing the request", "garage_id", garageID, "error", err)
 
-		return LicenseFull
+		return License{}
 	}
 
-	return mode
+	return l
 }

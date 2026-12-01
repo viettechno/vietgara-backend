@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 )
 
 // TrialPlanCode is the plan every new owner starts on (FR-LIC-01).
@@ -70,27 +72,19 @@ func (b BillingCycle) PeriodEnd(start time.Time) time.Time {
 	return start.AddDate(0, 1, 0)
 }
 
-// Feature is a module a plan may include.
-type Feature string
+// Feature is a module a plan may exclude (the Postgres plan_feature enum). It
+// is the platform type, shared with the request middleware.
+type Feature = feature.Feature
 
-// Features (the Postgres plan_feature enum).
+// Features a plan may exclude.
 const (
-	FeatureCustomers    Feature = "customers"
-	FeatureQuotes       Feature = "quotes"
-	FeatureRepairOrders Feature = "repair_orders"
-	FeatureInventory    Feature = "inventory"
-	FeatureBilling      Feature = "billing"
-	FeatureDocuments    Feature = "documents"
-	FeatureReports      Feature = "reports"
+	FeatureInventory   = feature.Inventory
+	FeatureReceivables = feature.Receivables
+	FeatureReports     = feature.Reports
 )
 
-// AllFeatures lists every feature in display order.
-var AllFeatures = []Feature{
-	FeatureCustomers, FeatureQuotes, FeatureRepairOrders, FeatureInventory, FeatureBilling, FeatureDocuments, FeatureReports,
-}
-
-// IsValid reports whether f is a defined feature.
-func (f Feature) IsValid() bool { return slices.Contains(AllFeatures, f) }
+// AllFeatures lists every excludable feature in display order.
+var AllFeatures = feature.Catalogue
 
 // Plan is a subscription plan offered by the platform (Database Design
 // Section 6.3). Price is in the smallest currency unit. Limits apply to
@@ -112,7 +106,10 @@ type Plan struct {
 	// TrialDays is the length of the trial in days; only the trial plan has
 	// it, and it applies to trials started afterwards.
 	TrialDays int
-	Features  []Feature
+	// ExcludedFeatures are the features the plan leaves out; a plan includes
+	// every other feature of the catalogue, so a feature added later is in
+	// every existing plan. The trial excludes none.
+	ExcludedFeatures []Feature
 	// Public plans are offered to owners; the trial is not.
 	Public bool
 	// Inactive plans cannot be chosen; subscribers keep them.
@@ -134,7 +131,7 @@ func (p *Plan) CountsTransaction(kind TransactionKind) bool {
 }
 
 // SameTerms reports whether o offers the same commercial terms as p: price,
-// currency, billing cycle, limits, counted kinds and features. The name,
+// currency, billing cycle, limits, counted kinds and excluded features. The name,
 // description, visibility, availability and order are not terms. A plan with
 // subscribers keeps its terms (the trial plan, which every owner starts on,
 // excepted), so changing them means a new plan.
@@ -142,15 +139,21 @@ func (p *Plan) SameTerms(o *Plan) bool {
 	return p.Price == o.Price && strings.EqualFold(p.Currency, o.Currency) && p.BillingCycle == o.BillingCycle &&
 		p.MaxGarages == o.MaxGarages && p.MaxStaff == o.MaxStaff && p.MaxTransactionsPerDay == o.MaxTransactionsPerDay &&
 		sameSet(NormalizeTransactionKinds(p.CountedKinds), NormalizeTransactionKinds(o.CountedKinds)) &&
-		sameSet(NormalizeFeatures(p.Features), NormalizeFeatures(o.Features))
+		sameSet(feature.Normalize(p.ExcludedFeatures), feature.Normalize(o.ExcludedFeatures))
 }
 
 func sameSet[T comparable](a, b []T) bool {
 	return len(a) == len(b) && !slices.ContainsFunc(a, func(x T) bool { return !slices.Contains(b, x) })
 }
 
-// HasFeature reports whether the plan includes f.
-func (p *Plan) HasFeature(f Feature) bool { return slices.Contains(p.Features, f) }
+// Includes reports whether the plan includes f: core, or any catalogue
+// feature it does not exclude.
+func (p *Plan) Includes(f Feature) bool {
+	return f == feature.Core || f.IsValid() && !slices.Contains(p.ExcludedFeatures, f)
+}
+
+// Features lists the features the plan includes, in display order.
+func (p *Plan) Features() []Feature { return feature.Without(p.ExcludedFeatures) }
 
 var planCode = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,49}$`)
 
@@ -179,10 +182,21 @@ func (p *Plan) Validate() error {
 		return err
 	}
 
-	for _, f := range p.Features {
+	return p.validateExcludedFeatures()
+}
+
+// validateExcludedFeatures refuses a value outside the catalogue (core
+// features cannot be excluded) and any exclusion on the trial plan, which
+// always includes every feature (FR-LIC-01).
+func (p *Plan) validateExcludedFeatures() error {
+	for _, f := range p.ExcludedFeatures {
 		if !f.IsValid() {
-			return InvalidPlanError("features")
+			return InvalidPlanError("excludedFeatures")
 		}
+	}
+
+	if p.Code == TrialPlanCode && len(p.ExcludedFeatures) > 0 {
+		return InvalidPlanError("excludedFeatures")
 	}
 
 	return nil
@@ -202,17 +216,4 @@ func (p *Plan) validateTrialAndKinds() error {
 	}
 
 	return nil
-}
-
-// NormalizeFeatures de-duplicates features in display order.
-func NormalizeFeatures(features []Feature) []Feature {
-	out := make([]Feature, 0, len(features))
-
-	for _, f := range AllFeatures {
-		if slices.Contains(features, f) {
-			out = append(out, f)
-		}
-	}
-
-	return out
 }

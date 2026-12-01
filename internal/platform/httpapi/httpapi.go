@@ -58,6 +58,7 @@ type ErrorDetail struct {
 // reasonStatus overrides the HTTP status of some reasons.
 var reasonStatus = map[string]int{
 	"SUBSCRIPTION_SUSPENDED": http.StatusPaymentRequired,
+	"FEATURE_NOT_IN_PLAN":    http.StatusPaymentRequired,
 	"PLAN_LIMIT_REACHED":     http.StatusPaymentRequired,
 }
 

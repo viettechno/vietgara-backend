@@ -6,8 +6,10 @@ import (
 	"time"
 
 	"github.com/viettechno/vietgara-backend/internal/document/printmodel"
+	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
 	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -132,6 +134,15 @@ var jobPermission = map[printmodel.DocumentType]access.Permission{
 	printmodel.TypePartLabel:      access.CatalogueRead,
 }
 
+// jobFeature is the plan feature of the documents that belong to one; the
+// others are core.
+var jobFeature = map[printmodel.DocumentType]feature.Feature{
+	printmodel.TypeGoodsReceipt:  feature.Inventory,
+	printmodel.TypeStockIssue:    feature.Inventory,
+	printmodel.TypePurchaseOrder: feature.Inventory,
+	printmodel.TypePaymentOut:    feature.Receivables,
+}
+
 // CreatePrintJob renders a document for an agent's printer and queues it
 // for the agent. The print follows the rules of the print endpoints (the
 // version, copy mark and log of a document; labels and test pages are not
@@ -250,6 +261,12 @@ func checkJobPermission(ctx context.Context, doc JobDocument) error {
 
 	if a, ok := access.FromContext(ctx); !ok || !a.Has(perm) {
 		return apperror.New(apperror.CodePermissionDenied, "missing permission "+string(perm))
+	}
+
+	// The job names its document in the body, so the interceptor, which sees
+	// only the RPC (core), cannot check the plan feature of the document.
+	if f, ok := jobFeature[t]; ok && !middleware.HasFeature(ctx, f) {
+		return feature.NotInPlan(f)
 	}
 
 	return nil

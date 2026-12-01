@@ -7,6 +7,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/datarequest/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -24,10 +25,10 @@ func NewPublicServer(uc *usecase.PublicUseCase) *PublicServer { return &PublicSe
 // PublicPolicies declares both calls public: no access token, and the use case
 // throttles them.
 func PublicPolicies() middleware.Policies {
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		customerv1.PublicDataRequestService_SubmitPublicDataRequest_FullMethodName:  middleware.PublicMethod(),
 		customerv1.PublicDataRequestService_ConfirmPublicDataRequest_FullMethodName: middleware.PublicMethod(),
-	}
+	})
 }
 
 // SubmitPublicDataRequest records a request and e-mails its confirmation link.

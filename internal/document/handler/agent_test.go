@@ -12,6 +12,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -21,7 +22,9 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/document/handler"
 	"github.com/viettechno/vietgara-backend/internal/document/printmodel"
 	"github.com/viettechno/vietgara-backend/internal/document/usecase"
+	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/printagent/protocol"
 )
 
@@ -66,6 +69,17 @@ func newAgentHubEnvTick(t *testing.T, tick time.Duration) *agentHubEnv {
 	return &agentHubEnv{
 		srv: handler.NewServer(uc), agents: handler.NewAgentServer(uc), hub: hub, printers: printers, store: store, http: server,
 	}
+}
+
+// errorReason is the reason of a gRPC error built by apperror.
+func errorReason(err error) string {
+	for _, d := range status.Convert(err).Details() {
+		if info, ok := d.(*errdetails.ErrorInfo); ok {
+			return info.GetReason()
+		}
+	}
+
+	return ""
 }
 
 func member(t *testing.T) context.Context {
@@ -389,6 +403,28 @@ func TestPrintJobRPCs(t *testing.T) {
 
 		_, err = e.srv.GetPrintJob(member(t), &documentv1.GetPrintJobRequest{GarageId: garageID, JobId: "nope"})
 		assert.Equal(t, codes.NotFound, status.Code(err))
+	})
+
+	t.Run("a document of an excluded feature is refused: inventory and receivables", func(t *testing.T) {
+		t.Parallel()
+
+		e := newAgentHubEnv(t)
+		e.printers.printers = append(e.printers.printers, usecase.Printer{ID: "agent", Protocol: usecase.ProtocolAgent, Paper: printmodel.K80})
+
+		ctx := middleware.WithLicense(member(t), middleware.License{Excluded: []feature.Feature{feature.Inventory, feature.Receivables}})
+
+		for name, doc := range map[string]*documentv1.CreatePrintJobRequest{
+			"goods receipt":       {Document: &documentv1.CreatePrintJobRequest_GoodsReceiptId{GoodsReceiptId: "g"}},
+			"stock issue":         {Document: &documentv1.CreatePrintJobRequest_StockIssueRepairOrderId{StockIssueRepairOrderId: "r"}},
+			"purchase order":      {Document: &documentv1.CreatePrintJobRequest_PurchaseOrderId{PurchaseOrderId: "o"}},
+			"payment-out voucher": {Document: &documentv1.CreatePrintJobRequest_PaymentOutVoucherId{PaymentOutVoucherId: "v"}},
+		} {
+			doc.GarageId, doc.PrinterId = garageID, "agent"
+
+			_, err := e.srv.CreatePrintJob(ctx, doc)
+			assert.Equal(t, codes.FailedPrecondition, status.Code(err), name)
+			assert.Equal(t, "FEATURE_NOT_IN_PLAN", errorReason(err), name)
+		}
 	})
 
 	t.Run("a wrong pairing code is not found and a new code revokes the key", func(t *testing.T) {

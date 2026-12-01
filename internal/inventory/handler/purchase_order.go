@@ -9,6 +9,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/inventory/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/pkg/converter"
 )
 
@@ -30,7 +31,7 @@ func NewPurchaseOrderServer(uc *usecase.InventoryUseCase) *PurchaseOrderServer {
 func PurchaseOrderPolicies() middleware.Policies {
 	read, write := access.Requires(access.InventoryRead), access.Requires(access.InventoryWrite)
 
-	return middleware.Policies{
+	return middleware.InFeature(feature.Inventory, middleware.Policies{
 		inventoryv1.PurchaseOrderService_ListPurchaseOrders_FullMethodName:               middleware.GarageMethod(read),
 		inventoryv1.PurchaseOrderService_GetPurchaseOrder_FullMethodName:                 middleware.GarageMethod(read),
 		inventoryv1.PurchaseOrderService_CreatePurchaseOrder_FullMethodName:              middleware.GarageMethod(write),
@@ -39,7 +40,7 @@ func PurchaseOrderPolicies() middleware.Policies {
 		inventoryv1.PurchaseOrderService_SendPurchaseOrder_FullMethodName:                middleware.GarageMethod(write),
 		inventoryv1.PurchaseOrderService_CancelPurchaseOrder_FullMethodName:              middleware.GarageMethod(write),
 		inventoryv1.PurchaseOrderService_ReceivePurchaseOrder_FullMethodName:             middleware.GarageMethod(write),
-	}
+	})
 }
 
 // ListPurchaseOrders lists the garage's orders, newest first.

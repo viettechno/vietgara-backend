@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/viettechno/vietgara-backend/internal/notification/domain"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/mail"
 	"github.com/viettechno/vietgara-backend/internal/platform/outbox"
 )
@@ -36,6 +37,9 @@ type Deps struct {
 	Staff        StaffReader
 	Receipts     Receipts
 	Tx           Transactor
+	// Features says whether a garage's plan includes a feature; the e-mails of
+	// an excluded feature are skipped. Nil means every garage includes all.
+	Features feature.Checker
 	// OptOutKey signs the opt-out links of customer e-mails.
 	OptOutKey []byte
 	// BaseURL is the public URL of the deployment: the console and the API

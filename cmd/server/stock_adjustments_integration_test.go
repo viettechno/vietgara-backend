@@ -65,7 +65,7 @@ func TestStockAdjustments(t *testing.T) {
 	module := buildInventory(pool, outbox.NewEventPublisher(pool), inventoryParts{partQuantities{uc: catalogue.uc}},
 		inventoryGarages{garages: tenantRepo.NewPostgresGarageRepository(pool)},
 		inventoryDirectory{suppliers: supplierRepository.NewPostgresRepository(pool), users: identityRepo.NewPostgresUserRepository(pool)},
-		audit.NewLogger(pool))
+		audit.NewLogger(pool), nil)
 	inv := module.uc
 
 	// in runs fn in a request-like transaction of the garage; failing ones are

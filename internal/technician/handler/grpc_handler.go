@@ -10,6 +10,7 @@ import (
 	technicianv1 "github.com/viettechno/vietgara-proto/apis-go/vietgara/technician/v1"
 
 	"github.com/viettechno/vietgara-backend/internal/middleware"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	roHandler "github.com/viettechno/vietgara-backend/internal/repairorder/handler"
 	"github.com/viettechno/vietgara-backend/internal/technician/usecase"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
@@ -31,9 +32,9 @@ func NewServer(uc *usecase.TechnicianUseCase) *Server {
 // signed-in (verified) user's own,
 // across garages; each garage's access is checked by the use case.
 func Policies() middleware.Policies {
-	return middleware.Policies{
+	return middleware.InFeature(feature.Core, middleware.Policies{
 		technicianv1.TechnicianService_ListMyWork_FullMethodName: middleware.UserMethod(),
-	}
+	})
 }
 
 // ListMyWork serves the Technician App's work list (FR-TAPP-01, UI Design

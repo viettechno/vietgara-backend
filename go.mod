@@ -3,8 +3,8 @@ module github.com/viettechno/vietgara-backend
 go 1.27.4
 
 require (
-	cloud.google.com/go/storage v1.71.0
-	github.com/alicebob/miniredis/v2 v2.40.0
+	cloud.google.com/go/storage v1.71.1
+	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/boombuler/barcode v1.1.1
 	github.com/coder/websocket v1.8.15
 	github.com/go-pdf/fpdf v0.9.0
@@ -29,7 +29,7 @@ require (
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
 	golang.org/x/crypto v0.59.0
-	golang.org/x/image v0.45.0
+	golang.org/x/image v0.48.0
 	golang.org/x/sys v0.50.0
 	google.golang.org/api v0.317.0
 	google.golang.org/genproto v0.0.0-20261123191846-1e707ab9fbc2

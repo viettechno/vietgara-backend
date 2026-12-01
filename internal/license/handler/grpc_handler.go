@@ -131,6 +131,10 @@ func (s *Server) ListAllPlans(ctx context.Context, _ *licensev1.ListAllPlansRequ
 
 // CreatePlan adds a plan; answers 201.
 func (s *Server) CreatePlan(ctx context.Context, req *licensev1.CreatePlanRequest) (*licensev1.CreatePlanResponse, error) {
+	if len(req.GetPlan().GetFeatures()) > 0 {
+		return nil, apperror.ToGRPCError(errFeaturesOutputOnly())
+	}
+
 	paths := planSettable
 	if len(req.GetPlan().GetCountedTransactionKinds()) == 0 {
 		// Left out, the counted kinds default to repair orders.
@@ -156,6 +160,14 @@ func (s *Server) CreatePlan(ctx context.Context, req *licensev1.CreatePlanReques
 func (s *Server) UpdatePlan(ctx context.Context, req *licensev1.UpdatePlanRequest) (*licensev1.UpdatePlanResponse, error) {
 	paths := req.GetUpdateMask().GetPaths()
 	if len(paths) == 0 {
+		// Every field: an old client that sends the included list would reset the
+		// exclusions it knows nothing about, so it is refused. With a mask, a plan
+		// sent back as fetched (features filled in) is fine: only the masked
+		// fields are read, and "features" in the mask is refused.
+		if len(req.GetPlan().GetFeatures()) > 0 {
+			return nil, apperror.ToGRPCError(errFeaturesOutputOnly())
+		}
+
 		paths = planSettable[1:]
 	}
 

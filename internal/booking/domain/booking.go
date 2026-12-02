@@ -49,6 +49,13 @@ const (
 	ByStaff    = "staff"
 )
 
+// Placeholders that replace the personal data of an anonymized customer's
+// bookings (PD-06).
+const (
+	AnonymizedName  = "Khách hàng đã ẩn danh"
+	AnonymizedPlate = "ANON"
+)
+
 // Limits of a booking's fields.
 const (
 	MaxJobs               = 10

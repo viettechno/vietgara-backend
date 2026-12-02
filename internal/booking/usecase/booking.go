@@ -87,8 +87,13 @@ func (uc *UseCase) viewOf(ctx context.Context, garageID string, b *domain.Bookin
 	return view(b, settings, loc), nil
 }
 
+// view adds what is computed on read. The warning of a booking outside the
+// working hours only helps while staff can still act on it: a requested or
+// confirmed booking.
 func view(b *domain.Booking, settings domain.Settings, loc *time.Location) BookingView {
-	return BookingView{Booking: b, OutsideWorkingHours: !domain.FitsWorkingHours(settings.WorkingHours, loc, b.StartsAt, b.EndsAt)}
+	open := b.Status == domain.StatusRequested || b.Status == domain.StatusConfirmed
+
+	return BookingView{Booking: b, OutsideWorkingHours: open && !domain.FitsWorkingHours(settings.WorkingHours, loc, b.StartsAt, b.EndsAt)}
 }
 
 func (uc *UseCase) find(ctx context.Context, garageID, bookingID string, forUpdate bool) (*domain.Booking, error) {
@@ -199,7 +204,7 @@ func (uc *UseCase) claimSlot(
 	}
 
 	if taken >= settings.CapacityPerSlot && !overbook {
-		return domain.Slot{}, uc.slotFull(ctx, settings, loc, slot.StartsAt)
+		return domain.Slot{}, uc.slotFull(ctx, settings, loc, slot.StartsAt, exclude)
 	}
 
 	return slot, nil
@@ -269,9 +274,11 @@ func (uc *UseCase) attachCustomer(ctx context.Context, b *domain.Booking, req Cr
 		}
 	}
 
+	// The booking keeps a copy of who it is for, within the columns of the
+	// booking: a customer's name may be longer than a booking's.
 	b.CustomerID, b.VehicleID = &customer.ID, &vehicle.ID
-	b.ContactName, b.ContactEmail, b.ContactPhone = customer.Name, customer.Email, customer.Phone
-	b.VehiclePlate = vehicle.Plate
+	b.ContactName, b.ContactEmail, b.ContactPhone = clip(customer.Name, domain.MaxContactNameLength), customer.Email, customer.Phone
+	b.VehiclePlate = clip(vehicle.Plate, domain.MaxVehiclePlateLength)
 
 	if customer.Locale == "en" {
 		b.Locale = "en"
@@ -505,4 +512,13 @@ func bookingAudit(b *domain.Booking) map[string]any {
 		"status": b.Status, "source": b.Source, "starts_at": b.StartsAt, "ends_at": b.EndsAt,
 		"customer_id": b.CustomerID, "vehicle_id": b.VehicleID, "job_ids": b.JobIDs,
 	}
+}
+
+// clip keeps the first n characters of s.
+func clip(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+
+	return string([]rune(s)[:n])
 }

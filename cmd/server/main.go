@@ -392,7 +392,10 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	inventory := buildInventory(pool, events, inventoryParts{partQuantities: quantities},
 		inventoryGarages{garages: garages}, inventoryDirectory{suppliers: supplierRepo, users: users}, auditLog, license.entitlements)
 	license.payments.SetStockCounts(stockCountAdvisor{garages: accessReader, tx: tx, inventory: inventory.uc})
+
+	bookingRepo := bookingRepository.NewPostgresRepository(pool)
 	catalogueRefs.inventory, catalogueRefs.quotes, catalogueRefs.repairOrders = inventory.repo, quote.quotes, repairOrder.repo
+	catalogueRefs.bookings = bookingRepo
 	repairOrderIssueState.inventory = inventory.uc
 
 	supplierUC := supplierUsecase.NewUseCase(supplierRepo, supplierUsage{inventory: inventory.repo})
@@ -404,7 +407,6 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	// the same rules as the screens.
 	dataImport := buildDataImport(pool, catalogue.uc, inventory.uc, supplierRepo, auditLog)
 
-	bookingRepo := bookingRepository.NewPostgresRepository(pool)
 	usage := customerUsage{quotes: quote.quotes, repairOrders: repairOrder.uc, bookings: bookingRepo}
 	vehicleUC := customerUsecase.NewVehicleUseCase(
 		vehicleRepo, customerRepo, vehicleHistory{quotes: quote.quotes, repairOrders: repairOrder.uc}, usage,
@@ -458,7 +460,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	customerPortalSrv := buildCustomerPortal(tx, identityUC, customerRepo, vehicleUC, garages, customerLinks)
 
 	// Events: Kafka when brokers are configured, otherwise in-process.
-	if err := wireEvents(app, pool, tx, tenantUC, license, inventory, repairOrder, notification, receivable); err != nil {
+	if err := wireEvents(app, pool, tx, tenantUC, license, inventory, repairOrder, notification, receivable, booking); err != nil {
 		return nil, err
 	}
 
@@ -580,7 +582,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 func wireEvents(
 	app *application, pool *platformdb.Pool, tx *platformdb.TxManager, tenantUC *tenantUsecase.TenantUseCase,
 	license *licenseModule, inventory *inventoryModule, repairOrder *repairOrderModule, notification *notificationModule,
-	receivable *receivableModule,
+	receivable *receivableModule, booking *bookingModule,
 ) error {
 	processor := outbox.NewProcessor(pool, tx)
 	relayOpts := []outbox.RelayOption{outbox.WithInterval(envDuration("OUTBOX_RELAY_INTERVAL", outbox.DefaultRelayInterval))}
@@ -597,6 +599,7 @@ func wireEvents(
 		notificationHandler.Subscribe(dispatcher, processor, notification.uc)
 		receivableHandler.Subscribe(dispatcher, processor, receivable.uc)
 		receivableHandler.SubscribePayables(dispatcher, processor, receivable.payables)
+		bookingHandler.Subscribe(dispatcher, processor, booking.uc)
 		app.workers = append(app.workers, outbox.NewRelay(pool, tx, dispatcher, relayOpts...).Run)
 
 		return nil
@@ -619,6 +622,7 @@ func wireEvents(
 	notificationHandler.Subscribe(consumer, processor, notification.uc)
 	receivableHandler.Subscribe(consumer, processor, receivable.uc)
 	receivableHandler.SubscribePayables(consumer, processor, receivable.payables)
+	bookingHandler.Subscribe(consumer, processor, booking.uc)
 
 	app.metrics.Register(observability.NewConsumerLagCollector(consumer.Lag))
 

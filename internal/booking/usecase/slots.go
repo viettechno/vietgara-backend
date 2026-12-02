@@ -40,7 +40,7 @@ func (uc *UseCase) ListSlots(ctx context.Context, garageID, from, to string) (*S
 		return nil, toAppError("list booking slots", err)
 	}
 
-	slots, err := uc.slotsWithTaken(ctx, settings, loc, first, end)
+	slots, err := uc.slotsWithTaken(ctx, settings, loc, first, end, "")
 	if err != nil {
 		return nil, toAppError("list booking slots", err)
 	}
@@ -49,9 +49,10 @@ func (uc *UseCase) ListSlots(ctx context.Context, garageID, from, to string) (*S
 }
 
 // slotsWithTaken computes the staff slots of the local days [first, end) and
-// counts the bookings that hold a place in each.
+// counts the bookings that hold a place in each, leaving out the booking
+// exclude (empty for none).
 func (uc *UseCase) slotsWithTaken(
-	ctx context.Context, settings domain.Settings, loc *time.Location, first, end time.Time,
+	ctx context.Context, settings domain.Settings, loc *time.Location, first, end time.Time, exclude string,
 ) ([]SlotView, error) {
 	now := uc.now()
 
@@ -65,7 +66,7 @@ func (uc *UseCase) slotsWithTaken(
 		return nil, nil
 	}
 
-	held, err := uc.repo.HeldIntervals(ctx, settings.GarageID, slots[0].StartsAt, slots[len(slots)-1].EndsAt, now)
+	held, err := uc.repo.HeldIntervals(ctx, settings.GarageID, slots[0].StartsAt, slots[len(slots)-1].EndsAt, now, exclude)
 	if err != nil {
 		return nil, err
 	}
@@ -89,13 +90,14 @@ func (uc *UseCase) slotsWithTaken(
 const maxNextFree = 5
 
 // slotFull is the 409 BOOKING_SLOT_FULL of a slot with no free place; its
-// details list the next free starts after it, RFC 3339 in UTC.
-func (uc *UseCase) slotFull(ctx context.Context, settings domain.Settings, loc *time.Location, after time.Time) error {
+// details list the next free starts after it, RFC 3339 in UTC, without
+// counting the booking exclude that is being moved.
+func (uc *UseCase) slotFull(ctx context.Context, settings domain.Settings, loc *time.Location, after time.Time, exclude string) error {
 	err := apperror.New(apperror.CodeFailedPrecondition, domain.ErrSlotFull.Error()).WithReason(ReasonSlotFull)
 
 	first := domain.LocalDay(after, loc)
 
-	slots, serr := uc.slotsWithTaken(ctx, settings, loc, first, first.AddDate(0, 0, MaxSlotRangeDays))
+	slots, serr := uc.slotsWithTaken(ctx, settings, loc, first, first.AddDate(0, 0, MaxSlotRangeDays), exclude)
 	if serr != nil {
 		return toAppError("list next free slots", serr)
 	}

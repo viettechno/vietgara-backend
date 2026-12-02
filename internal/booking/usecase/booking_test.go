@@ -155,7 +155,7 @@ func TestCreateFullSlotListsTheNextFreeStarts(t *testing.T) {
 	d.slotWithTaken(2)
 	// The refusal looks for the next free starts from that day on.
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, is(at(1, 0, 0)), is(at(15, 0, 0))).Return(nil, nil)
-	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now)).Return([]usecase.Interval{
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now), "").Return([]usecase.Interval{
 		{StartsAt: at(1, 10, 0), EndsAt: at(1, 11, 0)}, {StartsAt: at(1, 10, 0), EndsAt: at(1, 11, 0)}, // the full slot
 		{StartsAt: at(1, 11, 0), EndsAt: at(1, 12, 0)}, {StartsAt: at(1, 11, 0), EndsAt: at(1, 12, 0)}, // the next one is full too
 	}, nil)
@@ -695,7 +695,7 @@ func TestRescheduleRefusals(t *testing.T) {
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
 	d.Repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(2, nil)
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything).Return(nil, nil)
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(nil, nil)
 
 	_, err := uc.Reschedule(t.Context(), rescheduleRequest())
 	requireApp(t, err, apperror.CodeFailedPrecondition, usecase.ReasonSlotFull)
@@ -848,4 +848,48 @@ func TestListAndGet(t *testing.T) {
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, false).Return(nil, domain.ErrBookingNotFound)
 	_, err = uc.Get(t.Context(), garageID, bookingID)
 	requireApp(t, err, apperror.CodeNotFound, "")
+}
+
+func TestAViewWarnsOnlyWhileStaffCanActOnIt(t *testing.T) {
+	t.Parallel()
+
+	for status, want := range map[domain.Status]bool{
+		domain.StatusRequested: true, domain.StatusConfirmed: true, domain.StatusArrived: false, domain.StatusConverted: false,
+		domain.StatusCancelled: false, domain.StatusRejected: false, domain.StatusNoShow: false,
+	} {
+		late := stored(status)
+		late.StartsAt, late.EndsAt = at(1, 17, 0), at(1, 18, 0) // past the end of the afternoon range
+
+		uc, d := newUseCase(t)
+		d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, false).Return(late, nil)
+		d.afterwards()
+
+		got, err := uc.Get(t.Context(), garageID, bookingID)
+		require.NoError(t, err)
+		assert.Equal(t, want, got.OutsideWorkingHours, status)
+	}
+}
+
+func TestCreateKeepsACustomerCopyWithinTheColumnsOfABooking(t *testing.T) {
+	t.Parallel()
+
+	long := an()
+	long.Name = strings.Repeat("Nguyễn ", 30) // 210 characters; a customer may have 255
+
+	car := vios()
+	car.Plate = strings.Repeat("5", 25)
+
+	uc, d := newUseCase(t)
+	d.beforeLock()
+	d.lockedDay(1)
+	d.slotWithTaken(0)
+	d.Customers.EXPECT().Vehicle(mock.Anything, garageID, vehicleID).Return(car, nil)
+	d.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(long, nil)
+	d.Repo.EXPECT().CreateBooking(mock.Anything, mock.MatchedBy(func(b *domain.Booking) bool {
+		return len([]rune(b.ContactName)) == 100 && strings.HasPrefix(long.Name, b.ContactName) && len(b.VehiclePlate) == 20
+	})).Return(nil)
+	d.audited(usecase.ActionCreated)
+
+	_, err := uc.Create(t.Context(), createRequest())
+	require.NoError(t, err)
 }

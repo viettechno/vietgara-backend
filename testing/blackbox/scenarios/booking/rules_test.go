@@ -400,3 +400,32 @@ func TestCustomerAndVehicleWithBookingsAreDeactivated(t *testing.T) {
 	_, err = api.ActivateVehicle(ctx, k.GarageID, bookedCar.GetId())
 	require.NoError(t, err)
 }
+
+// Scenario: E2E-BKG-045 (partial): a job that a booking names is deactivated,
+// not deleted, as one a quote line came from is (FR-CAT-07); a job nothing
+// refers to is deleted. The customer and vehicle parts of the scenario are in
+// the test above.
+func TestJobWithABookingIsDeactivatedNotDeleted(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	k := newKit(t, "bkg045-job")
+	api := k.Owner.API
+	booking := k.mustBook(t, at(workingDay(0), 10, 0))
+
+	preview, err := api.DeleteJob(ctx, k.GarageID, k.JobID, true)
+	require.NoError(t, err)
+	assert.Equal(t, commonv1.DeleteOutcome_DELETE_OUTCOME_DEACTIVATED, preview.GetOutcome(), "the dry run says so")
+
+	deleted, err := api.DeleteJob(ctx, k.GarageID, k.JobID, false)
+	require.NoError(t, err)
+	assert.Equal(t, commonv1.DeleteOutcome_DELETE_OUTCOME_DEACTIVATED, deleted.GetOutcome())
+
+	job, err := api.GetJob(ctx, k.GarageID, k.JobID)
+	require.NoError(t, err)
+	assert.False(t, job.GetIsActive())
+
+	got, err := api.GetBooking(ctx, k.GarageID, booking.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, []string{k.JobID}, got.GetJobIds(), "the booking keeps its job")
+}

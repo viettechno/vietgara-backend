@@ -49,6 +49,7 @@ func at(days, hour, minute int) time.Time {
 }
 
 type env struct {
+	uc       *usecase.UseCase
 	settings *handler.SettingsServer
 	srv      *handler.Server
 	repo     *mocks.MockBookingRepository
@@ -71,7 +72,7 @@ func newEnv(t *testing.T) *env {
 	uc := usecase.New(usecase.Deps{
 		Repo: e.repo, Garages: e.garages, Customers: e.custs, Jobs: e.jobs, Audit: e.audit, Now: func() time.Time { return now },
 	})
-	e.settings, e.srv = handler.NewSettingsServer(uc), handler.NewServer(uc)
+	e.uc, e.settings, e.srv = uc, handler.NewSettingsServer(uc), handler.NewServer(uc)
 
 	return e
 }
@@ -316,7 +317,7 @@ func TestSlotsAndCalendar(t *testing.T) {
 	e := newEnv(t)
 	e.repo.EXPECT().GetSettings(mock.Anything, garageID).Return(shop(), nil)
 	e.repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	e.repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything).Return(
+	e.repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, "").Return(
 		[]usecase.Interval{{StartsAt: at(1, 10, 0), EndsAt: at(1, 11, 0)}}, nil)
 
 	slots, err := e.srv.ListBookingSlots(signedIn(t), &bookingv1.ListBookingSlotsRequest{GarageId: garageID, From: "2026-12-03", To: "2026-12-04"})

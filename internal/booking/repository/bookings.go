@@ -128,12 +128,19 @@ func (r *PostgresRepository) ListBookings(
 }
 
 // HeldIntervals returns the intervals of the bookings that hold a place and
-// overlap [from, to).
-func (r *PostgresRepository) HeldIntervals(ctx context.Context, garageID string, from, to, now time.Time) ([]usecase.Interval, error) {
+// overlap [from, to), leaving out the booking excludeID (empty for none).
+func (r *PostgresRepository) HeldIntervals(
+	ctx context.Context, garageID string, from, to, now time.Time, excludeID string,
+) ([]usecase.Interval, error) {
+	var exclude *string
+	if excludeID != "" {
+		exclude = &excludeID
+	}
+
 	rows, err := r.q(ctx).Query(ctx, `
 		SELECT starts_at, ends_at FROM bookings
-		WHERE garage_id = $1 AND starts_at < $3 AND ends_at > $2 AND `+fmt.Sprintf(heldStatuses, 4),
-		garageID, from, to, now)
+		WHERE garage_id = $1 AND starts_at < $3 AND ends_at > $2 AND ($5::uuid IS NULL OR id <> $5) AND `+fmt.Sprintf(heldStatuses, 4),
+		garageID, from, to, now, exclude)
 	if err != nil {
 		return nil, fmt.Errorf("list held bookings: %w", err)
 	}
@@ -180,6 +187,24 @@ func (r *PostgresRepository) LockDay(ctx context.Context, garageID string, day t
 
 	if _, err := r.q(ctx).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, key); err != nil {
 		return fmt.Errorf("lock booking day: %w", err)
+	}
+
+	return nil
+}
+
+// AnonymizeCustomer replaces the contact details, the plate and the description
+// of the customer's bookings with placeholders (PD-06, FR-CUS-05). It is
+// idempotent.
+func (r *PostgresRepository) AnonymizeCustomer(ctx context.Context, garageID, customerID string) error {
+	_, err := r.q(ctx).Exec(ctx, `
+		UPDATE bookings SET contact_name = $3, contact_email = NULL, contact_phone = NULL, contact_hash = NULL,
+			vehicle_plate = $4, description = ''
+		WHERE garage_id = $1 AND customer_id = $2
+			AND (contact_name <> $3 OR contact_email IS NOT NULL OR contact_phone IS NOT NULL OR contact_hash IS NOT NULL
+				OR vehicle_plate <> $4 OR description <> '')`,
+		garageID, customerID, domain.AnonymizedName, domain.AnonymizedPlate)
+	if err != nil {
+		return fmt.Errorf("anonymize bookings of customer: %w", err)
 	}
 
 	return nil

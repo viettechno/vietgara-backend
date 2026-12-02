@@ -20,7 +20,7 @@ func TestListSlotsCountsTheTakenPlaces(t *testing.T) {
 	d.timezone(zoneName)
 	d.settings(shop())
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, is(at(1, 0, 0)), is(at(2, 0, 0))).Return(nil, nil)
-	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, is(at(1, 8, 0)), is(at(1, 17, 30)), is(now)).Return([]usecase.Interval{
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, is(at(1, 8, 0)), is(at(1, 17, 30)), is(now), "").Return([]usecase.Interval{
 		{StartsAt: at(1, 10, 0), EndsAt: at(1, 11, 0)},
 		{StartsAt: at(1, 10, 0), EndsAt: at(1, 11, 0)},
 		{StartsAt: at(1, 10, 30), EndsAt: at(1, 11, 30)}, // overlaps the 10:00 and the 11:00 slot
@@ -78,7 +78,7 @@ func TestListSlotsRange(t *testing.T) {
 	d.timezone(zoneName)
 	d.settings(shop())
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, is(at(1, 0, 0)), is(at(15, 0, 0))).Return(nil, nil)
-	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now)).Return(nil, nil)
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now), "").Return(nil, nil)
 
 	res, err := uc.ListSlots(t.Context(), garageID, "2026-12-03", "2026-12-17")
 	require.NoError(t, err, "14 days are allowed")
@@ -110,7 +110,7 @@ func TestListSlotsFailures(t *testing.T) {
 	d.timezone(zoneName)
 	d.settings(shop())
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now)).Return(nil, errBoom)
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now), "").Return(nil, errBoom)
 	_, err = uc.ListSlots(t.Context(), garageID, "2026-12-03", "2026-12-04")
 	requireApp(t, err, apperror.CodeInternal, "")
 }
@@ -122,7 +122,7 @@ func TestAnUnknownTimeZoneFallsBackToUTC(t *testing.T) {
 	d.timezone("Mars/Olympus")
 	d.settings(shop())
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now)).Return(nil, nil)
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now), "").Return(nil, nil)
 
 	res, err := uc.ListSlots(t.Context(), garageID, "2026-12-03", "2026-12-04")
 	require.NoError(t, err)

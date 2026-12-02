@@ -36,7 +36,7 @@ CREATE TABLE public.bookings (
     customer_id uuid,
     vehicle_id uuid,
     contact_name character varying(100) DEFAULT ''::character varying NOT NULL,
-    contact_email character varying(254),
+    contact_email character varying(255),
     contact_phone character varying(20),
     contact_hash bytea,
     vehicle_plate character varying(20) DEFAULT ''::character varying NOT NULL,
@@ -81,6 +81,8 @@ ALTER TABLE ONLY public.bookings
     ADD CONSTRAINT bookings_garage_vehicle_fkey FOREIGN KEY (garage_id, vehicle_id) REFERENCES public.vehicles(garage_id, id) ON DELETE RESTRICT;
 
 CREATE INDEX idx_bookings_garage_starts ON public.bookings USING btree (garage_id, starts_at);
+
+CREATE INDEX idx_bookings_garage_ends ON public.bookings USING btree (garage_id, ends_at);
 
 CREATE INDEX idx_bookings_contact_open ON public.bookings USING btree (contact_hash) WHERE (status = ANY (ARRAY['requested'::public.booking_status, 'confirmed'::public.booking_status]));
 

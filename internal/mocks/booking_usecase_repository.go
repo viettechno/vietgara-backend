@@ -49,6 +49,69 @@ func (_m *MockBookingRepository) EXPECT() *MockBookingRepository_Expecter {
 	return &MockBookingRepository_Expecter{mock: &_m.Mock}
 }
 
+// AnonymizeCustomer provides a mock function for the type MockBookingRepository
+func (_mock *MockBookingRepository) AnonymizeCustomer(ctx context.Context, garageID string, customerID string) error {
+	ret := _mock.Called(ctx, garageID, customerID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AnonymizeCustomer")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = returnFunc(ctx, garageID, customerID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockBookingRepository_AnonymizeCustomer_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AnonymizeCustomer'
+type MockBookingRepository_AnonymizeCustomer_Call struct {
+	*mock.Call
+}
+
+// AnonymizeCustomer is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - customerID string
+func (_e *MockBookingRepository_Expecter) AnonymizeCustomer(ctx any, garageID any, customerID any) *MockBookingRepository_AnonymizeCustomer_Call {
+	return &MockBookingRepository_AnonymizeCustomer_Call{Call: _e.mock.On("AnonymizeCustomer", ctx, garageID, customerID)}
+}
+
+func (_c *MockBookingRepository_AnonymizeCustomer_Call) Run(run func(ctx context.Context, garageID string, customerID string)) *MockBookingRepository_AnonymizeCustomer_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingRepository_AnonymizeCustomer_Call) Return(err error) *MockBookingRepository_AnonymizeCustomer_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockBookingRepository_AnonymizeCustomer_Call) RunAndReturn(run func(ctx context.Context, garageID string, customerID string) error) *MockBookingRepository_AnonymizeCustomer_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // BlockedOverlapping provides a mock function for the type MockBookingRepository
 func (_mock *MockBookingRepository) BlockedOverlapping(ctx context.Context, garageID string, from time.Time, to time.Time) ([]domain.BlockedPeriod, error) {
 	ret := _mock.Called(ctx, garageID, from, to)
@@ -617,8 +680,8 @@ func (_c *MockBookingRepository_GetSettings_Call) RunAndReturn(run func(ctx cont
 }
 
 // HeldIntervals provides a mock function for the type MockBookingRepository
-func (_mock *MockBookingRepository) HeldIntervals(ctx context.Context, garageID string, from time.Time, to time.Time, now time.Time) ([]usecase.Interval, error) {
-	ret := _mock.Called(ctx, garageID, from, to, now)
+func (_mock *MockBookingRepository) HeldIntervals(ctx context.Context, garageID string, from time.Time, to time.Time, now time.Time, excludeID string) ([]usecase.Interval, error) {
+	ret := _mock.Called(ctx, garageID, from, to, now, excludeID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for HeldIntervals")
@@ -626,18 +689,18 @@ func (_mock *MockBookingRepository) HeldIntervals(ctx context.Context, garageID 
 
 	var r0 []usecase.Interval
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, time.Time) ([]usecase.Interval, error)); ok {
-		return returnFunc(ctx, garageID, from, to, now)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, time.Time, string) ([]usecase.Interval, error)); ok {
+		return returnFunc(ctx, garageID, from, to, now, excludeID)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, time.Time) []usecase.Interval); ok {
-		r0 = returnFunc(ctx, garageID, from, to, now)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, time.Time, string) []usecase.Interval); ok {
+		r0 = returnFunc(ctx, garageID, from, to, now, excludeID)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]usecase.Interval)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, time.Time, time.Time, time.Time) error); ok {
-		r1 = returnFunc(ctx, garageID, from, to, now)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, time.Time, time.Time, time.Time, string) error); ok {
+		r1 = returnFunc(ctx, garageID, from, to, now, excludeID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -655,11 +718,12 @@ type MockBookingRepository_HeldIntervals_Call struct {
 //   - from time.Time
 //   - to time.Time
 //   - now time.Time
-func (_e *MockBookingRepository_Expecter) HeldIntervals(ctx any, garageID any, from any, to any, now any) *MockBookingRepository_HeldIntervals_Call {
-	return &MockBookingRepository_HeldIntervals_Call{Call: _e.mock.On("HeldIntervals", ctx, garageID, from, to, now)}
+//   - excludeID string
+func (_e *MockBookingRepository_Expecter) HeldIntervals(ctx any, garageID any, from any, to any, now any, excludeID any) *MockBookingRepository_HeldIntervals_Call {
+	return &MockBookingRepository_HeldIntervals_Call{Call: _e.mock.On("HeldIntervals", ctx, garageID, from, to, now, excludeID)}
 }
 
-func (_c *MockBookingRepository_HeldIntervals_Call) Run(run func(ctx context.Context, garageID string, from time.Time, to time.Time, now time.Time)) *MockBookingRepository_HeldIntervals_Call {
+func (_c *MockBookingRepository_HeldIntervals_Call) Run(run func(ctx context.Context, garageID string, from time.Time, to time.Time, now time.Time, excludeID string)) *MockBookingRepository_HeldIntervals_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -681,12 +745,17 @@ func (_c *MockBookingRepository_HeldIntervals_Call) Run(run func(ctx context.Con
 		if args[4] != nil {
 			arg4 = args[4].(time.Time)
 		}
+		var arg5 string
+		if args[5] != nil {
+			arg5 = args[5].(string)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
 			arg4,
+			arg5,
 		)
 	})
 	return _c
@@ -697,7 +766,7 @@ func (_c *MockBookingRepository_HeldIntervals_Call) Return(intervals []usecase.I
 	return _c
 }
 
-func (_c *MockBookingRepository_HeldIntervals_Call) RunAndReturn(run func(ctx context.Context, garageID string, from time.Time, to time.Time, now time.Time) ([]usecase.Interval, error)) *MockBookingRepository_HeldIntervals_Call {
+func (_c *MockBookingRepository_HeldIntervals_Call) RunAndReturn(run func(ctx context.Context, garageID string, from time.Time, to time.Time, now time.Time, excludeID string) ([]usecase.Interval, error)) *MockBookingRepository_HeldIntervals_Call {
 	_c.Call.Return(run)
 	return _c
 }

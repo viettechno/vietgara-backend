@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	bookingRepository "github.com/viettechno/vietgara-backend/internal/booking/repository"
 	catalogueDomain "github.com/viettechno/vietgara-backend/internal/catalogue/domain"
 	catalogueRepository "github.com/viettechno/vietgara-backend/internal/catalogue/repository"
 	catalogueUsecase "github.com/viettechno/vietgara-backend/internal/catalogue/usecase"
@@ -77,6 +78,7 @@ func TestJobsAndReservation(t *testing.T) {
 	quotes := quoteRepository.NewPostgresRepository(pool)
 	orders := repairorderRepository.NewPostgresRepository(pool)
 	usage.inventory, usage.quotes, usage.repairOrders = inventoryRepository.NewPostgresRepository(pool), quotes, orders
+	usage.bookings = bookingRepository.NewPostgresRepository(pool)
 
 	uc := catalogue.uc
 	inv := buildInventory(pool, outbox.NewEventPublisher(pool), inventoryParts{partQuantities{uc: uc}},

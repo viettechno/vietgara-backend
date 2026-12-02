@@ -303,19 +303,25 @@ func TestHeldIntervalsAndCounts(t *testing.T) {
 	t.Parallel()
 
 	tx := dbtest.New(t).ExpectQuery("pending_verification", dbtest.NewRows([]any{start, start.Add(time.Hour)}), nil).WithArgs(func(args []any) {
-		require.Equal(t, []any{garageID, start, start.Add(2 * time.Hour), now}, args)
+		require.Equal(t, []any{garageID, start, start.Add(2 * time.Hour), now, (*string)(nil)}, args)
 	})
-	got, err := repo().HeldIntervals(tx.Context(t.Context()), garageID, start, start.Add(2*time.Hour), now)
+	got, err := repo().HeldIntervals(tx.Context(t.Context()), garageID, start, start.Add(2*time.Hour), now, "")
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	require.Equal(t, start.Add(time.Hour), got[0].EndsAt)
 
+	tx = dbtest.New(t).ExpectQuery("pending_verification", dbtest.NewRows(), nil).WithArgs(func(args []any) {
+		require.Equal(t, new(bookingID), args[4], "the booking being moved is left out")
+	})
+	_, err = repo().HeldIntervals(tx.Context(t.Context()), garageID, start, start, now, bookingID)
+	require.NoError(t, err)
+
 	tx = dbtest.New(t).ExpectQuery("pending_verification", nil, errBoom)
-	_, err = repo().HeldIntervals(tx.Context(t.Context()), garageID, start, start, now)
+	_, err = repo().HeldIntervals(tx.Context(t.Context()), garageID, start, start, now, "")
 	require.ErrorIs(t, err, errBoom)
 
 	tx = dbtest.New(t).ExpectQuery("pending_verification", dbtest.NewRows([]any{"x"}).WithScanError(errBoom), nil)
-	_, err = repo().HeldIntervals(tx.Context(t.Context()), garageID, start, start, now)
+	_, err = repo().HeldIntervals(tx.Context(t.Context()), garageID, start, start, now, "")
 	require.ErrorIs(t, err, errBoom)
 
 	tx = dbtest.New(t).ExpectQueryRow("count(*)", dbtest.Row(2)).WithArgs(func(args []any) {
@@ -389,5 +395,32 @@ func TestReferences(t *testing.T) {
 
 	tx = dbtest.New(t).ExpectQuery("DISTINCT vehicle_id", dbtest.NewRows([]any{"v-1"}).WithScanError(errBoom), nil)
 	_, err = r.ReferencedVehicleIDs(tx.Context(t.Context()), garageID, []string{"v-1"})
+	require.ErrorIs(t, err, errBoom)
+}
+
+func TestAnonymizeCustomer(t *testing.T) {
+	t.Parallel()
+
+	tx := dbtest.New(t).ExpectExec("UPDATE bookings SET contact_name", dbtest.Tag(2), nil).WithArgs(func(args []any) {
+		require.Equal(t, []any{garageID, "c-1", domain.AnonymizedName, domain.AnonymizedPlate}, args)
+	})
+	require.NoError(t, repo().AnonymizeCustomer(tx.Context(t.Context()), garageID, "c-1"))
+
+	tx = dbtest.New(t).ExpectExec("UPDATE bookings SET contact_name", dbtest.Tag(0), errBoom)
+	require.ErrorIs(t, repo().AnonymizeCustomer(tx.Context(t.Context()), garageID, "c-1"), errBoom)
+}
+
+func TestReferencesJob(t *testing.T) {
+	t.Parallel()
+
+	tx := dbtest.New(t).ExpectQueryRow("job_ids @>", dbtest.Row(true)).WithArgs(func(args []any) {
+		require.Equal(t, []any{garageID, "j-1"}, args)
+	})
+	used, err := repo().ReferencesJob(tx.Context(t.Context()), garageID, "j-1")
+	require.NoError(t, err)
+	require.True(t, used)
+
+	tx = dbtest.New(t).ExpectQueryRow("job_ids @>", dbtest.ErrRow(errBoom))
+	_, err = repo().ReferencesJob(tx.Context(t.Context()), garageID, "j-1")
 	require.ErrorIs(t, err, errBoom)
 }

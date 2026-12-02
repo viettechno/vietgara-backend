@@ -57,8 +57,12 @@ type Repository interface {
 
 	// HeldIntervals returns the intervals of the bookings that hold a place
 	// and overlap [from, to): requested, confirmed, arrived or converted
-	// bookings, and unverified ones whose hold is still live at now.
-	HeldIntervals(ctx context.Context, garageID string, from, to, now time.Time) ([]Interval, error)
+	// bookings, and unverified ones whose hold is still live at now. The
+	// booking excludeID (empty for none) is left out: it is being moved.
+	HeldIntervals(ctx context.Context, garageID string, from, to, now time.Time, excludeID string) ([]Interval, error)
+	// AnonymizeCustomer replaces the contact details, the plate and the
+	// description of the customer's bookings with placeholders. Idempotent.
+	AnonymizeCustomer(ctx context.Context, garageID, customerID string) error
 	// CountHeld counts the bookings that hold a place and overlap [start, end),
 	// leaving out the booking excludeID (empty for none).
 	CountHeld(ctx context.Context, garageID string, start, end, now time.Time, excludeID string) (int, error)

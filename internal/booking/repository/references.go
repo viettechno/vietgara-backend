@@ -63,3 +63,18 @@ func (r *PostgresRepository) ReferencedVehicleIDs(ctx context.Context, garageID 
 
 	return ids, rows.Err()
 }
+
+// ReferencesJob reports whether a booking of any status names the job: such a
+// job is deactivated, not deleted (FR-CAT-07).
+func (r *PostgresRepository) ReferencesJob(ctx context.Context, garageID, jobID string) (bool, error) {
+	var used bool
+
+	err := r.q(ctx).QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM bookings WHERE garage_id = $1 AND job_ids @> ARRAY[$2]::uuid[])`,
+		garageID, jobID).Scan(&used)
+	if err != nil {
+		return false, fmt.Errorf("find bookings of job: %w", err)
+	}
+
+	return used, nil
+}

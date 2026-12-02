@@ -401,7 +401,7 @@ func TestListAndHeldPlaces(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 5, n, "requested, confirmed, arrived, converted and one live hold")
 
-		held, err := w.repo.HeldIntervals(ctx, w.garageA, day, day.Add(6*time.Hour), now)
+		held, err := w.repo.HeldIntervals(ctx, w.garageA, day, day.Add(6*time.Hour), now, "")
 		require.NoError(t, err)
 		assert.Len(t, held, 6)
 
@@ -621,4 +621,80 @@ func TestDeletingTheOwnerDeletesTheirBookingsToo(t *testing.T) {
 
 	require.NoError(t, w.pg.Admin.QueryRowContext(t.Context(), `SELECT count(*) FROM bookings`).Scan(&left))
 	require.Zero(t, left)
+}
+
+// TestAnonymizeCustomerClearsWhatABookingCopied is PD-06 for bookings: the
+// contact details, the plate and the description go, the booking stays.
+func TestAnonymizeCustomerClearsWhatABookingCopied(t *testing.T) {
+	t.Parallel()
+
+	w := newWorld(t)
+	start := time.Date(2027, 1, 5, 3, 0, 0, 0, time.UTC)
+
+	b := w.newBooking(t, w.garageA, domain.StatusConfirmed, start)
+	email, phone := "an@example.test", "+84911000001"
+	b.ContactEmail, b.ContactPhone, b.ContactHash, b.Description = &email, &phone, []byte{1, 2, 3}, "Brake noise"
+	w.save(t, b)
+
+	other := w.newBooking(t, w.garageB, domain.StatusConfirmed, start)
+	other.ContactEmail = &email
+	w.save(t, other)
+
+	w.in(t, w.garageA, func(ctx context.Context) {
+		require.NoError(t, w.repo.AnonymizeCustomer(ctx, w.garageA, w.customer))
+		require.NoError(t, w.repo.AnonymizeCustomer(ctx, w.garageA, w.customer), "idempotent")
+
+		got, err := w.repo.FindBooking(ctx, w.garageA, b.ID, false)
+		require.NoError(t, err)
+		assert.Equal(t, domain.AnonymizedName, got.ContactName)
+		assert.Equal(t, domain.AnonymizedPlate, got.VehiclePlate)
+		assert.Nil(t, got.ContactEmail)
+		assert.Nil(t, got.ContactPhone)
+		assert.Nil(t, got.ContactHash)
+		assert.Empty(t, got.Description)
+		assert.Equal(t, domain.StatusConfirmed, got.Status, "the booking itself stays")
+		assert.Equal(t, w.customer, *got.CustomerID)
+	})
+
+	w.in(t, w.garageB, func(ctx context.Context) {
+		got, err := w.repo.FindBooking(ctx, w.garageB, other.ID, false)
+		require.NoError(t, err)
+		assert.NotNil(t, got.ContactEmail, "another garage's booking is not touched")
+	})
+}
+
+func TestReferencesJobAndHeldIntervalsLeaveOutTheMovedBooking(t *testing.T) {
+	t.Parallel()
+
+	w := newWorld(t)
+	start := time.Date(2027, 1, 5, 3, 0, 0, 0, time.UTC)
+	b := w.newBooking(t, w.garageA, domain.StatusCancelled, start)
+	w.save(t, b)
+
+	w.in(t, w.garageA, func(ctx context.Context) {
+		used, err := w.repo.ReferencesJob(ctx, w.garageA, b.JobIDs[1])
+		require.NoError(t, err)
+		assert.True(t, used, "a booking of any status names the job")
+
+		used, err = w.repo.ReferencesJob(ctx, w.garageA, uuid.NewString())
+		require.NoError(t, err)
+		assert.False(t, used)
+
+		held := w.newBooking(t, w.garageA, domain.StatusConfirmed, start)
+		require.NoError(t, w.repo.CreateBooking(ctx, held))
+
+		all, err := w.repo.HeldIntervals(ctx, w.garageA, start, start.Add(time.Hour), time.Now(), "")
+		require.NoError(t, err)
+		assert.Len(t, all, 1)
+
+		without, err := w.repo.HeldIntervals(ctx, w.garageA, start, start.Add(time.Hour), time.Now(), held.ID)
+		require.NoError(t, err)
+		assert.Empty(t, without, "the booking being moved does not hold the place it leaves")
+	})
+
+	w.in(t, w.garageB, func(ctx context.Context) {
+		used, err := w.repo.ReferencesJob(ctx, w.garageB, b.JobIDs[0])
+		require.NoError(t, err)
+		assert.False(t, used, "another garage's bookings are not seen")
+	})
 }

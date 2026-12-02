@@ -602,3 +602,23 @@ func TestTwoConcurrentRequestsForTheLastPlace(t *testing.T) {
 		assert.Equal(t, 2, n, "the slot holds its capacity and no more")
 	})
 }
+
+// TestDeletingTheOwnerDeletesTheirBookingsToo: the foreign keys that keep a
+// customer or vehicle from being deleted under a booking must not block the
+// cascade that removes a whole garage (the purge of test users deletes a user,
+// and with them their garages, customers, vehicles and bookings).
+func TestDeletingTheOwnerDeletesTheirBookingsToo(t *testing.T) {
+	t.Parallel()
+
+	w := newWorld(t)
+	w.save(t, w.newBooking(t, w.garageA, domain.StatusConfirmed, time.Date(2027, 1, 5, 3, 0, 0, 0, time.UTC)))
+	w.save(t, w.newBooking(t, w.garageB, domain.StatusRequested, time.Date(2027, 1, 5, 3, 0, 0, 0, time.UTC)))
+
+	_, err := w.pg.Admin.ExecContext(t.Context(), `DELETE FROM users WHERE id = $1`, w.owner)
+	require.NoError(t, err)
+
+	var left int
+
+	require.NoError(t, w.pg.Admin.QueryRowContext(t.Context(), `SELECT count(*) FROM bookings`).Scan(&left))
+	require.Zero(t, left)
+}

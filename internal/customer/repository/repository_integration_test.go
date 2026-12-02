@@ -290,9 +290,10 @@ func TestFindByEmailAcrossGarages(t *testing.T) {
 		require.NoError(t, env.customers.Create(ctx, other))
 	})
 	env.inGarage(t, env.garageB, func(ctx context.Context) {
-		require.NoError(t, env.customers.Create(ctx, inB))
+		// The deleted customer's address is free for the live one that follows.
 		require.NoError(t, env.customers.Create(ctx, removed))
 		require.NoError(t, env.customers.SoftDelete(ctx, env.garageB, removed.ID, env.userID))
+		require.NoError(t, env.customers.Create(ctx, inB))
 	})
 
 	// No garage scope at all: only the SECURITY DEFINER function sees rows.

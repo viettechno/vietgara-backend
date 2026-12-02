@@ -63,7 +63,7 @@ func TestLicenseRepositoriesOnPostgres(t *testing.T) {
 	assert.Equal(t, []domain.TransactionKind{domain.TransactionQuote}, stored.CountedKinds)
 	assert.Zero(t, stored.TrialDays)
 	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReceivables}, stored.ExcludedFeatures)
-	assert.Equal(t, []domain.Feature{domain.FeatureReports}, stored.Features())
+	assert.Equal(t, []domain.Feature{domain.FeatureReports, domain.FeatureBooking}, stored.Features())
 
 	trial, err := plans.FindByCode(ctx, domain.TrialPlanCode)
 	require.NoError(t, err)
@@ -147,18 +147,18 @@ func TestPlanExcludedFeaturesOnPostgres(t *testing.T) {
 	_, err = admin.ExecContext(ctx, `UPDATE plans SET excluded_features = '{reports}' WHERE code = 'trial'`)
 	require.ErrorContains(t, err, "plans_trial_includes_all")
 
-	// A plan that excludes two of the three features keeps the third.
+	// A plan that excludes two of the features keeps the others.
 	_, err = admin.ExecContext(ctx, `UPDATE plans SET excluded_features = '{receivables,reports}' WHERE code = 'starter'`)
 	require.NoError(t, err)
 
 	starter, err := plans.FindByCode(ctx, "starter")
 	require.NoError(t, err)
 	assert.Equal(t, []domain.Feature{domain.FeatureReceivables, domain.FeatureReports}, starter.ExcludedFeatures)
-	assert.Equal(t, []domain.Feature{domain.FeatureInventory}, starter.Features())
+	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureBooking}, starter.Features())
 
 	// A new feature of a later release: ALTER TYPE ADD VALUE, no row changes.
 	// Plans read as before, and the catalogue (in code) is what grows.
-	_, err = admin.ExecContext(ctx, `ALTER TYPE plan_feature ADD VALUE IF NOT EXISTS 'booking'`)
+	_, err = admin.ExecContext(ctx, `ALTER TYPE plan_feature ADD VALUE IF NOT EXISTS 'qa_future_feature'`)
 	require.NoError(t, err)
 
 	again, err := plans.FindByCode(ctx, "starter")

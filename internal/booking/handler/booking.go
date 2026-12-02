@@ -108,7 +108,7 @@ func (s *Server) CreateBooking(ctx context.Context, req *bookingv1.CreateBooking
 		b, err := s.uc.Create(ctx, usecase.CreateRequest{
 			GarageID: req.GetGarageId(), ActorID: actorID, CustomerID: req.GetCustomerId(), VehicleID: req.GetVehicleId(),
 			Contact:      usecase.Contact{Name: contact.GetName(), Email: contact.GetEmail(), Phone: contact.GetPhone()},
-			VehiclePlate: req.GetVehiclePlate(), JobIDs: req.GetJobIds(), StartsAt: req.GetStartsAt().AsTime(),
+			VehiclePlate: req.GetVehiclePlate(), JobIDs: req.GetJobIds(), StartsAt: timeOf(req.GetStartsAt()),
 			Description: req.GetDescription(), Overbook: req.GetOverbook(),
 		})
 		if err != nil {
@@ -154,7 +154,7 @@ func (s *Server) RescheduleBooking(ctx context.Context, req *bookingv1.Reschedul
 	return run(ctx, func(actorID string) (*bookingv1.Booking, error) {
 		return respond(s.uc.Reschedule(ctx, usecase.RescheduleRequest{
 			GarageID: req.GetGarageId(), BookingID: req.GetBookingId(), ActorID: actorID,
-			StartsAt: req.GetStartsAt().AsTime(), Overbook: req.GetOverbook(),
+			StartsAt: timeOf(req.GetStartsAt()), Overbook: req.GetOverbook(),
 		}))
 	})
 }

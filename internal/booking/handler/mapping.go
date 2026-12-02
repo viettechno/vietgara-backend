@@ -13,6 +13,16 @@ import (
 	"github.com/viettechno/vietgara-backend/pkg/converter"
 )
 
+// timeOf reads a request timestamp; a missing one is the zero time, which the
+// use case refuses as required (AsTime of nil would be the Unix epoch).
+func timeOf(ts *timestamppb.Timestamp) time.Time {
+	if ts == nil {
+		return time.Time{}
+	}
+
+	return ts.AsTime()
+}
+
 func toTimestamp(t time.Time) *timestamppb.Timestamp { return converter.TimeToProto(t) }
 
 func toInt32(n int) int32 {

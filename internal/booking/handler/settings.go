@@ -128,7 +128,7 @@ func (s *SettingsServer) CreateBlockedPeriod(ctx context.Context, req *bookingv1
 		in := req.GetPeriod()
 
 		p, err := s.uc.CreateBlockedPeriod(ctx, usecase.BlockedPeriodInput{
-			GarageID: req.GetGarageId(), ActorID: actorID, StartsAt: in.GetStartsAt().AsTime(), EndsAt: in.GetEndsAt().AsTime(), Reason: in.GetReason(),
+			GarageID: req.GetGarageId(), ActorID: actorID, StartsAt: timeOf(in.GetStartsAt()), EndsAt: timeOf(in.GetEndsAt()), Reason: in.GetReason(),
 		})
 		if err != nil {
 			return nil, err
@@ -154,10 +154,10 @@ func (s *SettingsServer) UpdateBlockedPeriod(ctx context.Context, req *bookingv1
 		for _, path := range paths {
 			switch path {
 			case "starts_at":
-				t := in.GetStartsAt().AsTime()
+				t := timeOf(in.GetStartsAt())
 				update.StartsAt = &t
 			case "ends_at":
-				t := in.GetEndsAt().AsTime()
+				t := timeOf(in.GetEndsAt())
 				update.EndsAt = &t
 			case "reason":
 				update.Reason = new(in.GetReason())

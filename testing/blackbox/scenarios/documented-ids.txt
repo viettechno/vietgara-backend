@@ -1,5 +1,5 @@
 # Documented E2E scenario IDs and priorities.
-# Generated from 074efc9 on 2026-11-29.
+# Generated from 2769174 on 2026-12-02.
 # DO NOT EDIT: regenerate with
 #   python3 testing/blackbox/scripts/check_traceability.py --regen --docs-dir <vietgara-docs> --out testing/blackbox/scenarios/documented-ids.txt
 E2E-BIL-001 P1
@@ -184,7 +184,8 @@ E2E-LIC-026 P1
 E2E-LIC-027 P1
 E2E-LIC-028 P1
 E2E-LIC-029 P1
-E2E-LIC-030 P2
+E2E-LIC-030 P1
+E2E-LIC-031 P1
 E2E-NOT-001 P1
 E2E-NOT-002 P2
 E2E-NOT-003 P1

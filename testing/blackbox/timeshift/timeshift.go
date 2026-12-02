@@ -157,3 +157,47 @@ func ExpireDataRequestLink(tb testing.TB, email string) {
 
 	exec(tb, `UPDATE data_request_confirmations SET expires_at = now() - interval '1 hour' WHERE lower(email) = lower($1)`, email)
 }
+
+// BookingRequested turns a booking into one that waits for staff, as the public
+// page makes one (Release 14.1): staff bookings start confirmed, so until then
+// the confirm and reject scenarios need this setup.
+func BookingRequested(tb testing.TB, bookingID string) {
+	tb.Helper()
+
+	exec(tb, `UPDATE bookings SET status = 'requested', confirmed_at = NULL WHERE id = $1::uuid`, bookingID)
+}
+
+// BookingStartedAgo moves a booking so that it started two hours ago and ended
+// one hour ago (BH3): staff can mark a booking as a no-show only after its start.
+func BookingStartedAgo(tb testing.TB, bookingID string) {
+	tb.Helper()
+
+	exec(tb, `UPDATE bookings SET starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' WHERE id = $1::uuid`, bookingID)
+}
+
+// BookingsInDatabase counts the bookings of a garage, for a scenario that checks
+// a refused request left nothing behind.
+func BookingsInDatabase(tb testing.TB, garageID string) int {
+	tb.Helper()
+
+	cfg := env.Get(tb)
+	if cfg.DatabaseURL == "" {
+		tb.Skipf("needs direct database access (stubbed target only); running against %s", cfg.Target)
+	}
+
+	ctx := context.Background()
+
+	conn, err := pgx.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		tb.Fatalf("connect to the stubbed database (BLACKBOX_DATABASE_URL): %v", err)
+	}
+
+	defer func() { _ = conn.Close(ctx) }()
+
+	var n int
+	if err := conn.QueryRow(ctx, `SELECT count(*) FROM bookings WHERE garage_id = $1::uuid`, garageID).Scan(&n); err != nil {
+		tb.Fatalf("count bookings of %s: %v", garageID, err)
+	}
+
+	return n
+}

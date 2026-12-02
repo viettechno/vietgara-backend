@@ -81,6 +81,7 @@ const (
 	FeatureInventory   = feature.Inventory
 	FeatureReceivables = feature.Receivables
 	FeatureReports     = feature.Reports
+	FeatureBooking     = feature.Booking
 )
 
 // AllFeatures lists every excludable feature in display order.

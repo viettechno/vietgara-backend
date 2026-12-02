@@ -91,6 +91,15 @@ type APIError struct {
 	Status  int
 	Code    string
 	Message string
+	// Details are the body's field problems, e.g. the next free starts of a
+	// full booking slot.
+	Details []ErrorDetail
+}
+
+// ErrorDetail is one field problem of an error body.
+type ErrorDetail struct {
+	Field string
+	Issue string
 }
 
 func (e *APIError) Error() string {
@@ -186,7 +195,12 @@ func decodeError(status int, raw []byte) error {
 		return &APIError{Status: status, Message: strings.TrimSpace(string(raw))}
 	}
 
-	return &APIError{Status: status, Code: body.GetError().GetCode(), Message: body.GetError().GetMessage()}
+	apiErr := &APIError{Status: status, Code: body.GetError().GetCode(), Message: body.GetError().GetMessage()}
+	for _, d := range body.GetError().GetDetails() {
+		apiErr.Details = append(apiErr.Details, ErrorDetail{Field: d.GetField(), Issue: d.GetIssue()})
+	}
+
+	return apiErr
 }
 
 // Probe is a raw response, for scenarios about the gateway rather than the

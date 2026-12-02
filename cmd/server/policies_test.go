@@ -202,6 +202,10 @@ var featureRPCs = map[feature.Feature][]string{
 		"/vietgara.document.v1.DocumentService/ExportRevenueExcel",
 		"/vietgara.reporting.v1.ReportingService/*",
 	},
+	feature.Booking: {
+		"/vietgara.booking.v1.BookingService/*",
+		"/vietgara.booking.v1.BookingSettingsService/*",
+	},
 }
 
 // TestEveryFeatureDeclaresItsRPCs pins which RPCs each plan feature gates.

@@ -40,6 +40,11 @@ func TestPostgresCustomerRepository_Create(t *testing.T) {
 
 			return errRow(t, uniqueViolation("idx_customers_garage_phone_unique"))
 		}, wantErr: domain.ErrPhoneTaken},
+		{name: "maps the e-mail index", row: func(t *testing.T) pgx.Row {
+			t.Helper()
+
+			return errRow(t, uniqueViolation("idx_customers_garage_email_unique"))
+		}, wantErr: domain.ErrEmailTaken},
 		{name: "passes other errors through", row: func(t *testing.T) pgx.Row {
 			t.Helper()
 

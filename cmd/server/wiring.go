@@ -13,6 +13,7 @@ import (
 	billingDomain "github.com/viettechno/vietgara-backend/internal/billing/domain"
 	billingRepository "github.com/viettechno/vietgara-backend/internal/billing/repository"
 	billingUsecase "github.com/viettechno/vietgara-backend/internal/billing/usecase"
+	bookingRepository "github.com/viettechno/vietgara-backend/internal/booking/repository"
 	catalogueRepository "github.com/viettechno/vietgara-backend/internal/catalogue/repository"
 	catalogueUsecase "github.com/viettechno/vietgara-backend/internal/catalogue/usecase"
 	customerDomain "github.com/viettechno/vietgara-backend/internal/customer/domain"
@@ -326,12 +327,14 @@ func (h vehicleHistory) History(ctx context.Context, garageID, vehicleID string)
 }
 
 // customerUsage tells the Customer module whether live quotes or repair
-// orders still refer to a customer or a vehicle (the delete-or-deactivate
-// rule, FR-CAT-07), without Customer importing either module. A settlement
-// belongs to a repair order, so repair orders cover settlements too.
+// orders, or bookings of any status, still refer to a customer or a vehicle
+// (the delete-or-deactivate rule, FR-CAT-07), without Customer importing those
+// modules. A settlement belongs to a repair order, so repair orders cover
+// settlements too.
 type customerUsage struct {
 	quotes       *quoteRepository.PostgresRepository
 	repairOrders *repairorderUsecase.RepairOrderUseCase
+	bookings     *bookingRepository.PostgresRepository
 }
 
 func (u customerUsage) CustomerInUse(ctx context.Context, garageID, customerID string, vehicleIDs []string) (bool, error) {
@@ -342,6 +345,9 @@ func (u customerUsage) CustomerInUse(ctx context.Context, garageID, customerID s
 		func(ctx context.Context) (bool, error) {
 			return u.repairOrders.HasLiveForVehicles(ctx, garageID, vehicleIDs)
 		},
+		func(ctx context.Context) (bool, error) {
+			return u.bookings.ReferencesCustomer(ctx, garageID, customerID, vehicleIDs)
+		},
 	)
 }
 
@@ -349,9 +355,9 @@ func (u customerUsage) VehicleInUse(ctx context.Context, garageID, vehicleID str
 	return u.CustomerInUse(ctx, garageID, "", []string{vehicleID})
 }
 
-// VehiclesInUse answers VehicleInUse for a page of vehicles in two queries:
+// VehiclesInUse answers VehicleInUse for a page of vehicles in three queries:
 // the vehicle ids a live quote or repair order refers to (a settlement
-// belongs to a repair order).
+// belongs to a repair order), and those a booking refers to.
 func (u customerUsage) VehiclesInUse(ctx context.Context, garageID string, vehicleIDs []string) (map[string]bool, error) {
 	used := map[string]bool{}
 
@@ -369,7 +375,12 @@ func (u customerUsage) VehiclesInUse(ctx context.Context, garageID string, vehic
 		return nil, err
 	}
 
-	for _, id := range slices.Concat(quoted, ordered) {
+	booked, err := u.bookings.ReferencedVehicleIDs(ctx, garageID, vehicleIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, id := range slices.Concat(quoted, ordered, booked) {
 		used[id] = true
 	}
 

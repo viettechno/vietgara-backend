@@ -76,7 +76,7 @@ var DefaultRoleTemplates = []DefaultRoleTemplate{
 		Permissions: []access.Permission{
 			access.CustomerRead, access.SupplierRead, access.SubscriptionRead, access.QuoteRead, access.RepairOrderRead,
 			access.InventoryRead, access.InventoryCostRead, access.CatalogueRead, access.BillingRead, access.BillingWrite,
-			access.ReportRead,
+			access.ReportRead, access.BookingRead,
 		},
 	},
 	{
@@ -89,6 +89,7 @@ var DefaultRoleTemplates = []DefaultRoleTemplate{
 		Permissions: []access.Permission{
 			access.CustomerRead, access.CustomerWrite, access.SupplierRead, access.QuoteRead, access.QuoteWrite,
 			access.RepairOrderRead, access.RepairOrderWrite, access.InventoryRead, access.CatalogueRead,
+			access.BookingRead, access.BookingWrite,
 		},
 	},
 	{

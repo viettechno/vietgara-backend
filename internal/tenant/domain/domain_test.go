@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/viettechno/vietgara-backend/internal/platform/access"
 	"github.com/viettechno/vietgara-backend/internal/tenant/domain"
 )
 
@@ -79,7 +80,7 @@ func TestDefaultRoles(t *testing.T) {
 	t.Parallel()
 
 	assert.Len(t, domain.DefaultRoleTemplates, 5)
-	assert.Len(t, domain.DefaultRoleTemplates[0].Permissions, 23)
+	assert.Len(t, domain.DefaultRoleTemplates[0].Permissions, 25)
 
 	name, desc := domain.DefaultRoleTemplates[1].Localized("en")
 	assert.Equal(t, "Accountant", name)
@@ -97,6 +98,37 @@ func TestDefaultRoles(t *testing.T) {
 
 	assert.True(t, domain.ValidRoleName("Kỹ thuật", domain.MaxRoleNameLength))
 	assert.False(t, domain.ValidRoleName("", domain.MaxRoleNameLength))
+}
+
+// TestDefaultRolesBookingPermissions pins the booking grants of the default
+// roles (LLD 12.7, D24): the manager and the service advisor read and write
+// bookings, the accountant reads them, the technician and inventory staff hold
+// neither. Migration 108 gives the same grants to the roles that exist.
+func TestDefaultRolesBookingPermissions(t *testing.T) {
+	t.Parallel()
+
+	want := map[domain.DefaultRole][]access.Permission{
+		domain.DefaultManager:        {access.BookingRead, access.BookingWrite},
+		domain.DefaultServiceAdvisor: {access.BookingRead, access.BookingWrite},
+		domain.DefaultAccountant:     {access.BookingRead},
+		domain.DefaultTechnician:     nil,
+		domain.DefaultInventoryStaff: nil,
+	}
+
+	for key, perms := range want {
+		tmpl, ok := key.Template()
+		require.True(t, ok, key)
+
+		var got []access.Permission
+
+		for _, p := range tmpl.Permissions {
+			if p == access.BookingRead || p == access.BookingWrite {
+				got = append(got, p)
+			}
+		}
+
+		assert.Equal(t, perms, got, key)
+	}
 }
 
 func TestInvitationLifecycle(t *testing.T) {

@@ -32,7 +32,7 @@ func TestNormalizeAndWithout(t *testing.T) {
 	assert.Empty(t, feature.Normalize(nil))
 
 	assert.Equal(t, feature.Catalogue, feature.Without(nil), "a plan without exclusions has every feature")
-	assert.Equal(t, []feature.Feature{feature.Receivables}, feature.Without([]feature.Feature{feature.Inventory, feature.Reports}))
+	assert.Equal(t, []feature.Feature{feature.Receivables, feature.Booking}, feature.Without([]feature.Feature{feature.Inventory, feature.Reports}))
 	assert.Empty(t, feature.Without(feature.Catalogue))
 }
 

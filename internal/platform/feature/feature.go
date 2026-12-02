@@ -23,11 +23,12 @@ const (
 	Inventory   Feature = "inventory"
 	Receivables Feature = "receivables"
 	Reports     Feature = "reports"
+	Booking     Feature = "booking"
 )
 
 // Catalogue lists every excludable feature in display order. A release that
 // adds a feature appends it here (and to the plan_feature enum).
-var Catalogue = []Feature{Inventory, Receivables, Reports}
+var Catalogue = []Feature{Inventory, Receivables, Reports, Booking}
 
 // IsValid reports whether f is an excludable feature (Core is not).
 func (f Feature) IsValid() bool { return slices.Contains(Catalogue, f) }

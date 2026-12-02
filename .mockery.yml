@@ -690,3 +690,30 @@ packages:
           filename: "receivable_usecase_audit_logger.go"
           dir: "./internal/mocks"
           structname: "MockReceivableAuditLogger"
+  github.com/viettechno/vietgara-backend/internal/booking/usecase:
+    interfaces:
+      Repository:
+        config:
+          filename: "booking_usecase_repository.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingRepository"
+      GarageReader:
+        config:
+          filename: "booking_usecase_garage_reader.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingGarageReader"
+      Customers:
+        config:
+          filename: "booking_usecase_customers.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingCustomers"
+      Jobs:
+        config:
+          filename: "booking_usecase_jobs.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingJobs"
+      AuditLogger:
+        config:
+          filename: "booking_usecase_audit_logger.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingAuditLogger"

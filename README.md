@@ -52,6 +52,7 @@ flowchart LR
 | License | `internal/license` | Plans, per-user subscriptions, entitlements, plan limits |
 | Customer | `internal/customer` | Customers, vehicles |
 | Supplier | `internal/supplier` | The garage's suppliers with contact and bank details (FR-SUP-01) |
+| Booking | `internal/booking` | The booking settings and holidays of a garage, the slots computed from them in its time zone, and the staff side of bookings: manual booking under a lock of the garage and the day, confirm, reject, arrived, no-show, reschedule, cancel, the calendar (Release 14.0, FR-BKG-01, 02, 05). It is the plan feature `booking`. The public page, reminders and convert come with 14.1 and 14.2 |
 | Data Import | `internal/dataimport` | Excel templates, preview and all-or-nothing confirm for parts, goods receipts and stock counts (FR-INV-14); the `import_runs` history that makes a confirmed file idempotent. Parts barcodes (FR-INV-13) belong to Catalogue |
 
 Shared infrastructure (db, access, mail, storage, kafka, outbox, audit,
@@ -249,6 +250,27 @@ each reminder once, by e-mail, unless the customer opted out, has no address or
 the garage switched `payment_reminder` off. `reports/receivable-reconciliation`
 reconciles a period, and both it and the receivables list export to Excel.
 Reading needs `billing.read`, changing the settings `billing.write`.
+
+### Booking (Release 14.0)
+
+A garage sets its booking rules in `GET/PUT /api/v1/garages/{id}/booking-settings`
+(working hours per weekday in its time zone, slot length 15 to 240 minutes,
+capacity 1 to 50 per slot, lead time, maximum advance, cancellation window) and
+its holidays in `booking-blocked-periods`; both need `garage.write` to change.
+`booking-slots?from=&to=` (local dates, `to` exclusive, at most 14 days) computes
+the slots on every read, with their capacity and the places taken; `bookings`
+is the calendar (at most 62 days, optional `status`). `POST bookings` makes a
+manual booking, confirmed at once, under an advisory lock of the garage and the
+local day: two requests for the last place give one booking and one
+`409 BOOKING_SLOT_FULL`, whose details list the next free starts, unless the
+request says `overbook`. It takes an `Idempotency-Key`. `:confirm`, `:reject`,
+`:mark-arrived`, `:mark-no-show`, `:reschedule` and `:cancel` move a booking
+along its states; any other move is `409 BOOKING_INVALID_TRANSITION`. Reading
+needs `booking.read` and changing `booking.write`. Every RPC is part of the plan
+feature `booking` (`402 FEATURE_NOT_IN_PLAN` when the plan excludes it). A
+customer's e-mail is unique in a garage without regard to case
+(`409 CUSTOMER_EMAIL_EXISTS`), and a customer or vehicle with a booking is
+deactivated, not deleted.
 
 ### E-mails of a garage (Release 10.1)
 

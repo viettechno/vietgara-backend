@@ -23,6 +23,7 @@ const (
 	inventory   = licensev1.Feature_FEATURE_INVENTORY
 	receivables = licensev1.Feature_FEATURE_RECEIVABLES
 	reports     = licensev1.Feature_FEATURE_REPORTS
+	booking     = licensev1.Feature_FEATURE_BOOKING
 
 	// coreCustomers is FEATURE_CUSTOMERS, deprecated: customers are core since
 	// Release 12.1 and never accepted as an exclusion.
@@ -85,7 +86,7 @@ func TestNewPlanIncludesEveryFeatureUntilTheAdminExcludesOne(t *testing.T) {
 
 	catalogue, err := admin.API.ListFeatureCatalogue(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, []licensev1.Feature{inventory, receivables, reports}, catalogue, "every excludable feature, in display order")
+	assert.Equal(t, []licensev1.Feature{inventory, receivables, reports, booking}, catalogue, "every excludable feature, in display order")
 
 	plan := featurePlan(t, admin, "lic026")
 	assert.Empty(t, plan.GetExcludedFeatures())
@@ -94,7 +95,7 @@ func TestNewPlanIncludesEveryFeatureUntilTheAdminExcludesOne(t *testing.T) {
 	updated, err := admin.API.UpdatePlan(ctx, plan.GetId(), &licensev1.Plan{ExcludedFeatures: []licensev1.Feature{reports}}, "excluded_features")
 	require.NoError(t, err, "nobody uses the plan yet")
 	assert.Equal(t, []licensev1.Feature{reports}, updated.GetExcludedFeatures())
-	assert.Equal(t, []licensev1.Feature{inventory, receivables}, updated.GetFeatures())
+	assert.Equal(t, []licensev1.Feature{inventory, receivables, booking}, updated.GetFeatures())
 
 	// A change that leaves the exclusions out of the mask leaves them alone.
 	renamed, err := admin.API.UpdatePlan(ctx, plan.GetId(), &licensev1.Plan{Description: "renamed"}, "description")
@@ -151,7 +152,7 @@ func TestGarageOnAPlanWithoutInventory(t *testing.T) {
 
 	entitlements, err := owner.API.GetGarageEntitlements(ctx, garageID)
 	require.NoError(t, err, "the entitlements stay readable")
-	assert.Equal(t, []licensev1.Feature{receivables, reports}, entitlements.GetFeatures(), "only the included features")
+	assert.Equal(t, []licensev1.Feature{receivables, reports, booking}, entitlements.GetFeatures(), "only the included features")
 
 	_, err = owner.API.ListStockLevels(ctx, garageID)
 	requireNotInPlan(t, err)
@@ -178,7 +179,7 @@ func TestGarageOnAPlanWithoutInventory(t *testing.T) {
 
 	entitlements, err = owner.API.GetGarageEntitlements(ctx, garageID)
 	require.NoError(t, err)
-	assert.Equal(t, []licensev1.Feature{inventory, receivables}, entitlements.GetFeatures())
+	assert.Equal(t, []licensev1.Feature{inventory, receivables, booking}, entitlements.GetFeatures())
 
 	level, err := owner.API.GetStockLevel(ctx, garageID, partID)
 	require.NoError(t, err)
@@ -265,7 +266,7 @@ func TestExclusionsAreLockedAndTheTrialIncludesEverything(t *testing.T) {
 
 	entitlements, err := owner.API.GetGarageEntitlements(ctx, garage.GetId())
 	require.NoError(t, err)
-	assert.Equal(t, []licensev1.Feature{inventory, receivables, reports}, entitlements.GetFeatures())
+	assert.Equal(t, []licensev1.Feature{inventory, receivables, reports, booking}, entitlements.GetFeatures())
 }
 
 // Scenario: E2E-LIC-030: a support session sees what the owner sees, including

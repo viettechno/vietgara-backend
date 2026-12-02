@@ -49,6 +49,7 @@ DOC_FILES = [
     "16_Purchase_Orders.md",
     "17_Reports.md",
     "18_Data_Requests.md",
+    "19_Booking.md",
 ]
 DOC_BASE = "docs/en/05-Testing/E2E_Scenarios"
 RAW_BASE = "https://raw.githubusercontent.com/viettechno/vietgara-docs/{ref}/" + DOC_BASE
@@ -83,6 +84,14 @@ MANUAL_ONLY = {
     "E2E-PO-008": "the purchase order screens: a browser test of vietgara-e2e",
     "E2E-RPT-007": "the report screens: a browser test of vietgara-e2e",
     "E2E-DSR-010": "the request page and the customer's data requests: a browser test of vietgara-e2e",
+    "E2E-BKG-009": "the migration that adds the customer e-mail rule refuses to run over duplicates: tested in db/booking_migrations_test.go on a database that was migrated back",
+}
+# Documented scenarios of a release that is not built yet. They are reported,
+# never counted as missing; the release that builds them removes them here.
+NOT_BUILT_YET = {
+    **{f"E2E-BKG-{n:03d}": "Release 14.1" for n in [*range(13, 28), 44]},
+    **{f"E2E-BKG-{n:03d}": "Release 14.2" for n in range(28, 40)},
+    **{f"E2E-BKG-{n:03d}": "Release 14.3" for n in range(40, 44)},
 }
 # Test-harness packages whose calls execute as part of a test run. seed/
 # is deliberately excluded: seeding is setup, not coverage.
@@ -498,8 +507,9 @@ def main():
 
     full = sorted(s for s, k in tags.items() if k == "full")
     partial = sorted(s for s, k in tags.items() if k == "partial")
-    missing = sorted(s for s in documented if s not in tags and s not in MANUAL_ONLY)
+    missing = sorted(s for s in documented if s not in tags and s not in MANUAL_ONLY and s not in NOT_BUILT_YET)
     manual = sorted(s for s in MANUAL_ONLY if s in documented and s not in tags)
+    not_built = sorted(s for s in NOT_BUILT_YET if s in documented and s not in tags)
     by_prio = {}
     for sid in missing:
         by_prio.setdefault(documented[sid], []).append(sid)
@@ -514,6 +524,11 @@ def main():
 
     for sid in manual:
         print(f"  manual only: {sid} ({MANUAL_ONLY[sid]})")
+
+    for release in sorted(set(NOT_BUILT_YET.values())):
+        ids = [s for s in not_built if NOT_BUILT_YET[s] == release]
+        if ids:
+            print(f"  not built yet ({release}): {len(ids)} scenarios, {ids[0]} to {ids[-1]}")
 
     proto_dir = args.proto_dir
     if not proto_dir:

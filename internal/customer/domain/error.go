@@ -6,6 +6,10 @@ import "errors"
 // identity while a live document refers to it (FR-CUS-02).
 const ReasonVehicleFieldLocked = "VEHICLE_FIELD_LOCKED"
 
+// ReasonEmailExists is the error reason of a customer e-mail another live
+// customer of the garage already has, compared without case (FR-CUS-01).
+const ReasonEmailExists = "CUSTOMER_EMAIL_EXISTS"
+
 // ReasonCustomerAnonymized is the error reason of a change of an anonymized
 // customer (FR-CUS-05).
 const ReasonCustomerAnonymized = "CUSTOMER_ANONYMIZED"
@@ -60,5 +64,6 @@ var (
 	ErrCustomerAnonymized = errors.New("the customer was anonymized and can no longer be changed")
 
 	ErrPhoneTaken        = errors.New("another customer already uses this phone number")
+	ErrEmailTaken        = errors.New("another customer already uses this e-mail address")
 	ErrLicensePlateTaken = errors.New("another vehicle already uses this license plate")
 )

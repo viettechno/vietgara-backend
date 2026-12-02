@@ -257,6 +257,7 @@ func TestStockCountWrites(t *testing.T) {
 		e.repo.EXPECT().Balances(anyArg, garageID, anyArg).Return(map[string]usecase.Balance{partID: {OnHand: "1"}}, nil).Once()
 		e.repo.EXPECT().SaveStockCountLine(anyArg, garageID, countID, anyArg).Return(nil).Once()
 		e.repo.EXPECT().SaveStockCount(anyArg, anyArg).Return(nil).Twice()
+		e.repo.EXPECT().ClearStockCountRecommendation(anyArg, garageID, anyArg).Return(nil).Once()
 
 		done, err := e.srv.CompleteStockCount(signedIn(t), &inventoryv1.CompleteStockCountRequest{GarageId: garageID, StockCountId: countID, SkipUncounted: true})
 		require.NoError(t, err)
@@ -273,6 +274,45 @@ func TestStockCountWrites(t *testing.T) {
 
 		e.repo.EXPECT().FindStockCount(anyArg, garageID, countID, true).Return(nil, errBoom).Once()
 		_, err = e.srv.CancelStockCount(signedIn(t), &inventoryv1.CancelStockCountRequest{GarageId: garageID, StockCountId: countID})
+		assert.Equal(t, codes.Internal, status.Code(err))
+	})
+}
+
+func TestGetStockCountRecommendation(t *testing.T) {
+	t.Parallel()
+
+	t.Run("recommended since the plan came back", func(t *testing.T) {
+		t.Parallel()
+
+		e := newEnv(t)
+		since := time.Date(2026, time.December, 2, 3, 0, 0, 0, time.UTC)
+		e.repo.EXPECT().StockCountRecommendedSince(anyArg, garageID).Return(&since, nil).Once()
+
+		resp, err := e.srv.GetStockCountRecommendation(signedIn(t), &inventoryv1.GetStockCountRecommendationRequest{GarageId: garageID})
+		require.NoError(t, err)
+		assert.True(t, resp.GetRecommended())
+		assert.True(t, since.Equal(resp.GetSince().AsTime()))
+	})
+
+	t.Run("not recommended", func(t *testing.T) {
+		t.Parallel()
+
+		e := newEnv(t)
+		e.repo.EXPECT().StockCountRecommendedSince(anyArg, garageID).Return(nil, nil).Once()
+
+		resp, err := e.srv.GetStockCountRecommendation(signedIn(t), &inventoryv1.GetStockCountRecommendationRequest{GarageId: garageID})
+		require.NoError(t, err)
+		assert.False(t, resp.GetRecommended())
+		assert.Nil(t, resp.GetSince())
+	})
+
+	t.Run("a failed read", func(t *testing.T) {
+		t.Parallel()
+
+		e := newEnv(t)
+		e.repo.EXPECT().StockCountRecommendedSince(anyArg, garageID).Return(nil, errBoom).Once()
+
+		_, err := e.srv.GetStockCountRecommendation(signedIn(t), &inventoryv1.GetStockCountRecommendationRequest{GarageId: garageID})
 		assert.Equal(t, codes.Internal, status.Code(err))
 	})
 }

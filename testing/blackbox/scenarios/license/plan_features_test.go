@@ -128,7 +128,8 @@ func TestNewPlanIncludesEveryFeatureUntilTheAdminExcludesOne(t *testing.T) {
 // Scenario: E2E-LIC-027, E2E-LIC-028: a garage on a plan without inventory is
 // refused the inventory API, reads and writes, with 402 FEATURE_NOT_IN_PLAN
 // while its core work goes on; the owner's data is kept, and back on a plan
-// that includes inventory it is readable again, unchanged.
+// that includes inventory it is readable again, unchanged, and the garage is
+// recommended to count its stock until a stock count is completed.
 func TestGarageOnAPlanWithoutInventory(t *testing.T) {
 	t.Parallel()
 
@@ -136,8 +137,17 @@ func TestGarageOnAPlanWithoutInventory(t *testing.T) {
 	admin := fixture.PlatformAdmin(t)
 	owner, garageID, partID := stockedGarage(t, "lic027")
 
+	// On the trial, which includes everything, nothing is recommended.
+	advice, err := owner.API.GetStockCountRecommendation(ctx, garageID)
+	require.NoError(t, err)
+	assert.False(t, advice.GetRecommended())
+	assert.Nil(t, advice.GetSince())
+
 	without := featurePlan(t, admin, "lic027-no-inv", inventory)
 	fixture.SwitchPlanByID(t, owner, without.GetId(), without.GetName())
+
+	_, err = owner.API.GetStockCountRecommendation(ctx, garageID)
+	requireNotInPlan(t, err)
 
 	entitlements, err := owner.API.GetGarageEntitlements(ctx, garageID)
 	require.NoError(t, err, "the entitlements stay readable")
@@ -162,6 +172,7 @@ func TestGarageOnAPlanWithoutInventory(t *testing.T) {
 	require.NoError(t, err)
 
 	// A plan that includes inventory brings the data back as it was.
+	before := time.Now().Add(-time.Minute)
 	with := featurePlan(t, admin, "lic028-inv", reports)
 	fixture.SwitchPlanByID(t, owner, with.GetId(), with.GetName())
 
@@ -175,6 +186,37 @@ func TestGarageOnAPlanWithoutInventory(t *testing.T) {
 
 	_, err = owner.API.GetRevenueReport(ctx, garageID, 0, "", "")
 	requireNotInPlan(t, err)
+
+	// Stock changes were not recorded in between: the garage is recommended
+	// to count its stock, from the moment the plan came back.
+	advice, err = owner.API.GetStockCountRecommendation(ctx, garageID)
+	require.NoError(t, err)
+	assert.True(t, advice.GetRecommended())
+	require.NotNil(t, advice.GetSince())
+	assert.True(t, advice.GetSince().AsTime().After(before), "since is when the plan came back")
+
+	// Completing a stock count ends it.
+	count, err := owner.API.CreateStockCount(ctx, garageID, &inventoryv1.StockCount{Name: "After the plan change"})
+	require.NoError(t, err)
+
+	count, err = owner.API.AddStockCountLines(ctx, garageID, count.GetId(), []string{partID}, "")
+	require.NoError(t, err)
+	require.Len(t, count.GetLines(), 1)
+
+	_, err = owner.API.CountStockLine(ctx, garageID, count.GetId(), count.GetLines()[0].GetId(), "", "4")
+	require.NoError(t, err)
+
+	advice, err = owner.API.GetStockCountRecommendation(ctx, garageID)
+	require.NoError(t, err)
+	assert.True(t, advice.GetRecommended(), "a draft count does not end it")
+
+	_, err = owner.API.CompleteStockCount(ctx, garageID, count.GetId(), false)
+	require.NoError(t, err)
+
+	advice, err = owner.API.GetStockCountRecommendation(ctx, garageID)
+	require.NoError(t, err)
+	assert.False(t, advice.GetRecommended())
+	assert.Nil(t, advice.GetSince())
 }
 
 // Scenario: E2E-LIC-029: the exclusions of a plan with subscribers are locked

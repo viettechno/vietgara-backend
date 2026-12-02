@@ -698,6 +698,7 @@ func TestInventoryUseCase_CompleteStockCount(t *testing.T) {
 		d.Repo.EXPECT().SaveStockCount(mock.Anything, mock.MatchedBy(func(c *domain.StockCount) bool {
 			return c.Status == domain.StockCountCompleted && c.CompletedAt != nil && *c.CompletedBy == actorID
 		})).Return(nil).Once()
+		d.Repo.EXPECT().ClearStockCountRecommendation(mock.Anything, garageID, now).Return(nil).Once()
 		d.Audit.EXPECT().Record(mock.Anything, mock.Anything).Return(nil).Once()
 		expectCountNames(d)
 
@@ -729,6 +730,7 @@ func TestInventoryUseCase_CompleteStockCount(t *testing.T) {
 		d.Repo.EXPECT().Balances(mock.Anything, garageID, []string{partID}).Return(map[string]usecase.Balance{partID: {OnHand: "4"}}, nil).Once()
 		d.Repo.EXPECT().SaveStockCountLine(mock.Anything, garageID, countID, mock.Anything).Return(nil).Once()
 		d.Repo.EXPECT().SaveStockCount(mock.Anything, mock.Anything).Return(nil).Once()
+		d.Repo.EXPECT().ClearStockCountRecommendation(mock.Anything, garageID, now).Return(nil).Once()
 		d.Audit.EXPECT().Record(mock.Anything, mock.Anything).Return(nil).Once()
 		expectCountNames(d)
 
@@ -782,6 +784,7 @@ func TestInventoryUseCase_CompleteStockCount(t *testing.T) {
 			d.Repo.EXPECT().RecordTransaction(mock.Anything, mock.Anything).Return(fail(2)).Maybe()
 			d.Repo.EXPECT().SaveStockCountLine(mock.Anything, garageID, countID, mock.Anything).Return(fail(3)).Maybe()
 			d.Repo.EXPECT().SaveStockCount(mock.Anything, mock.Anything).Return(fail(4)).Maybe()
+			d.Repo.EXPECT().ClearStockCountRecommendation(mock.Anything, garageID, now).Return(fail(5)).Maybe()
 
 			_, err := uc.CompleteStockCount(t.Context(), req)
 			assertAppError(t, err, apperror.CodeInternal)
@@ -897,4 +900,43 @@ func mustReason(t *testing.T, err error) string {
 	require.True(t, ok, "expected an *apperror.AppError, got %T: %v", err, err)
 
 	return appErr.Reason
+}
+
+func TestInventoryUseCase_StockCountRecommendation(t *testing.T) {
+	t.Parallel()
+
+	since := now.Add(-time.Hour)
+
+	t.Run("a plan change marks the garage", func(t *testing.T) {
+		t.Parallel()
+
+		uc, d := newUseCase(t)
+		d.Repo.EXPECT().MarkStockCountRecommended(mock.Anything, garageID, since).Return(nil).Once()
+		require.NoError(t, uc.RecommendStockCount(t.Context(), garageID, since))
+
+		d.Repo.EXPECT().MarkStockCountRecommended(mock.Anything, garageID, since).Return(errBoom).Once()
+		assertAppError(t, uc.RecommendStockCount(t.Context(), garageID, since), apperror.CodeInternal)
+	})
+
+	t.Run("reads the marker", func(t *testing.T) {
+		t.Parallel()
+
+		uc, d := newUseCase(t)
+		d.Repo.EXPECT().StockCountRecommendedSince(mock.Anything, garageID).Return(&since, nil).Once()
+
+		got, err := uc.StockCountRecommendation(t.Context(), garageID)
+		require.NoError(t, err)
+		assert.Equal(t, &since, got)
+
+		d.Repo.EXPECT().StockCountRecommendedSince(mock.Anything, garageID).Return(nil, nil).Once()
+
+		got, err = uc.StockCountRecommendation(t.Context(), garageID)
+		require.NoError(t, err)
+		assert.Nil(t, got)
+
+		d.Repo.EXPECT().StockCountRecommendedSince(mock.Anything, garageID).Return(nil, errBoom).Once()
+
+		_, err = uc.StockCountRecommendation(t.Context(), garageID)
+		assertAppError(t, err, apperror.CodeInternal)
+	})
 }

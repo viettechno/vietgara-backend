@@ -249,6 +249,12 @@ func (c *Client) CancelStockCount(ctx context.Context, garageID, countID string)
 	return call[inventoryv1.StockCount](ctx, c, http.MethodPost, stockCountPath(garageID, countID)+":cancel", &inventoryv1.CancelStockCountRequest{})
 }
 
+// GetStockCountRecommendation tells whether the garage should count its stock
+// after its plan includes inventory again.
+func (c *Client) GetStockCountRecommendation(ctx context.Context, garageID string) (*inventoryv1.GetStockCountRecommendationResponse, error) {
+	return call[inventoryv1.GetStockCountRecommendationResponse](ctx, c, http.MethodGet, garagePath(garageID)+"/inventory/stock-count-recommendation", nil)
+}
+
 // DownloadStockCountExcel downloads a stock count as an Excel workbook.
 func (c *Client) DownloadStockCountExcel(ctx context.Context, garageID, countID string) (string, []byte, error) {
 	return c.DownloadRaw(ctx, http.MethodGet, stockCountPath(garageID, countID)+"/excel")

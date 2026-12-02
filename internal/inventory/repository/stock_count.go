@@ -240,3 +240,41 @@ func (r *PostgresRepository) ListStockCounts(ctx context.Context, garageID strin
 
 	return items, total, rows.Err()
 }
+
+// MarkStockCountRecommended sets the garage's recommendation to count its
+// stock from since on.
+func (r *PostgresRepository) MarkStockCountRecommended(ctx context.Context, garageID string, since time.Time) error {
+	_, err := platformdb.QuerierFromContext(ctx, r.pool).Exec(ctx, `
+		INSERT INTO inventory_stock_count_recommendations (garage_id, since) VALUES ($1, $2)
+		ON CONFLICT (garage_id) DO UPDATE SET since = EXCLUDED.since`,
+		garageID, since)
+
+	return err
+}
+
+// StockCountRecommendedSince is when the garage's recommendation began, nil
+// when it has none.
+func (r *PostgresRepository) StockCountRecommendedSince(ctx context.Context, garageID string) (*time.Time, error) {
+	var since time.Time
+
+	err := platformdb.QuerierFromContext(ctx, r.pool).QueryRow(ctx,
+		`SELECT since FROM inventory_stock_count_recommendations WHERE garage_id = $1`, garageID).Scan(&since)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // no recommendation is not an error
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &since, nil
+}
+
+// ClearStockCountRecommendation removes the garage's recommendation when it
+// began at or before completedAt.
+func (r *PostgresRepository) ClearStockCountRecommendation(ctx context.Context, garageID string, completedAt time.Time) error {
+	_, err := platformdb.QuerierFromContext(ctx, r.pool).Exec(ctx,
+		`DELETE FROM inventory_stock_count_recommendations WHERE garage_id = $1 AND since <= $2`, garageID, completedAt)
+
+	return err
+}

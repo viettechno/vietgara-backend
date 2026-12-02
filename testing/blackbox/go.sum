@@ -42,6 +42,8 @@ github.com/tiendc/go-deepcopy v1.7.2 h1:Ut2yYR7W9tWjTQitganoIue4UGxZwCcJy3orjrrI
 github.com/tiendc/go-deepcopy v1.7.2/go.mod h1:4bKjNC2r7boYOkD2IOuZpYjmlDdzjbpTRyCx+goBCJQ=
 github.com/viettechno/vietgara-proto v1.33.0 h1:rCpS6JIK21+s3kGHAjd2vxE8Zvkb0KYgXohCcIa4KQc=
 github.com/viettechno/vietgara-proto v1.33.0/go.mod h1:xqbqqNdWa8Dwel+VooOqPpspeohaxxCGZyxqnhPoklk=
+github.com/viettechno/vietgara-proto v1.34.0 h1:NaGMeAsf7Q0P/mKxmP0u3qrR7M012NGfsM6BdqEw3ic=
+github.com/viettechno/vietgara-proto v1.34.0/go.mod h1:xqbqqNdWa8Dwel+VooOqPpspeohaxxCGZyxqnhPoklk=
 github.com/viettechno/vietgara-testdata v0.4.1 h1:+27OpofHGpsO0GyUy9gaK3ejzjY2JPZvR/m67e0uP/M=
 github.com/viettechno/vietgara-testdata v0.4.1/go.mod h1:U0TReHiBgomNBgvyFNxgMpcvQA5V8CDaOiLmeOXr1W4=
 github.com/xuri/efp v0.0.3-0.20260924042702-217b81952dec h1:sZZokRLgr8nyrzkDDCQcvEYBsTrZr6eqXa/R9qALoQA=

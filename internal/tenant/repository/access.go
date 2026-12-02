@@ -88,3 +88,27 @@ func (r *PostgresAccessReader) OwnerUsage(ctx context.Context, ownerUserID strin
 
 	return garages, staff, err
 }
+
+// OwnerGarageIDs lists every garage of the owner, active or not, through the
+// owner_garage_ids() function (it sees past the caller's RLS scope).
+func (r *PostgresAccessReader) OwnerGarageIDs(ctx context.Context, ownerUserID string) ([]string, error) {
+	rows, err := platformdb.QuerierFromContext(ctx, r.pool).Query(ctx, `SELECT owner_garage_ids($1)`, ownerUserID)
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	var ids []string
+
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+
+		ids = append(ids, id)
+	}
+
+	return ids, rows.Err()
+}

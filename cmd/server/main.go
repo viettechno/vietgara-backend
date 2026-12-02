@@ -388,6 +388,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	supplierRepo := supplierRepository.NewPostgresRepository(pool)
 	inventory := buildInventory(pool, events, inventoryParts{partQuantities: quantities},
 		inventoryGarages{garages: garages}, inventoryDirectory{suppliers: supplierRepo, users: users}, auditLog, license.entitlements)
+	license.payments.SetStockCounts(stockCountAdvisor{garages: accessReader, tx: tx, inventory: inventory.uc})
 	catalogueRefs.inventory, catalogueRefs.quotes, catalogueRefs.repairOrders = inventory.repo, quote.quotes, repairOrder.repo
 	repairOrderIssueState.inventory = inventory.uc
 

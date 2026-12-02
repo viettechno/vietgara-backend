@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -709,6 +710,10 @@ func (uc *InventoryUseCase) CompleteStockCount(ctx context.Context, req Complete
 		return nil, toAppError(op, err)
 	}
 
+	if err := uc.repo.ClearStockCountRecommendation(ctx, c.GarageID, now); err != nil {
+		return nil, toAppError(op, err)
+	}
+
 	if err := uc.finishCount(ctx, c); err != nil {
 		return nil, toAppError(op, err)
 	}
@@ -1058,4 +1063,27 @@ func (uc *InventoryUseCase) userNames(ctx context.Context, ids []string) (map[st
 	}
 
 	return out, nil
+}
+
+// RecommendStockCount asks the garage to count its stock from since on: its
+// plan includes inventory again after a plan that did not, and stock changes
+// were not recorded in between (Release 12.1). The caller runs it in the
+// garage's scope, in the transaction of the plan change.
+func (uc *InventoryUseCase) RecommendStockCount(ctx context.Context, garageID string, since time.Time) error {
+	if err := uc.repo.MarkStockCountRecommended(ctx, garageID, since); err != nil {
+		return toAppError("recommend stock count", err)
+	}
+
+	return nil
+}
+
+// StockCountRecommendation is when the garage's recommendation to count its
+// stock began, nil when there is none; a completed count ends it.
+func (uc *InventoryUseCase) StockCountRecommendation(ctx context.Context, garageID string) (*time.Time, error) {
+	since, err := uc.repo.StockCountRecommendedSince(ctx, garageID)
+	if err != nil {
+		return nil, toAppError("read stock count recommendation", err)
+	}
+
+	return since, nil
 }

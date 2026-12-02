@@ -18,7 +18,7 @@ import (
 
 const (
 	MIGRATIONS_PATH           = "file://migrations"
-	MIGRATION_CURRENT_VERSION = 104
+	MIGRATION_CURRENT_VERSION = 106
 
 	rlsTestRole = "rls_test_reader"
 )

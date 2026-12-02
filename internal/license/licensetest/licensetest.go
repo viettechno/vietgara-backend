@@ -37,6 +37,14 @@ type Store struct {
 	Events     []string
 	Audits     []string
 	AuditErr   error
+	// StockCounts records the owners told to recommend a stock count.
+	StockCounts []StockCountCall
+}
+
+// StockCountCall is one RecommendStockCount call.
+type StockCountCall struct {
+	Owner string
+	Since time.Time
 }
 
 // NewStore returns a store with the seeded catalogue: trial, starter,
@@ -354,6 +362,17 @@ func (s *Store) GarageOwner(_ context.Context, garageID string) (string, error) 
 	return owner, nil
 }
 
+// RecommendStockCount implements usecase.StockCountAdvisor.
+func (s *Store) RecommendStockCount(_ context.Context, owner string, since time.Time) error {
+	if err := s.fail("stock-count"); err != nil {
+		return err
+	}
+
+	s.StockCounts = append(s.StockCounts, StockCountCall{Owner: owner, Since: since})
+
+	return nil
+}
+
 // Publish implements usecase.EventPublisher.
 func (s *Store) Publish(_ context.Context, eventType, _, _ string, _ any) error {
 	s.mu.Lock()
@@ -412,6 +431,7 @@ func NewEnv() *Env {
 		Plans: e.Store.Plans(), Subscriptions: e.Store, Payments: e.Store, Files: e.Store, Usage: e.Store,
 		Events: e.Store, Cache: e.Cache, Audit: e.Store,
 	}, clock)
+	e.Payments.SetStockCounts(e.Store)
 	e.Entitlements = usecase.NewEntitlementUseCase(e.Store, e.Cache, e.Store, e.Counter, e.Subscriptions, clock)
 	e.Expiry = usecase.NewExpiryJob(e.Store, e.Store, e.Cache, e.Store, e.Store, clock, usecase.WithGracePeriod(domain.GracePeriod))
 

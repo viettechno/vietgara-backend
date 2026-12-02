@@ -10,4 +10,6 @@ CREATE FUNCTION public.owner_garage_ids(owner uuid) RETURNS SETOF uuid
     SELECT g.id FROM garages g WHERE g.user_id = owner ORDER BY g.id
 $$;
 
+REVOKE ALL ON FUNCTION public.owner_garage_ids(owner uuid) FROM PUBLIC;
+
 GRANT ALL ON FUNCTION public.owner_garage_ids(owner uuid) TO vietgara_app;

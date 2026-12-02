@@ -86,7 +86,8 @@ func (uc *PaymentUseCase) detail(ctx context.Context, req *domain.PlanPaymentReq
 // starts, the credit ledger and the entitlements follow, all in the
 // caller's transaction under the subscription's lock (FR-LIC-08). The
 // limits are validated again; a transfer that differs from the amount due
-// needs a note.
+// needs a note. A plan that brings inventory back asks the owner's garages to
+// count their stock in the same transaction; if that fails the approval does too.
 func (uc *PaymentUseCase) Approve(ctx context.Context, adminID, requestID, note string) (*domain.Subscription, error) {
 	req, err := uc.payments.LockRequest(ctx, requestID)
 	if err != nil {

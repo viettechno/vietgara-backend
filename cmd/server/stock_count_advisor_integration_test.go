@@ -60,6 +60,11 @@ func TestStockCountAdvisor(t *testing.T) {
 		return got
 	}
 
+	t.Run("it refuses to run outside the plan change's transaction", func(t *testing.T) {
+		require.ErrorIs(t, advisor.RecommendStockCount(t.Context(), owner, since), errNoPlanChangeTransaction)
+		assert.Nil(t, recommendedSince(garageA))
+	})
+
 	t.Run("a failed plan change leaves nothing", func(t *testing.T) {
 		err := tx.WithTransaction(t.Context(), dbpkg.UserScope(admin), func(ctx context.Context) error {
 			require.NoError(t, advisor.RecommendStockCount(ctx, owner, since))

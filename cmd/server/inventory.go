@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	inventoryHandler "github.com/viettechno/vietgara-backend/internal/inventory/handler"
@@ -49,7 +50,13 @@ type stockCountAdvisor struct {
 	inventory *inventoryUsecase.InventoryUseCase
 }
 
+var errNoPlanChangeTransaction = errors.New("a stock count recommendation must be written in the transaction of the plan change")
+
 func (a stockCountAdvisor) RecommendStockCount(ctx context.Context, ownerUserID string, since time.Time) error {
+	if !platformdb.InTransaction(ctx) {
+		return errNoPlanChangeTransaction
+	}
+
 	ids, err := a.garages.OwnerGarageIDs(ctx, ownerUserID)
 	if err != nil {
 		return err

@@ -396,3 +396,65 @@ func TestInventoryRepository_Reports(t *testing.T) {
 		assert.Empty(t, before, "nothing had moved an hour ago")
 	})
 }
+
+func TestInventoryRepository_StockCountRecommendation(t *testing.T) {
+	f := newFixture(t)
+	since := time.Date(2026, time.December, 2, 3, 0, 0, 0, time.UTC)
+
+	f.in(f.garage, func(ctx context.Context) {
+		got, err := f.repo.StockCountRecommendedSince(ctx, f.garage)
+		require.NoError(t, err)
+		assert.Nil(t, got, "no marker yet")
+
+		require.NoError(t, f.repo.MarkStockCountRecommended(ctx, f.garage, since))
+
+		got, err = f.repo.StockCountRecommendedSince(ctx, f.garage)
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		assert.True(t, since.Equal(*got))
+
+		later := since.Add(48 * time.Hour)
+		require.NoError(t, f.repo.MarkStockCountRecommended(ctx, f.garage, later))
+
+		got, err = f.repo.StockCountRecommendedSince(ctx, f.garage)
+		require.NoError(t, err)
+		assert.True(t, later.Equal(*got), "a new return of inventory moves the marker")
+
+		require.NoError(t, f.repo.ClearStockCountRecommendation(ctx, f.garage, since))
+
+		got, err = f.repo.StockCountRecommendedSince(ctx, f.garage)
+		require.NoError(t, err)
+		assert.NotNil(t, got, "a count completed before the marker does not clear it")
+
+		require.NoError(t, f.repo.ClearStockCountRecommendation(ctx, f.garage, later))
+
+		got, err = f.repo.StockCountRecommendedSince(ctx, f.garage)
+		require.NoError(t, err)
+		assert.Nil(t, got, "a count completed at the marker clears it")
+	})
+
+	t.Run("another garage sees and writes nothing of it", func(t *testing.T) {
+		f.in(f.garage, func(ctx context.Context) {
+			require.NoError(t, f.repo.MarkStockCountRecommended(ctx, f.garage, since))
+		})
+
+		f.in(f.other, func(ctx context.Context) {
+			got, err := f.repo.StockCountRecommendedSince(ctx, f.garage)
+			require.NoError(t, err)
+			assert.Nil(t, got, "RLS hides the garage's marker")
+
+			require.NoError(t, f.repo.ClearStockCountRecommendation(ctx, f.garage, since.Add(time.Hour)))
+		})
+
+		err := f.txm.WithTransaction(t.Context(), dbpkg.GarageScope(f.other), func(ctx context.Context) error {
+			return f.repo.MarkStockCountRecommended(ctx, f.garage, since)
+		})
+		require.Error(t, err, "RLS refuses a write for another garage")
+
+		f.in(f.garage, func(ctx context.Context) {
+			got, err := f.repo.StockCountRecommendedSince(ctx, f.garage)
+			require.NoError(t, err)
+			assert.NotNil(t, got, "the other garage deleted nothing")
+		})
+	})
+}

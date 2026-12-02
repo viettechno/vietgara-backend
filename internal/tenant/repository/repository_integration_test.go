@@ -251,6 +251,16 @@ func TestRLS_TenantModel(t *testing.T) {
 			assert.Equal(t, 3, garageCount, "owner_usage sees past the caller's scope")
 			assert.Equal(t, 1, staffCount)
 
+			ids, err := reader.OwnerGarageIDs(ctx, env.userID)
+			require.NoError(t, err)
+			assert.Len(t, ids, 3, "owner_garage_ids sees past the caller's scope")
+			assert.Contains(t, ids, env.garageA)
+			assert.Contains(t, ids, env.garageB)
+
+			ids, err = reader.OwnerGarageIDs(ctx, env.staffID)
+			require.NoError(t, err)
+			assert.Empty(t, ids, "a staff member owns no garage")
+
 			return nil
 		})
 		require.NoError(t, err)

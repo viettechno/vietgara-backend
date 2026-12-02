@@ -152,6 +152,13 @@ func (p *Plan) Includes(f Feature) bool {
 	return f == feature.Core || f.IsValid() && !slices.Contains(p.ExcludedFeatures, f)
 }
 
+// RegainsFeature reports whether changing from plan from to plan to brings f
+// back: from leaves it out and to includes it. A plan that always included
+// the feature (the trial, or a plan sold with every feature) is no transition.
+func RegainsFeature(from, to *Plan, f Feature) bool {
+	return from != nil && to != nil && !from.Includes(f) && to.Includes(f)
+}
+
 // Features lists the features the plan includes, in display order.
 func (p *Plan) Features() []Feature { return feature.Without(p.ExcludedFeatures) }
 

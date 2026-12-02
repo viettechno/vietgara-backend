@@ -131,6 +131,14 @@ type GarageOwnerReader interface {
 	GarageOwner(ctx context.Context, garageID string) (string, error)
 }
 
+// StockCountAdvisor tells the Inventory module that an owner's garages should
+// count their stock from since on (implemented in cmd/server over the
+// Inventory use case). It runs in the caller's transaction, so the marker
+// exists exactly when the plan change does.
+type StockCountAdvisor interface {
+	RecommendStockCount(ctx context.Context, ownerUserID string, since time.Time) error
+}
+
 // EventPublisher writes domain events to the outbox in the caller's
 // transaction.
 type EventPublisher interface {

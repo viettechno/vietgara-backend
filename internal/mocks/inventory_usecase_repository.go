@@ -186,6 +186,69 @@ func (_c *MockInventoryRepository_ClearStockCountLines_Call) RunAndReturn(run fu
 	return _c
 }
 
+// ClearStockCountRecommendation provides a mock function for the type MockInventoryRepository
+func (_mock *MockInventoryRepository) ClearStockCountRecommendation(ctx context.Context, garageID string, completedAt time.Time) error {
+	ret := _mock.Called(ctx, garageID, completedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ClearStockCountRecommendation")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time) error); ok {
+		r0 = returnFunc(ctx, garageID, completedAt)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockInventoryRepository_ClearStockCountRecommendation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ClearStockCountRecommendation'
+type MockInventoryRepository_ClearStockCountRecommendation_Call struct {
+	*mock.Call
+}
+
+// ClearStockCountRecommendation is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - completedAt time.Time
+func (_e *MockInventoryRepository_Expecter) ClearStockCountRecommendation(ctx any, garageID any, completedAt any) *MockInventoryRepository_ClearStockCountRecommendation_Call {
+	return &MockInventoryRepository_ClearStockCountRecommendation_Call{Call: _e.mock.On("ClearStockCountRecommendation", ctx, garageID, completedAt)}
+}
+
+func (_c *MockInventoryRepository_ClearStockCountRecommendation_Call) Run(run func(ctx context.Context, garageID string, completedAt time.Time)) *MockInventoryRepository_ClearStockCountRecommendation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockInventoryRepository_ClearStockCountRecommendation_Call) Return(err error) *MockInventoryRepository_ClearStockCountRecommendation_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockInventoryRepository_ClearStockCountRecommendation_Call) RunAndReturn(run func(ctx context.Context, garageID string, completedAt time.Time) error) *MockInventoryRepository_ClearStockCountRecommendation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateGoodsReceipt provides a mock function for the type MockInventoryRepository
 func (_mock *MockInventoryRepository) CreateGoodsReceipt(ctx context.Context, r *domain.GoodsReceipt) error {
 	ret := _mock.Called(ctx, r)
@@ -2209,6 +2272,69 @@ func (_c *MockInventoryRepository_LockBalances_Call) RunAndReturn(run func(ctx c
 	return _c
 }
 
+// MarkStockCountRecommended provides a mock function for the type MockInventoryRepository
+func (_mock *MockInventoryRepository) MarkStockCountRecommended(ctx context.Context, garageID string, since time.Time) error {
+	ret := _mock.Called(ctx, garageID, since)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MarkStockCountRecommended")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time) error); ok {
+		r0 = returnFunc(ctx, garageID, since)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockInventoryRepository_MarkStockCountRecommended_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MarkStockCountRecommended'
+type MockInventoryRepository_MarkStockCountRecommended_Call struct {
+	*mock.Call
+}
+
+// MarkStockCountRecommended is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - since time.Time
+func (_e *MockInventoryRepository_Expecter) MarkStockCountRecommended(ctx any, garageID any, since any) *MockInventoryRepository_MarkStockCountRecommended_Call {
+	return &MockInventoryRepository_MarkStockCountRecommended_Call{Call: _e.mock.On("MarkStockCountRecommended", ctx, garageID, since)}
+}
+
+func (_c *MockInventoryRepository_MarkStockCountRecommended_Call) Run(run func(ctx context.Context, garageID string, since time.Time)) *MockInventoryRepository_MarkStockCountRecommended_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockInventoryRepository_MarkStockCountRecommended_Call) Return(err error) *MockInventoryRepository_MarkStockCountRecommended_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockInventoryRepository_MarkStockCountRecommended_Call) RunAndReturn(run func(ctx context.Context, garageID string, since time.Time) error) *MockInventoryRepository_MarkStockCountRecommended_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // OnOrder provides a mock function for the type MockInventoryRepository
 func (_mock *MockInventoryRepository) OnOrder(ctx context.Context, garageID string, partIDs []string) (map[string]string, error) {
 	ret := _mock.Called(ctx, garageID, partIDs)
@@ -3165,6 +3291,74 @@ func (_c *MockInventoryRepository_SetIssueShort_Call) Return(err error) *MockInv
 }
 
 func (_c *MockInventoryRepository_SetIssueShort_Call) RunAndReturn(run func(ctx context.Context, garageID string, issueID string, short bool) error) *MockInventoryRepository_SetIssueShort_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// StockCountRecommendedSince provides a mock function for the type MockInventoryRepository
+func (_mock *MockInventoryRepository) StockCountRecommendedSince(ctx context.Context, garageID string) (*time.Time, error) {
+	ret := _mock.Called(ctx, garageID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for StockCountRecommendedSince")
+	}
+
+	var r0 *time.Time
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*time.Time, error)); ok {
+		return returnFunc(ctx, garageID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *time.Time); ok {
+		r0 = returnFunc(ctx, garageID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*time.Time)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, garageID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockInventoryRepository_StockCountRecommendedSince_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StockCountRecommendedSince'
+type MockInventoryRepository_StockCountRecommendedSince_Call struct {
+	*mock.Call
+}
+
+// StockCountRecommendedSince is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+func (_e *MockInventoryRepository_Expecter) StockCountRecommendedSince(ctx any, garageID any) *MockInventoryRepository_StockCountRecommendedSince_Call {
+	return &MockInventoryRepository_StockCountRecommendedSince_Call{Call: _e.mock.On("StockCountRecommendedSince", ctx, garageID)}
+}
+
+func (_c *MockInventoryRepository_StockCountRecommendedSince_Call) Run(run func(ctx context.Context, garageID string)) *MockInventoryRepository_StockCountRecommendedSince_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockInventoryRepository_StockCountRecommendedSince_Call) Return(time1 *time.Time, err error) *MockInventoryRepository_StockCountRecommendedSince_Call {
+	_c.Call.Return(time1, err)
+	return _c
+}
+
+func (_c *MockInventoryRepository_StockCountRecommendedSince_Call) RunAndReturn(run func(ctx context.Context, garageID string) (*time.Time, error)) *MockInventoryRepository_StockCountRecommendedSince_Call {
 	_c.Call.Return(run)
 	return _c
 }

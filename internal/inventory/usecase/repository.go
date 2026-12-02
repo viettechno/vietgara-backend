@@ -220,6 +220,16 @@ type Repository interface {
 	// ClearStockCountLines removes every line of a count.
 	ClearStockCountLines(ctx context.Context, garageID, countID string) error
 
+	// MarkStockCountRecommended sets the garage's recommendation to count its
+	// stock from since on; one that exists moves to since.
+	MarkStockCountRecommended(ctx context.Context, garageID string, since time.Time) error
+	// StockCountRecommendedSince is when the garage's recommendation began,
+	// nil when it has none.
+	StockCountRecommendedSince(ctx context.Context, garageID string) (*time.Time, error)
+	// ClearStockCountRecommendation removes the garage's recommendation when
+	// it began at or before completedAt.
+	ClearStockCountRecommendation(ctx context.Context, garageID string, completedAt time.Time) error
+
 	// CreateWriteOff inserts the write-off and its lines.
 	CreateWriteOff(ctx context.Context, w *domain.WriteOff) error
 	// FindWriteOff returns the write-off with its lines, or

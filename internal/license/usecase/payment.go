@@ -64,6 +64,7 @@ type PaymentUseCase struct {
 	usage         UsageReader
 	events        EventPublisher
 	audit         AuditLogger
+	stockCounts   StockCountAdvisor
 	sync          syncer
 	opts          options
 }
@@ -77,6 +78,11 @@ func NewPaymentUseCase(deps PaymentDeps, opts ...Option) *PaymentUseCase {
 		opts: newOptions(opts),
 	}
 }
+
+// SetStockCounts tells the use case whom to ask for a stock count when a plan
+// change brings inventory back. It is set once Inventory is built, which
+// needs License first; until then nobody is asked.
+func (uc *PaymentUseCase) SetStockCounts(a StockCountAdvisor) { uc.stockCounts = a }
 
 // RequestView is a request with the signed URLs it is shown with.
 type RequestView struct {

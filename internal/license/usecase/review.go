@@ -86,7 +86,8 @@ func (uc *PaymentUseCase) detail(ctx context.Context, req *domain.PlanPaymentReq
 // starts, the credit ledger and the entitlements follow, all in the
 // caller's transaction under the subscription's lock (FR-LIC-08). The
 // limits are validated again; a transfer that differs from the amount due
-// needs a note.
+// needs a note. A plan that brings inventory back asks the owner's garages to
+// count their stock in the same transaction; if that fails the approval does too.
 func (uc *PaymentUseCase) Approve(ctx context.Context, adminID, requestID, note string) (*domain.Subscription, error) {
 	req, err := uc.payments.LockRequest(ctx, requestID)
 	if err != nil {
@@ -116,7 +117,7 @@ func (uc *PaymentUseCase) Approve(ctx context.Context, adminID, requestID, note 
 		return nil, err
 	}
 
-	before, from, fromPlan := *sub, sub.Status, sub.PlanID
+	before := *sub
 	now := uc.opts.now().UTC()
 
 	if err := uc.checkCredit(ctx, req, now); err != nil {
@@ -140,7 +141,7 @@ func (uc *PaymentUseCase) Approve(ctx context.Context, adminID, requestID, note 
 		return nil, toAppError("save request", err)
 	}
 
-	if err := uc.publishApproval(ctx, sub, req, from, fromPlan); err != nil {
+	if err := uc.publishApproval(ctx, sub, req, &before, now); err != nil {
 		return nil, err
 	}
 
@@ -153,6 +154,21 @@ func (uc *PaymentUseCase) Approve(ctx context.Context, adminID, requestID, note 
 	}
 
 	return sub, nil
+}
+
+// recommendStockCount asks every garage of the owner to count its stock when
+// the new plan includes inventory and the old one did not: stock changes were
+// not recorded in between (Release 12.1).
+func (uc *PaymentUseCase) recommendStockCount(ctx context.Context, userID string, from, to *domain.Plan, now time.Time) error {
+	if uc.stockCounts == nil || !domain.RegainsFeature(from, to, domain.FeatureInventory) {
+		return nil
+	}
+
+	if err := uc.stockCounts.RecommendStockCount(ctx, userID, now); err != nil {
+		return toAppError("recommend stock count", err)
+	}
+
+	return nil
 }
 
 // approvalNote validates the reviewer's note: a transfer that differs from
@@ -278,12 +294,13 @@ func (uc *PaymentUseCase) applyCredit(
 }
 
 // publishApproval syncs the entitlements and publishes the events of an
-// approval.
+// approval of sub, which was before the plan applied, and asks for a stock
+// count when the plan brings inventory back.
 func (uc *PaymentUseCase) publishApproval(
-	ctx context.Context, sub *domain.Subscription, req *domain.PlanPaymentRequest, from domain.SubscriptionStatus, fromPlan string,
+	ctx context.Context, sub *domain.Subscription, req *domain.PlanPaymentRequest, before *domain.Subscription, now time.Time,
 ) error {
-	if from != sub.Status {
-		if err := uc.sync.statusChanged(ctx, sub, from, nil); err != nil {
+	if before.Status != sub.Status {
+		if err := uc.sync.statusChanged(ctx, sub, before.Status, nil); err != nil {
 			return toAppError("publish status change", err)
 		}
 	}
@@ -301,7 +318,7 @@ func (uc *PaymentUseCase) publishApproval(
 	}
 
 	err = uc.events.Publish(ctx, EventPlanChanged, "", sub.UserID, map[string]any{
-		"subscription_id": sub.ID, keyUserID: sub.UserID, "from_plan_id": fromPlan, keyPlanID: sub.PlanID,
+		"subscription_id": sub.ID, keyUserID: sub.UserID, "from_plan_id": before.PlanID, keyPlanID: sub.PlanID,
 		"period_start": sub.CurrentPeriodStart.Format(time.RFC3339), "period_end": sub.CurrentPeriodEnd.Format(time.RFC3339),
 	})
 	if err != nil {
@@ -315,7 +332,7 @@ func (uc *PaymentUseCase) publishApproval(
 		return toAppError("publish credit changed", err)
 	}
 
-	return nil
+	return uc.recommendStockCount(ctx, sub.UserID, before.Plan, sub.Plan, now)
 }
 
 // Reject turns a submitted request down with a reason; the owner is told

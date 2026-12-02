@@ -271,3 +271,16 @@ func countResultToProto(r domain.CountResult) inventoryv1.StockCountLineResult {
 		return inventoryv1.StockCountLineResult_STOCK_COUNT_LINE_RESULT_UNSPECIFIED
 	}
 }
+
+// GetStockCountRecommendation tells whether the garage should count its stock
+// after its plan includes inventory again (Release 12.1).
+func (s *Server) GetStockCountRecommendation(ctx context.Context, req *inventoryv1.GetStockCountRecommendationRequest) (*inventoryv1.GetStockCountRecommendationResponse, error) {
+	return run(ctx, func(string) (*inventoryv1.GetStockCountRecommendationResponse, error) {
+		since, err := s.uc.StockCountRecommendation(ctx, req.GetGarageId())
+		if err != nil {
+			return nil, err
+		}
+
+		return &inventoryv1.GetStockCountRecommendationResponse{Recommended: since != nil, Since: converter.TimePtrToProto(since)}, nil
+	})
+}

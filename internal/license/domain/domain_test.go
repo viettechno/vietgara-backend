@@ -469,3 +469,20 @@ func TestSameTerms(t *testing.T) {
 		assert.False(t, base().SameTerms(p), name)
 	}
 }
+
+func TestRegainsFeature(t *testing.T) {
+	t.Parallel()
+
+	with := &domain.Plan{}
+	without := &domain.Plan{ExcludedFeatures: []domain.Feature{domain.FeatureInventory}}
+	other := &domain.Plan{ExcludedFeatures: []domain.Feature{domain.FeatureReports}}
+
+	assert.True(t, domain.RegainsFeature(without, with, domain.FeatureInventory))
+	assert.True(t, domain.RegainsFeature(without, other, domain.FeatureInventory))
+	assert.False(t, domain.RegainsFeature(with, without, domain.FeatureInventory), "losing it")
+	assert.False(t, domain.RegainsFeature(with, with, domain.FeatureInventory), "always had it")
+	assert.False(t, domain.RegainsFeature(without, without, domain.FeatureInventory), "still without it")
+	assert.False(t, domain.RegainsFeature(without, with, domain.FeatureReports), "another feature")
+	assert.False(t, domain.RegainsFeature(nil, with, domain.FeatureInventory))
+	assert.False(t, domain.RegainsFeature(without, nil, domain.FeatureInventory))
+}

@@ -122,7 +122,7 @@ func TestEntitlements(t *testing.T) {
 	e := domain.NewEntitlements(sub)
 
 	assert.Equal(t, []domain.Feature{domain.FeatureReports}, e.ExcludedFeatures)
-	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReceivables}, e.Features())
+	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReceivables, domain.FeatureBooking}, e.Features())
 	assert.True(t, e.Includes(domain.FeatureInventory))
 	assert.False(t, e.Includes(domain.FeatureReports))
 	assert.True(t, e.Includes(feature.Core), "core is always included")
@@ -150,7 +150,7 @@ func TestPlanFeatures(t *testing.T) {
 	t.Parallel()
 
 	p := proPlan()
-	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReceivables}, p.Features())
+	assert.Equal(t, []domain.Feature{domain.FeatureInventory, domain.FeatureReceivables, domain.FeatureBooking}, p.Features())
 	assert.True(t, p.Includes(domain.FeatureInventory))
 	assert.False(t, p.Includes(domain.FeatureReports))
 	assert.False(t, p.Includes("quotes"), "only catalogue features are included or excluded")

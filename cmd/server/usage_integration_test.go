@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	bookingRepository "github.com/viettechno/vietgara-backend/internal/booking/repository"
 	dbpkg "github.com/viettechno/vietgara-backend/internal/platform/db"
 	"github.com/viettechno/vietgara-backend/internal/platform/db/pgtest"
 	quoteRepository "github.com/viettechno/vietgara-backend/internal/quote/repository"
@@ -18,8 +19,9 @@ import (
 )
 
 // TestCustomerUsage runs the delete-or-deactivate reference check against
-// real quotes and repair orders (FR-CAT-07): a customer or vehicle that a
-// live document refers to is "in use"; a deleted quote does not count.
+// real quotes, repair orders and bookings (FR-CAT-07): a customer or vehicle
+// that a live document, or a booking of any status, refers to is "in use"; a
+// deleted quote does not count.
 func TestCustomerUsage(t *testing.T) {
 	pg := pgtest.StartMigrated(t)
 	userID, garageID := uuid.NewString(), uuid.NewString()
@@ -48,7 +50,8 @@ func TestCustomerUsage(t *testing.T) {
 	pool := pg.AppPool(t)
 	txm := dbpkg.NewTxManager(pool)
 	usage := customerUsage{
-		quotes: quoteRepository.NewPostgresRepository(pool),
+		quotes:   quoteRepository.NewPostgresRepository(pool),
+		bookings: bookingRepository.NewPostgresRepository(pool),
 		repairOrders: repairorderUsecase.NewRepairOrderUseCase(repairorderUsecase.Deps{
 			RepairOrders: repairorderRepository.NewPostgresRepository(pool),
 		}),
@@ -110,6 +113,26 @@ func TestCustomerUsage(t *testing.T) {
 		got, err := usage.CustomerInUse(ctx, garageID, customerID, []string{vehicleID})
 		require.NoError(t, err)
 		assert.True(t, got)
+	})
+
+	// So does a booking, whatever its status: the customer and the vehicle it
+	// names are in use, and the customer through the vehicle.
+	exec(`INSERT INTO bookings (garage_id, status, source, starts_at, ends_at, customer_id, vehicle_id, job_ids)
+		VALUES ($1, 'cancelled', 'staff', now(), now() + interval '1 hour', $2, $3, ARRAY[gen_random_uuid()])`,
+		garageID, otherCustomerID, otherVehicleID)
+
+	inGarage(func(ctx context.Context) {
+		got, err := usage.CustomerInUse(ctx, garageID, otherCustomerID, nil)
+		require.NoError(t, err)
+		assert.True(t, got, "a cancelled booking still refers to the customer")
+
+		got, err = usage.VehicleInUse(ctx, garageID, otherVehicleID)
+		require.NoError(t, err)
+		assert.True(t, got, "and to the vehicle")
+
+		used, err := usage.VehiclesInUse(ctx, garageID, []string{otherVehicleID})
+		require.NoError(t, err)
+		assert.True(t, used[otherVehicleID], "a page of vehicles sees it too")
 	})
 }
 

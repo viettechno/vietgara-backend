@@ -35,6 +35,7 @@ const (
 
 var customerUniqueIndexes = map[string]error{
 	"idx_customers_garage_phone_unique": domain.ErrPhoneTaken,
+	"idx_customers_garage_email_unique": domain.ErrEmailTaken,
 }
 
 // PostgresCustomerRepository implements usecase.CustomerRepository over the

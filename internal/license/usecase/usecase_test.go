@@ -249,7 +249,7 @@ func TestLicenseCarriesTheExcludedFeatures(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, cached)
 	assert.Equal(t, []feature.Feature{feature.Reports}, cached.ExcludedFeatures)
-	assert.Equal(t, []feature.Feature{feature.Inventory, feature.Receivables}, cached.Features())
+	assert.Equal(t, []feature.Feature{feature.Inventory, feature.Receivables, feature.Booking}, cached.Features())
 
 	// A lapsed subscription is locked, and the exclusions stay.
 	e.Now = e.Now.AddDate(1, 0, 1).Add(domain.GracePeriod)

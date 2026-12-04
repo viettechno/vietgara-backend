@@ -35,6 +35,7 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 
 	billingv1 "github.com/viettechno/vietgara-proto/apis-go/vietgara/billing/v1"
+	bookingv1 "github.com/viettechno/vietgara-proto/apis-go/vietgara/booking/v1"
 	cataloguev1 "github.com/viettechno/vietgara-proto/apis-go/vietgara/catalogue/v1"
 	customerv1 "github.com/viettechno/vietgara-proto/apis-go/vietgara/customer/v1"
 	customerportalv1 "github.com/viettechno/vietgara-proto/apis-go/vietgara/customerportal/v1"
@@ -57,6 +58,8 @@ import (
 
 	appdb "github.com/viettechno/vietgara-backend/db"
 	billingHandler "github.com/viettechno/vietgara-backend/internal/billing/handler"
+	bookingHandler "github.com/viettechno/vietgara-backend/internal/booking/handler"
+	bookingRepository "github.com/viettechno/vietgara-backend/internal/booking/repository"
 	catalogueHandler "github.com/viettechno/vietgara-backend/internal/catalogue/handler"
 	catalogueRepository "github.com/viettechno/vietgara-backend/internal/catalogue/repository"
 	contactHandler "github.com/viettechno/vietgara-backend/internal/contactrequest/handler"
@@ -389,7 +392,10 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	inventory := buildInventory(pool, events, inventoryParts{partQuantities: quantities},
 		inventoryGarages{garages: garages}, inventoryDirectory{suppliers: supplierRepo, users: users}, auditLog, license.entitlements)
 	license.payments.SetStockCounts(stockCountAdvisor{garages: accessReader, tx: tx, inventory: inventory.uc})
+
+	bookingRepo := bookingRepository.NewPostgresRepository(pool)
 	catalogueRefs.inventory, catalogueRefs.quotes, catalogueRefs.repairOrders = inventory.repo, quote.quotes, repairOrder.repo
+	catalogueRefs.bookings = bookingRepo
 	repairOrderIssueState.inventory = inventory.uc
 
 	supplierUC := supplierUsecase.NewUseCase(supplierRepo, supplierUsage{inventory: inventory.repo})
@@ -401,7 +407,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	// the same rules as the screens.
 	dataImport := buildDataImport(pool, catalogue.uc, inventory.uc, supplierRepo, auditLog)
 
-	usage := customerUsage{quotes: quote.quotes, repairOrders: repairOrder.uc}
+	usage := customerUsage{quotes: quote.quotes, repairOrders: repairOrder.uc, bookings: bookingRepo}
 	vehicleUC := customerUsecase.NewVehicleUseCase(
 		vehicleRepo, customerRepo, vehicleHistory{quotes: quote.quotes, repairOrders: repairOrder.uc}, usage,
 		customerUsecase.WithAuditor(auditLog),
@@ -444,13 +450,17 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	receivable := buildReceivable(pool, tx, billing.uc, repairOrder.uc, vehicleRepo, garages, notification.uc, supplierRepo, users, auditLog, license.entitlements)
 	document.uc.WithReceivables(documentReceivables{uc: receivable.uc}).WithPayables(documentPayables{uc: receivable.payables})
 
+	// Booking (Release 14.0): booking settings and holidays, the slots computed
+	// from them and the staff side of bookings (FR-BKG-01, 02, 05).
+	booking := buildBooking(bookingRepo, garages, customerUC, vehicleUC, catalogue.uc, auditLog)
+
 	// Mobile BFFs (Phase 2): the Technician App's work list (Release 2.2)
 	// and the Customer App's vehicles and history (Release 2.4).
 	technicianSrv := buildTechnician(tx, tenantUC, repairOrder.uc)
 	customerPortalSrv := buildCustomerPortal(tx, identityUC, customerRepo, vehicleUC, garages, customerLinks)
 
 	// Events: Kafka when brokers are configured, otherwise in-process.
-	if err := wireEvents(app, pool, tx, tenantUC, license, inventory, repairOrder, notification, receivable); err != nil {
+	if err := wireEvents(app, pool, tx, tenantUC, license, inventory, repairOrder, notification, receivable, booking); err != nil {
 		return nil, err
 	}
 
@@ -543,6 +553,8 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	notificationv1.RegisterNotificationServiceServer(app.grpcServer, notification.server)
 	receivablev1.RegisterReceivableServiceServer(app.grpcServer, receivable.server)
 	receivablev1.RegisterPayableServiceServer(app.grpcServer, receivable.payablesServer)
+	bookingv1.RegisterBookingSettingsServiceServer(app.grpcServer, booking.settings)
+	bookingv1.RegisterBookingServiceServer(app.grpcServer, booking.server)
 	technicianv1.RegisterTechnicianServiceServer(app.grpcServer, technicianSrv)
 	customerportalv1.RegisterCustomerPortalServiceServer(app.grpcServer, customerPortalSrv)
 	reflection.Register(app.grpcServer)
@@ -570,7 +582,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 func wireEvents(
 	app *application, pool *platformdb.Pool, tx *platformdb.TxManager, tenantUC *tenantUsecase.TenantUseCase,
 	license *licenseModule, inventory *inventoryModule, repairOrder *repairOrderModule, notification *notificationModule,
-	receivable *receivableModule,
+	receivable *receivableModule, booking *bookingModule,
 ) error {
 	processor := outbox.NewProcessor(pool, tx)
 	relayOpts := []outbox.RelayOption{outbox.WithInterval(envDuration("OUTBOX_RELAY_INTERVAL", outbox.DefaultRelayInterval))}
@@ -587,6 +599,7 @@ func wireEvents(
 		notificationHandler.Subscribe(dispatcher, processor, notification.uc)
 		receivableHandler.Subscribe(dispatcher, processor, receivable.uc)
 		receivableHandler.SubscribePayables(dispatcher, processor, receivable.payables)
+		bookingHandler.Subscribe(dispatcher, processor, booking.uc)
 		app.workers = append(app.workers, outbox.NewRelay(pool, tx, dispatcher, relayOpts...).Run)
 
 		return nil
@@ -609,6 +622,7 @@ func wireEvents(
 	notificationHandler.Subscribe(consumer, processor, notification.uc)
 	receivableHandler.Subscribe(consumer, processor, receivable.uc)
 	receivableHandler.SubscribePayables(consumer, processor, receivable.payables)
+	bookingHandler.Subscribe(consumer, processor, booking.uc)
 
 	app.metrics.Register(observability.NewConsumerLagCollector(consumer.Lag))
 
@@ -636,7 +650,7 @@ func apiPolicies() middleware.Policies {
 		quoteHandler.Policies(), repairorderHandler.Policies(), inventoryHandler.Policies(), inventoryHandler.PurchaseOrderPolicies(), billingHandler.Policies(),
 		documentHandler.Policies(), reportingHandler.Policies(), supplierHandler.Policies(), fileHandler.Policies(), catalogueHandler.Policies(), catalogueHandler.JobPolicies(),
 		technicianHandler.Policies(), customerportalHandler.Policies(), dataimportHandler.Policies(), notificationHandler.Policies(), receivableHandler.Policies(), receivableHandler.PayablePolicies(),
-		contactHandler.Policies(),
+		bookingHandler.SettingsPolicies(), bookingHandler.Policies(), contactHandler.Policies(),
 	)
 }
 
@@ -682,6 +696,7 @@ func buildGateway(
 		inventoryv1.RegisterImportServiceHandler,
 		billingv1.RegisterSettlementServiceHandler, documentv1.RegisterDocumentServiceHandler, documentv1.RegisterPrintAgentServiceHandler,
 		reportingv1.RegisterReportingServiceHandler, notificationv1.RegisterNotificationServiceHandler, receivablev1.RegisterReceivableServiceHandler, receivablev1.RegisterPayableServiceHandler,
+		bookingv1.RegisterBookingSettingsServiceHandler, bookingv1.RegisterBookingServiceHandler,
 		technicianv1.RegisterTechnicianServiceHandler, customerportalv1.RegisterCustomerPortalServiceHandler,
 	} {
 		if err := register(ctx, mux, conn); err != nil {

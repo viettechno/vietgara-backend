@@ -290,9 +290,10 @@ func TestFindByEmailAcrossGarages(t *testing.T) {
 		require.NoError(t, env.customers.Create(ctx, other))
 	})
 	env.inGarage(t, env.garageB, func(ctx context.Context) {
-		require.NoError(t, env.customers.Create(ctx, inB))
+		// The deleted customer's address is free for the live one that follows.
 		require.NoError(t, env.customers.Create(ctx, removed))
 		require.NoError(t, env.customers.SoftDelete(ctx, env.garageB, removed.ID, env.userID))
+		require.NoError(t, env.customers.Create(ctx, inB))
 	})
 
 	// No garage scope at all: only the SECURITY DEFINER function sees rows.
@@ -313,4 +314,56 @@ func TestFindByEmailAcrossGarages(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
+}
+
+// TestCustomerEmailIsUniquePerGarage is the rule of Release 14.0 (FR-CUS-01): an
+// e-mail, compared without case, identifies at most one live customer in a
+// garage, on create and on update.
+func TestCustomerEmailIsUniquePerGarage(t *testing.T) {
+	env := startIntegrationEnv(t)
+
+	withEmail := func(garageID, name, phone, email string) *domain.Customer {
+		c := newCustomer(garageID, name, phone)
+		c.Email = &email
+
+		return c
+	}
+
+	an := withEmail(env.garageA, "An", "+84911000001", "an@example.test")
+	binh := withEmail(env.garageA, "Binh", "+84911000002", "binh@example.test")
+
+	create := func(garageID string, c *domain.Customer) error {
+		return env.txm.WithTransaction(t.Context(), dbpkg.GarageScope(garageID), func(ctx context.Context) error {
+			return env.customers.Create(ctx, c)
+		})
+	}
+
+	require.NoError(t, create(env.garageA, an))
+	require.NoError(t, create(env.garageA, binh))
+
+	require.ErrorIs(t, create(env.garageA, withEmail(env.garageA, "Copy", "+84911000003", "An@Example.TEST")), domain.ErrEmailTaken,
+		"the same address in another case")
+	require.NoError(t, create(env.garageA, newCustomer(env.garageA, "No mail", "+84911000004")), "a customer needs no e-mail")
+	require.NoError(t, create(env.garageA, newCustomer(env.garageA, "No mail either", "+84911000005")), "and several may have none")
+	require.NoError(t, create(env.garageB, withEmail(env.garageB, "Elsewhere", "+84911000001", "an@example.test")), "the rule is per garage")
+
+	taken := "AN@example.test"
+	binh.Email = &taken
+
+	err := env.txm.WithTransaction(t.Context(), dbpkg.GarageScope(env.garageA), func(ctx context.Context) error {
+		return env.customers.Update(ctx, binh)
+	})
+	require.ErrorIs(t, err, domain.ErrEmailTaken, "an update to an address another customer has")
+
+	same := "An@example.test"
+	an.Email = &same
+
+	env.inGarage(t, env.garageA, func(ctx context.Context) {
+		require.NoError(t, env.customers.Update(ctx, an), "a customer keeps their own address, whatever its case")
+
+		require.NoError(t, env.customers.SoftDelete(ctx, env.garageA, an.ID, env.userID))
+	})
+
+	require.NoError(t, create(env.garageA, withEmail(env.garageA, "Reuse", "+84911000006", "an@example.test")),
+		"a deleted customer's address is free again")
 }

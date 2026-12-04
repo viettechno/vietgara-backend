@@ -27,12 +27,13 @@ type VehicleFilter struct {
 // CustomerRepository defines the persistence contract for customers. Every
 // method only sees live (not soft-deleted) rows of the given garage.
 type CustomerRepository interface {
-	// Create inserts c; a duplicate phone returns domain.ErrPhoneTaken.
+	// Create inserts c; a duplicate phone returns domain.ErrPhoneTaken and a
+	// duplicate e-mail, without regard to case, domain.ErrEmailTaken.
 	Create(ctx context.Context, c *domain.Customer) error
 	// FindByID returns domain.ErrCustomerNotFound when absent.
 	FindByID(ctx context.Context, garageID, customerID string) (*domain.Customer, error)
 	// Update persists the editable fields of c; a duplicate phone returns
-	// domain.ErrPhoneTaken.
+	// domain.ErrPhoneTaken and a duplicate e-mail domain.ErrEmailTaken.
 	Update(ctx context.Context, c *domain.Customer) error
 	// List returns one page of customers, newest first, and the total count.
 	List(ctx context.Context, garageID string, filter ListFilter) ([]*domain.Customer, int, error)

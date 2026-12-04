@@ -40,6 +40,21 @@ func assertAppError(t *testing.T, err error, want apperror.Code) {
 	assert.Equal(t, want, appErr.Code)
 }
 
+// assertReason checks the reason of err when want names one.
+func assertReason(t *testing.T, err error, want string) {
+	t.Helper()
+
+	if want == "" {
+		return
+	}
+
+	appErr, ok := apperror.As(err)
+	require.True(t, ok)
+	assert.Equal(t, want, appErr.ReasonOrDefault())
+	require.NotEmpty(t, appErr.Details)
+	assert.Equal(t, apperror.FieldViolation{Field: "email", Issue: apperror.IssueTaken}, appErr.Details[0])
+}
+
 func existingCustomer() *domain.Customer {
 	phone := "0912345678"
 
@@ -57,7 +72,9 @@ func TestCustomerUseCase_Create(t *testing.T) {
 		req       usecase.CreateCustomerRequest
 		createErr error
 		wantCode  apperror.Code
-		check     func(t *testing.T, c *domain.Customer)
+		// wantReason is the client-facing reason, when the case names one.
+		wantReason string
+		check      func(t *testing.T, c *domain.Customer)
 	}{
 		{
 			name: "normalizes fields and records consent",
@@ -93,6 +110,7 @@ func TestCustomerUseCase_Create(t *testing.T) {
 			wantCode: apperror.CodeInvalidArgument,
 		},
 		{name: "maps a taken phone", req: usecase.CreateCustomerRequest{FullName: "A"}, createErr: domain.ErrPhoneTaken, wantCode: apperror.CodeAlreadyExists},
+		{name: "maps a taken e-mail", req: usecase.CreateCustomerRequest{FullName: "A"}, createErr: domain.ErrEmailTaken, wantCode: apperror.CodeAlreadyExists, wantReason: domain.ReasonEmailExists},
 		{name: "wraps storage failures", req: usecase.CreateCustomerRequest{FullName: "A"}, createErr: errBoom, wantCode: apperror.CodeInternal},
 	}
 
@@ -110,6 +128,7 @@ func TestCustomerUseCase_Create(t *testing.T) {
 			c, err := uc.Create(t.Context(), tt.req)
 			if tt.wantCode != "" {
 				assertAppError(t, err, tt.wantCode)
+				assertReason(t, err, tt.wantReason)
 
 				return
 			}
@@ -147,7 +166,9 @@ func TestCustomerUseCase_Update(t *testing.T) {
 		findErr   error
 		updateErr error
 		wantCode  apperror.Code
-		check     func(t *testing.T, c *domain.Customer)
+		// wantReason is the client-facing reason, when the case names one.
+		wantReason string
+		check      func(t *testing.T, c *domain.Customer)
 	}{
 		{
 			name: "applies only the given fields and clears blank ones",
@@ -192,6 +213,10 @@ func TestCustomerUseCase_Update(t *testing.T) {
 		{name: "invalid field", req: usecase.UpdateCustomerRequest{FullName: new("")}, wantCode: apperror.CodeInvalidArgument},
 		{name: "invalid locale", req: usecase.UpdateCustomerRequest{Locale: new("fr")}, wantCode: apperror.CodeInvalidArgument},
 		{name: "taken phone", req: usecase.UpdateCustomerRequest{Phone: new("0987654321")}, updateErr: domain.ErrPhoneTaken, wantCode: apperror.CodeAlreadyExists},
+		{
+			name: "taken e-mail", req: usecase.UpdateCustomerRequest{Email: new("an@example.com")}, updateErr: domain.ErrEmailTaken,
+			wantCode: apperror.CodeAlreadyExists, wantReason: domain.ReasonEmailExists,
+		},
 	}
 
 	for _, tt := range tests {
@@ -215,6 +240,7 @@ func TestCustomerUseCase_Update(t *testing.T) {
 			c, err := uc.Update(t.Context(), tt.req)
 			if tt.wantCode != "" {
 				assertAppError(t, err, tt.wantCode)
+				assertReason(t, err, tt.wantReason)
 
 				return
 			}

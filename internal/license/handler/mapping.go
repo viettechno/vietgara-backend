@@ -35,6 +35,7 @@ var features = map[domain.Feature]licensev1.Feature{
 	domain.FeatureInventory:   licensev1.Feature_FEATURE_INVENTORY,
 	domain.FeatureReceivables: licensev1.Feature_FEATURE_RECEIVABLES,
 	domain.FeatureReports:     licensev1.Feature_FEATURE_REPORTS,
+	domain.FeatureBooking:     licensev1.Feature_FEATURE_BOOKING,
 }
 
 // featureCatalogue is every excludable feature in display order, for the plan

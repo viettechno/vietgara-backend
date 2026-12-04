@@ -81,16 +81,19 @@ func TestLicenseService(t *testing.T) {
 	assert.EqualValues(t, 20, plans.GetData()[1].GetLimits().GetMaxStaff())
 	assert.Equal(t, []licensev1.Feature{
 		licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES, licensev1.Feature_FEATURE_REPORTS,
+		licensev1.Feature_FEATURE_BOOKING,
 	}, plans.GetFeatureCatalogue(), "the catalogue of excludable features, in display order")
 	assert.Equal(t, []licensev1.Feature{licensev1.Feature_FEATURE_REPORTS}, plans.GetData()[0].GetExcludedFeatures())
-	assert.Equal(t, []licensev1.Feature{licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES}, plans.GetData()[0].GetFeatures())
+	assert.Equal(t, []licensev1.Feature{
+		licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES, licensev1.Feature_FEATURE_BOOKING,
+	}, plans.GetData()[0].GetFeatures())
 
 	sub, err := srv.GetMySubscription(ctx, &licensev1.GetMySubscriptionRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, licensev1.SubscriptionStatus_SUBSCRIPTION_STATUS_TRIAL, sub.GetSubscription().GetStatus())
 	assert.NotNil(t, sub.GetSubscription().GetTrialEndAt())
 	assert.NotNil(t, sub.GetSubscription().GetUsage())
-	assert.Len(t, sub.GetSubscription().GetPlan().GetFeatures(), 3, "the subscription's plan lists its included features")
+	assert.Len(t, sub.GetSubscription().GetPlan().GetFeatures(), 4, "the subscription's plan lists its included features")
 	assert.Empty(t, sub.GetSubscription().GetPlan().GetExcludedFeatures())
 
 	created, err := srv.CreatePlanPaymentRequest(ctx, &licensev1.CreatePlanPaymentRequestRequest{
@@ -143,7 +146,7 @@ func TestLicenseService(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "g-1", ent.GetEntitlements().GetGarageId())
 	assert.False(t, ent.GetEntitlements().GetReadOnly())
-	assert.Len(t, ent.GetEntitlements().GetFeatures(), 3, "the trial includes every feature")
+	assert.Len(t, ent.GetEntitlements().GetFeatures(), 4, "the trial includes every feature")
 
 	_, err = srv.GetGarageEntitlements(ctx, &licensev1.GetGarageEntitlementsRequest{GarageId: "unknown"})
 	assert.Equal(t, "NOT_FOUND", reason(err))
@@ -211,7 +214,9 @@ func TestLicenseAdminService(t *testing.T) {
 	planID := created.GetPlan().GetId()
 	assert.EqualValues(t, 10, created.GetPlan().GetLimits().GetMaxGarages())
 	assert.Equal(t, []licensev1.Feature{licensev1.Feature_FEATURE_REPORTS}, created.GetPlan().GetExcludedFeatures())
-	assert.Equal(t, []licensev1.Feature{licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES}, created.GetPlan().GetFeatures())
+	assert.Equal(t, []licensev1.Feature{
+		licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES, licensev1.Feature_FEATURE_BOOKING,
+	}, created.GetPlan().GetFeatures())
 
 	// A plan created with nothing excluded includes every feature.
 	every, err := srv.CreatePlan(ctx, &licensev1.CreatePlanRequest{Plan: &licensev1.Plan{
@@ -220,7 +225,7 @@ func TestLicenseAdminService(t *testing.T) {
 	}})
 	require.NoError(t, err)
 	assert.Empty(t, every.GetPlan().GetExcludedFeatures())
-	assert.Len(t, every.GetPlan().GetFeatures(), 3)
+	assert.Len(t, every.GetPlan().GetFeatures(), 4)
 
 	for name, feats := range map[string][]licensev1.Feature{
 		"unspecified":        {licensev1.Feature_FEATURE_UNSPECIFIED},
@@ -278,7 +283,7 @@ func TestLicenseAdminService(t *testing.T) {
 	all, err := srv.ListAllPlans(ctx, &licensev1.ListAllPlansRequest{})
 	require.NoError(t, err)
 	assert.Len(t, all.GetData(), 6)
-	assert.Len(t, all.GetFeatureCatalogue(), 3)
+	assert.Len(t, all.GetFeatureCatalogue(), 4)
 
 	require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "user-1"))
 	e.Store.Emails["user-1"] = "owner@example.com"

@@ -51,11 +51,16 @@ const (
 	InventoryCount  Permission = "inventory.count"
 	// CatalogueRead / CatalogueWrite cover the parts, units, packaging,
 	// categories, prices and images of the Catalogue module (Release 6.0).
-	CatalogueRead     Permission = "catalogue.read"
-	CatalogueWrite    Permission = "catalogue.write"
-	BillingRead       Permission = "billing.read"
-	BillingWrite      Permission = "billing.write"
-	ReportRead        Permission = "report.read"
+	CatalogueRead  Permission = "catalogue.read"
+	CatalogueWrite Permission = "catalogue.write"
+	BillingRead    Permission = "billing.read"
+	BillingWrite   Permission = "billing.write"
+	ReportRead     Permission = "report.read"
+	// BookingRead / BookingWrite cover the calendar, slots and manual bookings
+	// of the Booking module (Release 14.0, FR-BKG-05). The settings need
+	// GarageWrite.
+	BookingRead       Permission = "booking.read"
+	BookingWrite      Permission = "booking.write"
 	permissionUnknown Permission = ""
 )
 
@@ -87,6 +92,8 @@ var Catalog = []CatalogEntry{
 	{BillingRead, "billing"},
 	{BillingWrite, "billing"},
 	{ReportRead, "report"},
+	{BookingRead, "booking"},
+	{BookingWrite, "booking"},
 }
 
 // CatalogEntry is one catalog permission and the module it belongs to.

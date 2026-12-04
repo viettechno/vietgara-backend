@@ -191,6 +191,8 @@ func toAppError(op string, err error) error {
 	switch {
 	case errors.Is(err, domain.ErrCustomerAnonymized):
 		return apperror.Wrap(apperror.CodeFailedPrecondition, err.Error(), err).WithReason(domain.ReasonCustomerAnonymized)
+	case errors.Is(err, domain.ErrEmailTaken):
+		return apperror.Wrap(apperror.CodeAlreadyExists, err.Error(), err).WithReason(domain.ReasonEmailExists).WithField("email", apperror.IssueTaken)
 	case errors.Is(err, domain.ErrVehicleFieldLocked):
 		return apperror.Wrap(apperror.CodeFailedPrecondition, err.Error(), err).WithReason(domain.ReasonVehicleFieldLocked)
 	case isAny(err, notFoundErrors):

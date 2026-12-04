@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	bookingRepository "github.com/viettechno/vietgara-backend/internal/booking/repository"
 	customerDomain "github.com/viettechno/vietgara-backend/internal/customer/domain"
 	customerRepository "github.com/viettechno/vietgara-backend/internal/customer/repository"
 	customerUsecase "github.com/viettechno/vietgara-backend/internal/customer/usecase"
@@ -55,7 +56,7 @@ func TestVehicleIdentityLock(t *testing.T) {
 	orders := repairorderUsecase.NewRepairOrderUseCase(repairorderUsecase.Deps{
 		RepairOrders: repairorderRepository.NewPostgresRepository(pool),
 	})
-	usage := customerUsage{quotes: quotes, repairOrders: orders}
+	usage := customerUsage{quotes: quotes, repairOrders: orders, bookings: bookingRepository.NewPostgresRepository(pool)}
 
 	vehicles := customerUsecase.NewVehicleUseCase(
 		customerRepository.NewPostgresVehicleRepository(pool), customerRepository.NewPostgresCustomerRepository(pool), nil, usage,

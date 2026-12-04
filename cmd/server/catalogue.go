@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	bookingRepository "github.com/viettechno/vietgara-backend/internal/booking/repository"
 	catalogueDomain "github.com/viettechno/vietgara-backend/internal/catalogue/domain"
 	catalogueHandler "github.com/viettechno/vietgara-backend/internal/catalogue/handler"
 	catalogueRepository "github.com/viettechno/vietgara-backend/internal/catalogue/repository"
@@ -45,6 +46,7 @@ type catalogueUsage struct {
 	inventory    *inventoryRepository.PostgresRepository
 	quotes       *quoteRepository.PostgresRepository
 	repairOrders *repairorderRepository.PostgresRepository
+	bookings     *bookingRepository.PostgresRepository
 }
 
 func (u *catalogueUsage) PartInUse(ctx context.Context, garageID, partID string) (bool, error) {
@@ -55,11 +57,13 @@ func (u *catalogueUsage) UnitInUse(ctx context.Context, garageID, unitID string)
 	return u.inUse(ctx, garageID, "", unitID)
 }
 
-// JobInUse reports whether a quote or repair order line came from the job.
+// JobInUse reports whether a quote or repair order line came from the job, or a
+// booking of any status names it.
 func (u *catalogueUsage) JobInUse(ctx context.Context, garageID, jobID string) (bool, error) {
 	return lifecycle.AnyInUse(ctx,
 		func(ctx context.Context) (bool, error) { return u.quotes.LinesFromJob(ctx, garageID, jobID) },
 		func(ctx context.Context) (bool, error) { return u.repairOrders.LinesFromJob(ctx, garageID, jobID) },
+		func(ctx context.Context) (bool, error) { return u.bookings.ReferencesJob(ctx, garageID, jobID) },
 	)
 }
 

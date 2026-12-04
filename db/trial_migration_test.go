@@ -14,10 +14,12 @@ import (
 )
 
 // TestUnusedTrialsAreDeleted pins migration 114 (FR-LIC-01, E2E-LIC-001): the
-// trials that e-mail verification started for owners without a garage go, with
-// their payment requests and credit ledger rows; a trial of an owner with a
-// garage (even an inactive one), a paid subscription and a trial holding credit
-// stay. Running the migration again deletes nothing more.
+// trials that e-mail verification started for owners without a garage go (also
+// a lapsed one), with their payment requests and credit ledger rows; a trial of
+// an owner with a garage (even an inactive one), a paid subscription, a trial
+// holding credit and a trial with a transfer waiting for review stay; an owner
+// with a garage and no subscription gets a trial. Running the migration again
+// changes nothing more.
 func TestUnusedTrialsAreDeleted(t *testing.T) {
 	t.Parallel()
 
@@ -69,6 +71,18 @@ func TestUnusedTrialsAreDeleted(t *testing.T) {
 	exec(`INSERT INTO credit_ledger (user_id, kind, amount, balance_after, plan_payment_request_id)
 		VALUES ($1, 'adjustment', 0, 0, $2)`, idle, request)
 
+	lapsed := newUser("lapsed")
+	subscribe(lapsed, trialPlan, "suspended", 0)
+
+	waiting := newUser("waiting")
+	waitingSub := subscribe(waiting, trialPlan, "trial", 0)
+	exec(`INSERT INTO plan_payment_requests (user_id, subscription_id, kind, plan_id, status, reference, quoted_amount,
+			credit_applied, amount_due, credit_surplus, period_days, unused_days)
+		VALUES ($1, $2, 'change', $3, 'submitted', 'VG-WAIT01', 100, 0, 100, 0, 60, 60)`, waiting, waitingSub, starterPlan)
+
+	orphan := newUser("garage-no-sub")
+	exec(`INSERT INTO garages (user_id, name) VALUES ($1, 'Orphan')`, orphan)
+
 	withGarage := newUser("with-garage")
 	subscribe(withGarage, trialPlan, "trial", 0)
 	exec(`INSERT INTO garages (user_id, name, status) VALUES ($1, 'Closed', 'inactive')`, withGarage)
@@ -91,12 +105,15 @@ func TestUnusedTrialsAreDeleted(t *testing.T) {
 		return emails
 	}
 
-	assert.Equal(t, []string{"holder", "paid", "with-garage"}, remaining())
-	assert.Empty(t, queryRows(t, pg, `SELECT 1 FROM plan_payment_requests`), "the request went with the trial")
-	assert.Empty(t, queryRows(t, pg, `SELECT 1 FROM credit_ledger`), "and so did its ledger row")
+	kept := []string{"garage-no-sub", "holder", "paid", "waiting", "with-garage"}
+	assert.Equal(t, kept, remaining())
+	assert.Equal(t, [][]string{{"VG-WAIT01"}}, queryRows(t, pg, `SELECT reference FROM plan_payment_requests`), "only the waiting request is left")
+	assert.Empty(t, queryRows(t, pg, `SELECT 1 FROM credit_ledger`), "the ledger row went with its request")
+	assert.Equal(t, [][]string{{"trial", "trial"}}, queryRows(t, pg, `SELECT s.status::text, p.code FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+		WHERE s.user_id = '`+orphan+`'`), "the owner of a garage has a trial")
 
 	// Idempotent: the statements delete nothing the second time.
 	require.NoError(t, db.RollbackLastMigration(pg.SuperDSN(), MIGRATIONS_PATH))
 	require.NoError(t, db.RunMigrations(pg.SuperDSN(), MIGRATIONS_PATH))
-	assert.Equal(t, []string{"holder", "paid", "with-garage"}, remaining())
+	assert.Equal(t, kept, remaining())
 }

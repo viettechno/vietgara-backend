@@ -40,10 +40,6 @@ github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWD
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/tiendc/go-deepcopy v1.7.2 h1:Ut2yYR7W9tWjTQitganoIue4UGxZwCcJy3orjrrIj44=
 github.com/tiendc/go-deepcopy v1.7.2/go.mod h1:4bKjNC2r7boYOkD2IOuZpYjmlDdzjbpTRyCx+goBCJQ=
-github.com/viettechno/vietgara-proto v1.35.0 h1:m4kVs50kIlpEjF8M7vH1alJxmJu3XTl8pVtkbC6A3+E=
-github.com/viettechno/vietgara-proto v1.35.0/go.mod h1:xqbqqNdWa8Dwel+VooOqPpspeohaxxCGZyxqnhPoklk=
-github.com/viettechno/vietgara-proto v1.36.0 h1:MaKlA1iH2gtS+Vg/bWt8pelZzAKIeHOt/UsRL62lW70=
-github.com/viettechno/vietgara-proto v1.36.0/go.mod h1:xqbqqNdWa8Dwel+VooOqPpspeohaxxCGZyxqnhPoklk=
 github.com/viettechno/vietgara-proto v1.37.0 h1:p3p04xA5BxhXQhp0dx+o3iculnifwB8SdumlPfGYHm4=
 github.com/viettechno/vietgara-proto v1.37.0/go.mod h1:xqbqqNdWa8Dwel+VooOqPpspeohaxxCGZyxqnhPoklk=
 github.com/viettechno/vietgara-testdata v0.4.1 h1:+27OpofHGpsO0GyUy9gaK3ejzjY2JPZvR/m67e0uP/M=

@@ -18,7 +18,7 @@ const (
 
 // Errors of the License module; their messages reach API responses.
 var (
-	ErrSubscriptionNotFound  = errors.New("no subscription: the trial starts when the first garage is created")
+	ErrSubscriptionNotFound  = errors.New("no subscription found: the trial starts when the owner creates their first garage")
 	ErrPlanNotFound          = errors.New("plan not found")
 	ErrPlanNotAvailable      = errors.New("this plan cannot be chosen")
 	ErrPlanCodeTaken         = errors.New("a plan with this code already exists")

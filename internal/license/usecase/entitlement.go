@@ -145,18 +145,26 @@ func (uc *EntitlementUseCase) License(ctx context.Context, garageID string) (mid
 
 // CheckLimit refuses a new garage or staff member once current usage
 // reached the owner's plan limit (the Tenant module's LimitChecker, through
-// an adapter in cmd/server). An owner without a subscription starts their
+// an adapter in cmd/server). An owner without an active garage starts their
 // trial here when the new thing is a garage, in the transaction that creates
-// it (FR-LIC-01); they cannot have staff before a garage.
+// it (FR-LIC-01); an owner who has a subscription keeps it. They cannot have
+// staff before a garage.
 func (uc *EntitlementUseCase) CheckLimit(ctx context.Context, ownerID string, limitType domain.LimitType, current int) error {
-	e, err := uc.Get(ctx, ownerID)
-	if errors.Is(err, domain.ErrSubscriptionNotFound) && limitType == domain.LimitGarages {
-		// Not through the cache: the transaction may still roll back.
+	var (
+		e   *domain.Entitlements
+		err error
+	)
+
+	if limitType == domain.LimitGarages && current == 0 {
+		// Not through the cache: the transaction may still roll back, and an
+		// entry may outlive a subscription that migration 114 deleted.
 		var sub *domain.Subscription
 
 		if sub, err = uc.trials.StartTrial(ctx, ownerID); err == nil {
 			e = domain.NewEntitlements(sub)
 		}
+	} else {
+		e, err = uc.Get(ctx, ownerID)
 	}
 
 	if err != nil {

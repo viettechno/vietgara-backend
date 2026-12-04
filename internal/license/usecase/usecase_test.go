@@ -74,6 +74,23 @@ func TestTrialStartsWithTheFirstGarage(t *testing.T) {
 	assert.Equal(t, "starter", plans[0].Code)
 }
 
+// A cache entry that outlived the subscription (migration 114 deletes trials
+// that were never used) does not stop the first garage from starting the trial.
+func TestFirstGarageStartsTheTrialDespiteAStaleCacheEntry(t *testing.T) {
+	t.Parallel()
+
+	e := licensetest.NewEnv()
+	ctx := t.Context()
+
+	require.NoError(t, e.Cache.Set(ctx, &domain.Entitlements{UserID: "ghost", Status: domain.StatusTrial, PlanCode: "trial", MaxGarages: 1}))
+
+	require.NoError(t, e.Entitlements.CheckLimit(ctx, "ghost", domain.LimitGarages, 0))
+
+	sub, _, err := e.Subscriptions.GetMine(ctx, "ghost")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusTrial, sub.Status)
+}
+
 func TestNoTrialWithoutAGarage(t *testing.T) {
 	t.Parallel()
 

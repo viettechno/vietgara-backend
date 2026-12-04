@@ -193,15 +193,15 @@ func (r *PostgresRepository) LockDay(ctx context.Context, garageID string, day t
 }
 
 // AnonymizeCustomer replaces the contact details, the plate and the description
-// of the customer's bookings with placeholders (PD-06, FR-CUS-05). It is
-// idempotent.
+// and the reason of a rejection or cancellation, which staff type freely, of
+// the customer's bookings with placeholders (PD-06, FR-CUS-05). It is idempotent.
 func (r *PostgresRepository) AnonymizeCustomer(ctx context.Context, garageID, customerID string) error {
 	_, err := r.q(ctx).Exec(ctx, `
 		UPDATE bookings SET contact_name = $3, contact_email = NULL, contact_phone = NULL, contact_hash = NULL,
-			vehicle_plate = $4, description = ''
+			vehicle_plate = $4, description = '', status_reason = NULL
 		WHERE garage_id = $1 AND customer_id = $2
 			AND (contact_name <> $3 OR contact_email IS NOT NULL OR contact_phone IS NOT NULL OR contact_hash IS NOT NULL
-				OR vehicle_plate <> $4 OR description <> '')`,
+				OR vehicle_plate <> $4 OR description <> '' OR status_reason IS NOT NULL)`,
 		garageID, customerID, domain.AnonymizedName, domain.AnonymizedPlate)
 	if err != nil {
 		return fmt.Errorf("anonymize bookings of customer: %w", err)

@@ -133,7 +133,7 @@ func TestClock(t *testing.T) {
 		assert.Equal(t, want, got, in)
 	}
 
-	for _, in := range []string{"", "8:30", "08:5", "0830", "ab:cd", "25:00", "24:30", "12:60", "-1:00"} {
+	for _, in := range []string{"", "8:30", "08:5", "0830", "ab:cd", "25:00", "24:30", "12:60", "-1:00", "+9:+0", "+1:30", "0 :30"} {
 		_, err := domain.ParseClock(in)
 		require.Error(t, err, in)
 		assert.Equal(t, "settings.workingHours", fieldOf(t, err).Field)

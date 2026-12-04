@@ -893,3 +893,16 @@ func TestCreateKeepsACustomerCopyWithinTheColumnsOfABooking(t *testing.T) {
 	_, err := uc.Create(t.Context(), createRequest())
 	require.NoError(t, err)
 }
+
+func TestCreateTreatsOneJobInTwoLetterCasesAsOne(t *testing.T) {
+	t.Parallel()
+
+	req := createRequest()
+	req.JobIDs = []string{strings.ToUpper(jobID), jobID, "66666666-6666-6666-6666-66666666666A"}
+
+	uc, d := newUseCase(t)
+	d.Jobs.EXPECT().CheckActive(mock.Anything, garageID, []string{jobID, "66666666-6666-6666-6666-66666666666a"}).Return(domain.ErrJobNotFound)
+
+	_, err := uc.Create(t.Context(), req)
+	requireField(t, err, "jobIds")
+}

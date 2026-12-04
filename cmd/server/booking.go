@@ -141,24 +141,30 @@ func (a bookingCustomers) VehicleByPlate(
 ) (bookingUsecase.VehicleView, error) {
 	key := customerDomain.LicensePlateKey(plate)
 
-	page, err := a.vehicles.List(ctx, customerUsecase.ListVehiclesRequest{
-		Page: 1, PageSize: customerUsecase.MaxPageSize,
-		GarageID: garageID, CustomerID: customerID, IncludeInactive: true,
-	})
-	if err != nil {
-		return bookingUsecase.VehicleView{}, err
-	}
-
-	for _, v := range page.Items {
-		if customerDomain.LicensePlateKey(v.LicensePlate) != key {
-			continue
+	for page := 1; ; page++ {
+		res, err := a.vehicles.List(ctx, customerUsecase.ListVehiclesRequest{
+			Page: page, PageSize: customerUsecase.MaxPageSize,
+			GarageID: garageID, CustomerID: customerID, IncludeInactive: true,
+		})
+		if err != nil {
+			return bookingUsecase.VehicleView{}, err
 		}
 
-		if !v.IsActive {
-			return bookingUsecase.VehicleView{}, bookingDomain.ErrVehicleInactive
+		for _, v := range res.Items {
+			if customerDomain.LicensePlateKey(v.LicensePlate) != key {
+				continue
+			}
+
+			if !v.IsActive {
+				return bookingUsecase.VehicleView{}, bookingDomain.ErrVehicleInactive
+			}
+
+			return bookingUsecase.VehicleView{ID: v.ID, CustomerID: v.CustomerID, Plate: v.LicensePlate, Active: true}, nil
 		}
 
-		return bookingUsecase.VehicleView{ID: v.ID, CustomerID: v.CustomerID, Plate: v.LicensePlate, Active: true}, nil
+		if len(res.Items) == 0 || page*res.PageSize >= res.Total {
+			break
+		}
 	}
 
 	v, err := a.vehicles.Create(ctx, customerUsecase.CreateVehicleRequest{

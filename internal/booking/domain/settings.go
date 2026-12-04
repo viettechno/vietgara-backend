@@ -147,14 +147,14 @@ func (h WorkingHours) normalize() (WorkingHours, error) {
 // ParseClock reads "HH:MM" (or "24:00") as minutes since midnight.
 func ParseClock(v string) (int, error) {
 	hour, minute, ok := strings.Cut(strings.TrimSpace(v), ":")
-	if !ok || len(hour) != 2 || len(minute) != 2 {
+	if !ok || len(hour) != 2 || len(minute) != 2 || !isDigits(hour) || !isDigits(minute) {
 		return 0, invalid("settings.workingHours", "a time is HH:MM")
 	}
 
-	h, herr := strconv.Atoi(hour)
-	m, merr := strconv.Atoi(minute)
+	h, _ := strconv.Atoi(hour)   // two digits, checked above
+	m, _ := strconv.Atoi(minute) // two digits, checked above
 
-	if herr != nil || merr != nil || h < 0 || h > 24 || m < 0 || m > 59 || (h == 24 && m != 0) {
+	if h > 24 || m > 59 || (h == 24 && m != 0) {
 		return 0, invalid("settings.workingHours", "a time is HH:MM from 00:00 to 24:00")
 	}
 
@@ -243,4 +243,15 @@ func fromISOWeekday(iso int) time.Weekday {
 	}
 
 	return time.Weekday(iso)
+}
+
+// isDigits reports whether s is made of ASCII digits only (Atoi also takes a sign).
+func isDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+
+	return s != ""
 }

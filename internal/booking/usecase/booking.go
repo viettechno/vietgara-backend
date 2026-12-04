@@ -211,15 +211,22 @@ func (uc *UseCase) claimSlot(
 }
 
 func checkBookingInput(req CreateRequest) ([]string, string, error) {
-	jobIDs, err := domain.CheckJobIDs(req.JobIDs)
-	if err != nil {
-		return nil, "", err
-	}
+	// The ids in their canonical form, so that one job in two letter cases is
+	// one job.
+	canonical := make([]string, 0, len(req.JobIDs))
 
-	for _, id := range jobIDs {
-		if _, err := uuid.Parse(id); err != nil {
+	for _, id := range req.JobIDs {
+		parsed, err := uuid.Parse(id)
+		if err != nil {
 			return nil, "", &domain.FieldError{Field: "jobIds", Issue: apperror.IssueInvalid, Message: "jobIds are ids"}
 		}
+
+		canonical = append(canonical, parsed.String())
+	}
+
+	jobIDs, err := domain.CheckJobIDs(canonical)
+	if err != nil {
+		return nil, "", err
 	}
 
 	description, err := domain.CheckDescription(req.Description)
@@ -511,6 +518,8 @@ func bookingAudit(b *domain.Booking) map[string]any {
 	return map[string]any{
 		"status": b.Status, "source": b.Source, "starts_at": b.StartsAt, "ends_at": b.EndsAt,
 		"customer_id": b.CustomerID, "vehicle_id": b.VehicleID, "job_ids": b.JobIDs,
+		"status_reason": b.StatusReason, "cancelled_by": b.CancelledBy, "confirmed_at": b.ConfirmedAt,
+		"arrived_at": b.ArrivedAt, "rescheduled_at": b.RescheduledAt,
 	}
 }
 

@@ -37,10 +37,10 @@ func planIDByName(t *testing.T, api *client.Client, name string) string {
 	return ""
 }
 
-// Scenario: E2E-LIC-001 (partial): a verified owner has no subscription and
-// no trial until they create their first garage (pre-14.1 decision, FR-LIC-01):
-// reading it answers 404 SUBSCRIPTION_NOT_FOUND, a plan cannot be requested,
-// and the plan list still works.
+// Scenario: E2E-LIC-001, E2E-LIC-034 (partial): a verified owner who owns no
+// garage has no subscription and no trial (pre-14.1 decision, FR-LIC-01):
+// reading it answers 404 SUBSCRIPTION_NOT_FOUND and a plan cannot be requested;
+// the no-plan message of the page is web-E2E.
 func TestNoTrialBeforeTheFirstGarage(t *testing.T) {
 	t.Parallel()
 
@@ -72,7 +72,7 @@ func TestNoTrialBeforeTheFirstGarage(t *testing.T) {
 	fixture.RequireAPIError(t, err, http.StatusNotFound, "SUBSCRIPTION_NOT_FOUND")
 }
 
-// Scenario: E2E-LIC-001 (partial): the trial starts with the owner's first
+// Scenario: E2E-LIC-001, E2E-LIC-032 (partial): the trial starts with the owner's first
 // garage, with the trial limits, and a second garage (after the first one is
 // switched off, so the plan limit is not what is tested) gives no second
 // trial; the banner and plan cards are web-E2E.
@@ -114,7 +114,7 @@ func TestTrialStartsWithTheFirstGarage(t *testing.T) {
 	assert.EqualValues(t, 1, again.GetUsage().GetGarages())
 }
 
-// Scenario: E2E-LIC-001 (partial): any member of a garage reads the garage's
+// Scenario: E2E-LIC-033 (partial): any member of a garage reads the garage's
 // plan with the entitlements (plan, status, period end, limits, the owner's
 // usage and features) with no permission beyond membership; only the owner can
 // change it; somebody outside the garage and an anonymous caller cannot read

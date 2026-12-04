@@ -82,15 +82,19 @@ func (a *fakeAPI) VerifyEmail(_ context.Context, otp, _ string) (*identityv1.Ses
 	a.state.verifications++
 	user := a.state.users[a.email]
 	user.EmailVerified = true
-	a.state.subscriptions[a.email] = &licensev1.Subscription{
-		Plan: &licensev1.Plan{Code: "trial", Name: "Free trial"},
-	}
 
 	return a.state.session(a.email, user), nil
 }
 
+// MySubscription answers like the API: an owner has no subscription until
+// their first garage starts the trial.
 func (a *fakeAPI) MySubscription(context.Context) (*licensev1.Subscription, error) {
-	return a.state.subscriptions[a.email], nil
+	subscription := a.state.subscriptions[a.email]
+	if subscription == nil {
+		return nil, &client.APIError{Status: 404, Code: "SUBSCRIPTION_NOT_FOUND"}
+	}
+
+	return subscription, nil
 }
 
 func (a *fakeAPI) ListPlans(context.Context) ([]*licensev1.Plan, error) {
@@ -158,6 +162,12 @@ func (a *fakeAPI) CreateGarage(_ context.Context, garage *tenantv1.Garage) (*ten
 
 	garage.Id = fmt.Sprintf("garage-%d", len(a.state.garages[a.email])+1)
 	a.state.garages[a.email] = append(a.state.garages[a.email], garage)
+
+	if a.state.subscriptions[a.email] == nil {
+		a.state.subscriptions[a.email] = &licensev1.Subscription{
+			Plan: &licensev1.Plan{Code: "trial", Name: "Free trial"},
+		}
+	}
 
 	return garage, nil
 }

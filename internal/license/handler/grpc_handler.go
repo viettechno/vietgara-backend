@@ -43,8 +43,8 @@ func NewServer(
 }
 
 // Policies declares what every License RPC requires. The subscription is
-// the owner's; any member may read a garage's entitlements (to lock UI),
-// and those stay readable while the garage is locked so it can renew.
+// the owner's; any member may read a garage's entitlements (to lock UI, and
+// to see its plan), and those stay readable while the garage is locked so it can renew.
 func Policies() middleware.Policies {
 	entitlements := middleware.GarageMethod(access.Member())
 	entitlements.SkipLicense = true
@@ -109,14 +109,18 @@ func (s *Server) GetMySubscription(ctx context.Context, _ *licensev1.GetMySubscr
 	return &licensev1.GetMySubscriptionResponse{Subscription: out}, nil
 }
 
-// GetGarageEntitlements returns what the garage may use.
+// GetGarageEntitlements returns what the garage may use and its plan.
 func (s *Server) GetGarageEntitlements(ctx context.Context, req *licensev1.GetGarageEntitlementsRequest) (*licensev1.GetGarageEntitlementsResponse, error) {
-	e, err := s.entitlements.ForGarage(ctx, req.GetGarageId())
+	sub, usage, err := s.entitlements.GaragePlan(ctx, req.GetGarageId())
 	if err != nil {
 		return nil, apperror.ToGRPCError(err)
 	}
 
-	return &licensev1.GetGarageEntitlementsResponse{Entitlements: entitlementsToProto(req.GetGarageId(), e)}, nil
+	// Only the garage's owner changes the plan.
+	caller, _ := access.FromContext(ctx)
+	canChange := caller != nil && caller.Owner
+
+	return &licensev1.GetGarageEntitlementsResponse{Entitlements: entitlementsToProto(req.GetGarageId(), sub, usage, canChange)}, nil
 }
 
 // ListAllPlans returns every plan.

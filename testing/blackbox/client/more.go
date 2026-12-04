@@ -68,8 +68,9 @@ func (c *Client) DownloadRaw(ctx context.Context, method, path string) (string, 
 
 // ---- License ---------------------------------------------------------------
 
-// GetGarageEntitlements returns what garageID may use; any active member
-// may read it.
+// GetGarageEntitlements returns what garageID may use and its plan (the
+// owner's subscription, without payment details); any active member may read
+// it.
 func (c *Client) GetGarageEntitlements(ctx context.Context, garageID string) (*licensev1.Entitlements, error) {
 	resp, err := call[licensev1.Entitlements](ctx, c, http.MethodGet, garagePath(garageID)+"/entitlements", nil)
 	if err != nil {

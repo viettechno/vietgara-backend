@@ -19,7 +19,6 @@ import (
 
 // Event types produced and consumed by this module (Event Design Section 4).
 const (
-	EventUserEmailVerified         = "user.email_verified"
 	EventEntitlementUpdated        = "entitlement.updated"
 	EventSubscriptionExpiringSoon  = "subscription.expiring_soon"
 	EventSubscriptionStatusChanged = "subscription.status_changed"
@@ -208,7 +207,9 @@ func toAppError(op string, err error) error {
 	switch {
 	case isAppError(err):
 		return err
-	case errors.Is(err, domain.ErrSubscriptionNotFound), errors.Is(err, domain.ErrPlanNotFound):
+	case errors.Is(err, domain.ErrSubscriptionNotFound):
+		return apperror.Wrap(apperror.CodeNotFound, err.Error(), err).WithReason(domain.ReasonNoSubscription)
+	case errors.Is(err, domain.ErrPlanNotFound):
 		return apperror.Wrap(apperror.CodeNotFound, err.Error(), err)
 	case errors.Is(err, domain.ErrPlanNotAvailable):
 		return apperror.Wrap(apperror.CodeInvalidArgument, err.Error(), err).WithReason(domain.ReasonPlanNotAvailable)

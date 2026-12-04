@@ -18,7 +18,7 @@ const (
 
 // Errors of the License module; their messages reach API responses.
 var (
-	ErrSubscriptionNotFound  = errors.New("this user has no subscription yet")
+	ErrSubscriptionNotFound  = errors.New("no subscription: the trial starts when the first garage is created")
 	ErrPlanNotFound          = errors.New("plan not found")
 	ErrPlanNotAvailable      = errors.New("this plan cannot be chosen")
 	ErrPlanCodeTaken         = errors.New("a plan with this code already exists")
@@ -36,6 +36,7 @@ func (e InvalidPlanError) Error() string { return fmt.Sprintf("plan field %s is 
 // Reasons of the errors above.
 const (
 	ReasonPlanLimitReached   = "PLAN_LIMIT_REACHED"
+	ReasonNoSubscription     = "SUBSCRIPTION_NOT_FOUND"
 	ReasonPlanNotAvailable   = "PLAN_NOT_AVAILABLE"
 	ReasonPlanCodeTaken      = "PLAN_CODE_TAKEN"
 	ReasonPlanHasSubscribers = "PLAN_HAS_SUBSCRIBERS"

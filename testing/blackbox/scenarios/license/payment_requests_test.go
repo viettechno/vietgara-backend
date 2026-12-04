@@ -78,7 +78,7 @@ func TestPaymentRequestAmountAndCredit(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	owner := fixture.NewVerifiedOwner(t, "lic-credit")
+	owner, _ := fixture.NewTrialOwner(t, "lic-credit")
 	small := newPlan(t, 100_000, 2, 5)
 	big := newPlan(t, 300_000, 2, 5)
 
@@ -180,7 +180,7 @@ func TestOnePaymentRequestIsOpenPerOwner(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	owner := fixture.NewVerifiedOwner(t, "lic-open")
+	owner, _ := fixture.NewTrialOwner(t, "lic-open")
 	other := fixture.NewVerifiedOwner(t, "lic-open-other")
 	a := newPlan(t, 100_000, 2, 5)
 	b := newPlan(t, 200_000, 2, 5)
@@ -239,7 +239,7 @@ func TestTrialAndRetiredPlansCannotBeRequested(t *testing.T) {
 
 	ctx := t.Context()
 	admin := fixture.PlatformAdmin(t)
-	owner := fixture.NewVerifiedOwner(t, "lic-trial-again")
+	owner, _ := fixture.NewTrialOwner(t, "lic-trial-again")
 
 	all, err := admin.API.ListAllPlans(ctx)
 	require.NoError(t, err)
@@ -276,7 +276,7 @@ func TestRejectedRequestCanBeSubmittedAgain(t *testing.T) {
 
 	ctx := t.Context()
 	admin := fixture.PlatformAdmin(t)
-	owner := fixture.NewVerifiedOwner(t, "lic-reject")
+	owner, _ := fixture.NewTrialOwner(t, "lic-reject")
 	plan := newPlan(t, 100_000, 1, 5)
 
 	request, err := owner.API.CreatePlanPaymentRequest(ctx, plan.GetId(), licensev1.PlanPaymentKind_PLAN_PAYMENT_KIND_CHANGE)
@@ -325,7 +325,7 @@ func TestAmountMismatchNeedsANote(t *testing.T) {
 
 	ctx := t.Context()
 	admin := fixture.PlatformAdmin(t)
-	owner := fixture.NewVerifiedOwner(t, "lic-mismatch")
+	owner, _ := fixture.NewTrialOwner(t, "lic-mismatch")
 	plan := newPlan(t, 100_000, 1, 5)
 
 	request, err := owner.API.CreatePlanPaymentRequest(ctx, plan.GetId(), licensev1.PlanPaymentKind_PLAN_PAYMENT_KIND_CHANGE)
@@ -350,15 +350,13 @@ func TestLimitsAreCheckedAgainAtApproval(t *testing.T) {
 
 	ctx := t.Context()
 	admin := fixture.PlatformAdmin(t)
-	owner := fixture.NewVerifiedOwner(t, "lic-limit-approval")
+	owner, _ := fixture.NewTrialOwner(t, "lic-limit-approval")
 	roomy := newPlan(t, 200_000, 3, 5)
 	tight := newPlan(t, 100_000, 1, 5)
 
 	pay(t, owner, roomy, licensev1.PlanPaymentKind_PLAN_PAYMENT_KIND_CHANGE)
 
-	_, err := owner.API.CreateGarage(ctx, &tenantv1.Garage{Name: "QA Limit One"})
-	require.NoError(t, err)
-
+	// The owner's first garage, which started the trial, is the one garage.
 	request, err := owner.API.CreatePlanPaymentRequest(ctx, tight.GetId(), licensev1.PlanPaymentKind_PLAN_PAYMENT_KIND_CHANGE)
 	require.NoError(t, err, "one garage fits the tight plan")
 
@@ -394,7 +392,7 @@ func TestPaymentSettingsAndCreditAdjustments(t *testing.T) {
 
 	ctx := t.Context()
 	admin := fixture.PlatformAdmin(t)
-	owner := fixture.NewVerifiedOwner(t, "lic-settings")
+	owner, _ := fixture.NewTrialOwner(t, "lic-settings")
 	plan := newPlan(t, 100_000, 1, 5)
 
 	holder := fmt.Sprintf("QA Holder %d", time.Now().UnixNano()%1_000_000)

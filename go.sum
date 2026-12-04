@@ -227,6 +227,10 @@ github.com/twmb/franz-go/pkg/kmsg v1.15.2 h1:uqpiNaTc2xbXNPXu1xFrOuUkQKwkwRmy43l
 github.com/twmb/franz-go/pkg/kmsg v1.15.2/go.mod h1:sGkGxKexpRLBThFHJLjjywcyfkK09qB/g+X+wFWZQ/A=
 github.com/viettechno/vietgara-proto v1.35.0 h1:m4kVs50kIlpEjF8M7vH1alJxmJu3XTl8pVtkbC6A3+E=
 github.com/viettechno/vietgara-proto v1.35.0/go.mod h1:xqbqqNdWa8Dwel+VooOqPpspeohaxxCGZyxqnhPoklk=
+github.com/viettechno/vietgara-proto v1.36.0 h1:MaKlA1iH2gtS+Vg/bWt8pelZzAKIeHOt/UsRL62lW70=
+github.com/viettechno/vietgara-proto v1.36.0/go.mod h1:xqbqqNdWa8Dwel+VooOqPpspeohaxxCGZyxqnhPoklk=
+github.com/viettechno/vietgara-proto v1.37.0 h1:p3p04xA5BxhXQhp0dx+o3iculnifwB8SdumlPfGYHm4=
+github.com/viettechno/vietgara-proto v1.37.0/go.mod h1:xqbqqNdWa8Dwel+VooOqPpspeohaxxCGZyxqnhPoklk=
 github.com/xuri/efp v0.0.3-0.20260924042702-217b81952dec h1:sZZokRLgr8nyrzkDDCQcvEYBsTrZr6eqXa/R9qALoQA=
 github.com/xuri/efp v0.0.3-0.20260924042702-217b81952dec/go.mod h1:ybY/Jr0T0GTCnYjKqmdwxyxn2BQf2RcQIIvex5QldPI=
 github.com/xuri/excelize/v2 v2.11.1 h1:tm/FVufArvfUiJXJtGv8jna/zZS1t9Uji2ImsnS9iBo=

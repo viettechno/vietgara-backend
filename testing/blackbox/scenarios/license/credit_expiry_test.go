@@ -22,7 +22,7 @@ func TestCreditIsUsedOldestFirstAndLapses(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	owner := fixture.NewVerifiedOwner(t, "lic-lots")
+	owner, _ := fixture.NewTrialOwner(t, "lic-lots")
 	admin := fixture.PlatformAdmin(t)
 	plan := newPlan(t, 600_000, 2, 5)
 

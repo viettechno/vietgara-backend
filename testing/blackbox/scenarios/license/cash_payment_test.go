@@ -19,7 +19,7 @@ func TestCashPaymentIsApproved(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	owner := fixture.NewVerifiedOwner(t, "lic-cash")
+	owner, _ := fixture.NewTrialOwner(t, "lic-cash")
 	plan := newPlan(t, 300_000, 2, 5)
 
 	request, err := owner.API.CreatePlanPaymentRequest(ctx, plan.GetId(), licensev1.PlanPaymentKind_PLAN_PAYMENT_KIND_CHANGE)

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	identityv1 "github.com/viettechno/vietgara-proto/apis-go/vietgara/identity/v1"
+	tenantv1 "github.com/viettechno/vietgara-proto/apis-go/vietgara/tenant/v1"
 
 	"github.com/viettechno/vietgara-backend/testing/blackbox/client"
 	"github.com/viettechno/vietgara-backend/testing/blackbox/env"
@@ -153,6 +154,30 @@ func newVerifiedOwner(tb testing.TB, label string, locale identityv1.Locale) *Ac
 	}
 
 	return &Actor{Email: email, Password: Password, Session: verified, API: api.WithToken(verified.GetAccessToken())}
+}
+
+// StartTrial gives owner their trial the way a real owner gets it: by creating
+// their first garage (FR-LIC-01). It returns that garage. A verified owner has
+// no subscription before it.
+func StartTrial(tb testing.TB, owner *Actor) *tenantv1.Garage {
+	tb.Helper()
+
+	garage, err := owner.API.CreateGarage(tb.Context(), &tenantv1.Garage{Name: "Blackbox Trial Garage"})
+	if err != nil {
+		tb.Fatalf("create the first garage of %s: %v", owner.Email, err)
+	}
+
+	return garage
+}
+
+// NewTrialOwner registers a verified owner and creates their first garage: an
+// owner on the trial plan.
+func NewTrialOwner(tb testing.TB, label string) (*Actor, *tenantv1.Garage) {
+	tb.Helper()
+
+	owner := NewVerifiedOwner(tb, label)
+
+	return owner, StartTrial(tb, owner)
 }
 
 // Owner returns a verified owner on any target: a fresh one when the

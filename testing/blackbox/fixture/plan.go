@@ -142,6 +142,8 @@ func SwitchPlanByID(tb testing.TB, owner *Actor, planID, planName string) *licen
 
 	ctx := tb.Context()
 
+	ensureSubscription(tb, owner)
+
 	request, err := owner.API.CreatePlanPaymentRequest(ctx, planID, licensev1.PlanPaymentKind_PLAN_PAYMENT_KIND_CHANGE)
 	if err != nil {
 		tb.Fatalf("create plan payment request for %q: %v", planName, err)
@@ -164,6 +166,24 @@ func SwitchPlanByID(tb testing.TB, owner *Actor, planID, planName string) *licen
 	}
 
 	return sub
+}
+
+// ensureSubscription gives an owner who has none their trial by creating their
+// first garage: an owner has no subscription before it, so there would be
+// nothing to switch.
+func ensureSubscription(tb testing.TB, owner *Actor) {
+	tb.Helper()
+
+	_, err := owner.API.MySubscription(tb.Context())
+	if apiErr := client.AsAPIError(err); apiErr != nil && apiErr.Status == http.StatusNotFound && apiErr.Code == "SUBSCRIPTION_NOT_FOUND" {
+		StartTrial(tb, owner)
+
+		return
+	}
+
+	if err != nil {
+		tb.Fatalf("read the subscription of %s: %v", owner.Email, err)
+	}
 }
 
 func preProvisionedAdmin(tb testing.TB, cfg env.Config) *Actor {

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -19,7 +20,6 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
 	"github.com/viettechno/vietgara-backend/internal/platform/auth"
-	"github.com/viettechno/vietgara-backend/internal/platform/outbox"
 )
 
 func reason(err error) string {
@@ -57,10 +57,6 @@ func TestPoliciesAndWiring(t *testing.T) {
 	assert.True(t, p[licensev1.LicenseService_ListPlans_FullMethodName].AllowUnverified)
 
 	_, e := newServer()
-	d := outbox.NewDispatcher()
-	handler.Subscribe(d, outbox.NewProcessor(nil, nil), e.Subscriptions)
-	assert.Len(t, d.Handlers("user.email_verified"), 1)
-
 	e.Store.Owners["g-1"] = "owner"
 	l, err := handler.NewEnforcement(e.Entitlements).License(t.Context(), "g-1")
 	require.NoError(t, err)
@@ -87,6 +83,13 @@ func TestLicenseService(t *testing.T) {
 	assert.Equal(t, []licensev1.Feature{
 		licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES, licensev1.Feature_FEATURE_BOOKING,
 	}, plans.GetData()[0].GetFeatures())
+
+	// No subscription until the owner's first garage starts the trial.
+	_, err = srv.GetMySubscription(ctx, &licensev1.GetMySubscriptionRequest{})
+	assert.Equal(t, "SUBSCRIPTION_NOT_FOUND", reason(err))
+	assert.Equal(t, codes.NotFound, status.Code(err))
+
+	require.NoError(t, e.StartTrial(ctx, "owner"))
 
 	sub, err := srv.GetMySubscription(ctx, &licensev1.GetMySubscriptionRequest{})
 	require.NoError(t, err)
@@ -160,6 +163,49 @@ func TestLicenseService(t *testing.T) {
 	e.Store.Fail["subs.find"] = assert.AnError
 	_, err = srv.GetMySubscription(ctx, &licensev1.GetMySubscriptionRequest{})
 	require.Error(t, err)
+}
+
+func TestGarageEntitlementsShowThePlan(t *testing.T) {
+	t.Parallel()
+
+	srv, e := newServer()
+	ctx := as(t, "owner")
+	e.Store.Owners["g-1"] = "owner"
+
+	// No subscription until the owner's first garage starts the trial.
+	_, err := srv.GetGarageEntitlements(ctx, &licensev1.GetGarageEntitlementsRequest{GarageId: "g-1"})
+	assert.Equal(t, "SUBSCRIPTION_NOT_FOUND", reason(err))
+	assert.Equal(t, codes.NotFound, status.Code(err))
+
+	require.NoError(t, e.StartTrial(ctx, "owner"))
+	e.Store.Garages["owner"], e.Store.Staff["owner"] = 1, 3
+
+	// A member (not the owner) sees the plan and cannot change it.
+	member := access.WithAccess(ctx, &access.Access{GarageID: "g-1", UserID: "member", OwnerUserID: "owner"})
+
+	got, err := srv.GetGarageEntitlements(member, &licensev1.GetGarageEntitlementsRequest{GarageId: "g-1"})
+	require.NoError(t, err)
+
+	view := got.GetEntitlements()
+	assert.Equal(t, "g-1", view.GetGarageId())
+	assert.Equal(t, "trial", view.GetPlanCode())
+	assert.Equal(t, "Trial", view.GetPlanName())
+	assert.Equal(t, licensev1.SubscriptionStatus_SUBSCRIPTION_STATUS_TRIAL, view.GetStatus())
+	assert.NotNil(t, view.GetTrialEndAt())
+	assert.NotNil(t, view.GetCurrentPeriodEnd())
+	assert.EqualValues(t, 5, view.GetLimits().GetMaxStaff())
+	assert.EqualValues(t, 3, view.GetUsage().GetStaff())
+	assert.EqualValues(t, 1, view.GetUsage().GetGarages())
+	assert.Len(t, view.GetFeatures(), 4)
+	assert.False(t, view.GetReadOnly())
+	assert.False(t, view.GetCanChangePlan())
+
+	// The owner may change it.
+	owner := access.WithAccess(ctx, &access.Access{GarageID: "g-1", UserID: "owner", OwnerUserID: "owner", Owner: true})
+
+	got, err = srv.GetGarageEntitlements(owner, &licensev1.GetGarageEntitlementsRequest{GarageId: "g-1"})
+	require.NoError(t, err)
+	assert.True(t, got.GetEntitlements().GetCanChangePlan())
 }
 
 // The included list is output only: an old client that sends it without a mask
@@ -285,7 +331,7 @@ func TestLicenseAdminService(t *testing.T) {
 	assert.Len(t, all.GetData(), 6)
 	assert.Len(t, all.GetFeatureCatalogue(), 4)
 
-	require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "user-1"))
+	require.NoError(t, e.StartTrial(ctx, "user-1"))
 	e.Store.Emails["user-1"] = "owner@example.com"
 
 	list, err := srv.ListSubscriptions(ctx, &licensev1.ListSubscriptionsRequest{Query: "owner", PageSize: 500})
@@ -325,8 +371,7 @@ func TestPaymentReviewHandlers(t *testing.T) {
 	owner, admin := as(t, "owner"), as(t, "admin")
 	e.Store.Owners["g-1"] = "owner"
 
-	_, err := srv.GetMySubscription(owner, &licensev1.GetMySubscriptionRequest{})
-	require.NoError(t, err)
+	require.NoError(t, e.StartTrial(owner, "owner"))
 
 	created, err := srv.CreatePlanPaymentRequest(owner, &licensev1.CreatePlanPaymentRequestRequest{
 		PlanId: "p-pro", Kind: licensev1.PlanPaymentKind_PLAN_PAYMENT_KIND_CHANGE,
@@ -438,7 +483,7 @@ func TestPlanTrialDaysAndCountedKinds(t *testing.T) {
 
 	// The terms of a plan with subscribers are locked; its name is not.
 	owner := as(t, "user-1")
-	require.NoError(t, e.Subscriptions.EnsureTrial(owner, "user-1"))
+	require.NoError(t, e.StartTrial(owner, "user-1"))
 
 	quote, err := srv.CreatePlanPaymentRequest(owner, &licensev1.CreatePlanPaymentRequestRequest{
 		PlanId: "p-pro", Kind: licensev1.PlanPaymentKind_PLAN_PAYMENT_KIND_CHANGE,
@@ -490,7 +535,7 @@ func TestCreditExpiryCashAndSupportContact(t *testing.T) {
 	assert.Equal(t, "help@vietgara.vn", instructions.GetInstructions().GetSupportEmail())
 	assert.Equal(t, "0900000001", instructions.GetInstructions().GetSupportZalo())
 
-	require.NoError(t, e.Subscriptions.EnsureTrial(owner, "user-1"))
+	require.NoError(t, e.StartTrial(owner, "user-1"))
 
 	created, err := srv.CreatePlanPaymentRequest(owner, &licensev1.CreatePlanPaymentRequestRequest{
 		PlanId: "p-pro", Kind: licensev1.PlanPaymentKind_PLAN_PAYMENT_KIND_CHANGE,

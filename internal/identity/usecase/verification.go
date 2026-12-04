@@ -33,8 +33,9 @@ func (uc *IdentityUseCase) SendEmailVerificationOTP(ctx context.Context, userID 
 }
 
 // VerifyEmail confirms the signed-in user's e-mail with the OTP,
-// publishes user.email_verified (default roles and trial follow), and
-// rotates the session so the new access token is marked verified.
+// publishes user.email_verified (the default roles follow; the trial starts
+// with the first garage, not here), and rotates the session so the new access
+// token is marked verified.
 func (uc *IdentityUseCase) VerifyEmail(ctx context.Context, userID, code, refreshToken string) (*Session, error) {
 	user, err := uc.findUser(ctx, userID)
 	if err != nil {

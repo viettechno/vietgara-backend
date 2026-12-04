@@ -51,8 +51,8 @@ func TestAdminSetsTheTrialLength(t *testing.T) {
 		require.NoError(t, restoreErr)
 	})
 
-	// The trial of a new owner starts when the subscription is first read.
-	early := fixture.NewVerifiedOwner(t, "lic-trial-early")
+	// The trial of a new owner starts with their first garage.
+	early, _ := fixture.NewTrialOwner(t, "lic-trial-early")
 
 	earlyBefore, err := early.API.MySubscription(ctx)
 	require.NoError(t, err)
@@ -60,7 +60,7 @@ func TestAdminSetsTheTrialLength(t *testing.T) {
 	_, err = admin.API.UpdatePlan(ctx, trial.GetId(), &licensev1.Plan{TrialDays: 14}, "trial_days")
 	require.NoError(t, err)
 
-	late := fixture.NewVerifiedOwner(t, "lic-trial-late")
+	late, _ := fixture.NewTrialOwner(t, "lic-trial-late")
 
 	lateSub, err := late.API.MySubscription(ctx)
 	require.NoError(t, err)

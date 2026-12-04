@@ -460,7 +460,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	customerPortalSrv := buildCustomerPortal(tx, identityUC, customerRepo, vehicleUC, garages, customerLinks)
 
 	// Events: Kafka when brokers are configured, otherwise in-process.
-	if err := wireEvents(app, pool, tx, tenantUC, license, inventory, repairOrder, notification, receivable, booking); err != nil {
+	if err := wireEvents(app, pool, tx, tenantUC, inventory, repairOrder, notification, receivable, booking); err != nil {
 		return nil, err
 	}
 
@@ -581,7 +581,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 // dispatcher) and subscribes the module consumers.
 func wireEvents(
 	app *application, pool *platformdb.Pool, tx *platformdb.TxManager, tenantUC *tenantUsecase.TenantUseCase,
-	license *licenseModule, inventory *inventoryModule, repairOrder *repairOrderModule, notification *notificationModule,
+	inventory *inventoryModule, repairOrder *repairOrderModule, notification *notificationModule,
 	receivable *receivableModule, booking *bookingModule,
 ) error {
 	processor := outbox.NewProcessor(pool, tx)
@@ -593,7 +593,6 @@ func wireEvents(
 
 		dispatcher := outbox.NewDispatcher()
 		tenantHandler.Subscribe(dispatcher, processor, tenantUC)
-		licenseHandler.Subscribe(dispatcher, processor, license.subscriptions)
 		inventoryHandler.Subscribe(dispatcher, processor, inventory.uc)
 		repairorderHandler.Subscribe(dispatcher, processor, repairOrder.uc)
 		notificationHandler.Subscribe(dispatcher, processor, notification.uc)
@@ -616,7 +615,6 @@ func wireEvents(
 
 	consumer := kafka.NewConsumer(brokers, envOr("KAFKA_CONSUMER_GROUP", "vietgara-backend"), prefix)
 	tenantHandler.Subscribe(consumer, processor, tenantUC)
-	licenseHandler.Subscribe(consumer, processor, license.subscriptions)
 	inventoryHandler.Subscribe(consumer, processor, inventory.uc)
 	repairorderHandler.Subscribe(consumer, processor, repairOrder.uc)
 	notificationHandler.Subscribe(consumer, processor, notification.uc)

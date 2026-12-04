@@ -196,6 +196,7 @@ func TestOnlyCountedKindsUseTheDailyLimit(t *testing.T) {
 	trial.MaxTransactionsPerDay = 1
 	trial.CountedKinds = []domain.TransactionKind{domain.TransactionRepairOrder}
 	require.NoError(t, e.Store.Plans().Update(ctx, trial))
+	require.NoError(t, e.StartTrial(ctx, "owner"))
 
 	for range 3 {
 		require.NoError(t, consume(ctx, e, "owner", "quote"), "quotes are not counted")
@@ -240,6 +241,8 @@ func TestReleaseGivesTheDayBack(t *testing.T) {
 	trial.MaxTransactionsPerDay = 2
 	trial.CountedKinds = []domain.TransactionKind{domain.TransactionRepairOrder}
 	require.NoError(t, e.Store.Plans().Update(ctx, trial))
+	require.NoError(t, e.StartTrial(ctx, "owner"))
+	require.NoError(t, e.StartTrial(ctx, "other"))
 
 	today := func() int {
 		usage, err := e.Subscriptions.Usage(ctx, "owner")
@@ -303,6 +306,7 @@ func TestReleaseKeepsTheDayItWasCountedOn(t *testing.T) {
 	trial.MaxTransactionsPerDay = 5
 	trial.CountedKinds = []domain.TransactionKind{domain.TransactionRepairOrder}
 	require.NoError(t, e.Store.Plans().Update(ctx, trial))
+	require.NoError(t, e.StartTrial(ctx, "owner"))
 
 	e.Now = time.Date(2026, 11, 1, 16, 59, 59, 0, time.UTC) // 23:59:59 on 1 Nov in Vietnam
 	release, err := e.Entitlements.ConsumeTransaction(ctx, "owner", "repair_order")
@@ -386,7 +390,7 @@ func TestTrialLengthFollowsTheTrialPlan(t *testing.T) {
 	ctx := t.Context()
 	e := licensetest.NewEnv()
 
-	require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "early"))
+	require.NoError(t, e.StartTrial(ctx, "early"))
 
 	early, _, err := e.Subscriptions.GetMine(ctx, "early")
 	require.NoError(t, err)
@@ -395,7 +399,7 @@ func TestTrialLengthFollowsTheTrialPlan(t *testing.T) {
 	_, err = e.Subscriptions.UpdatePlan(ctx, "p-trial", usecase.PlanFields{TrialDays: new(14)})
 	require.NoError(t, err)
 
-	require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "late"))
+	require.NoError(t, e.StartTrial(ctx, "late"))
 
 	late, _, err := e.Subscriptions.GetMine(ctx, "late")
 	require.NoError(t, err)
@@ -473,7 +477,7 @@ func TestStaleCachedEntitlementsAreReloaded(t *testing.T) {
 
 	ctx := t.Context()
 	e := licensetest.NewEnv()
-	require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "owner"))
+	require.NoError(t, e.StartTrial(ctx, "owner"))
 
 	require.NoError(t, e.Cache.Set(ctx, &domain.Entitlements{UserID: "owner", Status: domain.StatusTrial, MaxTransactionsPerDay: 1}))
 
@@ -489,8 +493,8 @@ func TestEditingAPlanRefreshesItsSubscribersCache(t *testing.T) {
 
 	ctx := t.Context()
 	e := licensetest.NewEnv()
-	require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "owner"))
-	require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "other"))
+	require.NoError(t, e.StartTrial(ctx, "owner"))
+	require.NoError(t, e.StartTrial(ctx, "other"))
 
 	// Warm the cache: the trial plan counts every kind.
 	got, err := e.Entitlements.Get(ctx, "owner")

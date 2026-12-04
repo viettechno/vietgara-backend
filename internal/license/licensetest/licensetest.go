@@ -17,6 +17,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/license/usecase"
 	"github.com/viettechno/vietgara-backend/internal/platform/audit"
 	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
+	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
 // Store fakes plans, subscriptions and entitlements.
@@ -356,7 +357,7 @@ func (s *Store) OwnerUsage(_ context.Context, owner string) (int, int, error) {
 func (s *Store) GarageOwner(_ context.Context, garageID string) (string, error) {
 	owner, ok := s.Owners[garageID]
 	if !ok {
-		return "", domain.ErrSubscriptionNotFound
+		return "", apperror.New(apperror.CodeNotFound, "garage not found")
 	}
 
 	return owner, nil
@@ -436,6 +437,13 @@ func NewEnv() *Env {
 	e.Expiry = usecase.NewExpiryJob(e.Store, e.Store, e.Cache, e.Store, e.Store, clock, usecase.WithGracePeriod(domain.GracePeriod))
 
 	return e
+}
+
+// StartTrial starts the trial of userID, as creating their first garage does.
+func (e *Env) StartTrial(ctx context.Context, userID string) error {
+	_, err := e.Subscriptions.StartTrial(ctx, userID)
+
+	return err
 }
 
 // CreateRequest implements usecase.PaymentRepository: one open request per

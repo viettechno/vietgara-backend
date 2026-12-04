@@ -20,12 +20,11 @@ import (
 
 // licenseModule is the wired License Management module.
 type licenseModule struct {
-	server        *licenseHandler.Server
-	enforcement   *licenseHandler.Enforcement
-	subscriptions *licenseUsecase.SubscriptionUseCase
-	entitlements  *licenseUsecase.EntitlementUseCase
-	payments      *licenseUsecase.PaymentUseCase
-	expiryJob     *licenseUsecase.ExpiryJob
+	server       *licenseHandler.Server
+	enforcement  *licenseHandler.Enforcement
+	entitlements *licenseUsecase.EntitlementUseCase
+	payments     *licenseUsecase.PaymentUseCase
+	expiryJob    *licenseUsecase.ExpiryJob
 }
 
 func buildLicense(
@@ -65,12 +64,11 @@ func buildLicense(
 	})
 
 	return &licenseModule{
-		server:        licenseHandler.NewServer(subscriptions, entitlements, payments),
-		enforcement:   licenseHandler.NewEnforcement(entitlements),
-		subscriptions: subscriptions,
-		entitlements:  entitlements,
-		payments:      payments,
-		expiryJob:     licenseUsecase.NewExpiryJob(subscriptionRepo, events, cache, subscriptionRepo, tx),
+		server:       licenseHandler.NewServer(subscriptions, entitlements, payments),
+		enforcement:  licenseHandler.NewEnforcement(entitlements),
+		entitlements: entitlements,
+		payments:     payments,
+		expiryJob:    licenseUsecase.NewExpiryJob(subscriptionRepo, events, cache, subscriptionRepo, tx),
 	}
 }
 

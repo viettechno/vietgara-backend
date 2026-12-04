@@ -12,7 +12,7 @@ import (
 
 // EventUserEmailVerified is published once a user's e-mail is
 // verified (by OTP, password reset, or Google); the Tenant module creates
-// the owner's default roles and the License module starts the trial.
+// the owner's default roles. The trial starts later, with the first garage.
 const EventUserEmailVerified = "user.email_verified"
 
 // UserRepository is implemented by

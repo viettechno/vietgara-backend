@@ -63,28 +63,26 @@ func (uc *EntitlementUseCase) Get(ctx context.Context, userID string) (*domain.E
 	return e, nil
 }
 
-// ForGarage returns the entitlements of the garage's owner, starting the
-// owner's trial if they have no subscription yet.
-func (uc *EntitlementUseCase) ForGarage(ctx context.Context, garageID string) (*domain.Entitlements, error) {
+// GaragePlan is the garage's plan as its members see it (the owner's
+// subscription) with the owner's current usage; domain.ErrSubscriptionNotFound
+// when the owner has none. The caller leaves out what concerns payment.
+func (uc *EntitlementUseCase) GaragePlan(ctx context.Context, garageID string) (*domain.Subscription, Usage, error) {
 	owner, err := uc.garageOwner(ctx, garageID)
 	if err != nil {
-		return nil, err
+		return nil, Usage{}, err
 	}
 
-	return uc.getOrStartTrial(ctx, owner)
-}
-
-func (uc *EntitlementUseCase) getOrStartTrial(ctx context.Context, userID string) (*domain.Entitlements, error) {
-	e, err := uc.Get(ctx, userID)
-	if err == nil || !errors.Is(err, domain.ErrSubscriptionNotFound) {
-		return e, err
+	sub, err := uc.subscriptions.FindByUserID(ctx, owner)
+	if err != nil {
+		return nil, Usage{}, toAppError("get subscription", err)
 	}
 
-	if err := uc.trials.EnsureTrial(ctx, userID); err != nil {
-		return nil, err
+	usage, err := uc.trials.Usage(ctx, owner)
+	if err != nil {
+		return nil, Usage{}, err
 	}
 
-	return uc.Get(ctx, userID)
+	return sub, usage, nil
 }
 
 // Invalidate drops the owner's cache entry.
@@ -147,9 +145,28 @@ func (uc *EntitlementUseCase) License(ctx context.Context, garageID string) (mid
 
 // CheckLimit refuses a new garage or staff member once current usage
 // reached the owner's plan limit (the Tenant module's LimitChecker, through
-// an adapter in cmd/server).
+// an adapter in cmd/server). An owner without an active garage starts their
+// trial here when the new thing is a garage, in the transaction that creates
+// it (FR-LIC-01); an owner who has a subscription keeps it. They cannot have
+// staff before a garage.
 func (uc *EntitlementUseCase) CheckLimit(ctx context.Context, ownerID string, limitType domain.LimitType, current int) error {
-	e, err := uc.getOrStartTrial(ctx, ownerID)
+	var (
+		e   *domain.Entitlements
+		err error
+	)
+
+	if limitType == domain.LimitGarages && current == 0 {
+		// Not through the cache: the transaction may still roll back, and an
+		// entry may outlive a subscription that migration 114 deleted.
+		var sub *domain.Subscription
+
+		if sub, err = uc.trials.StartTrial(ctx, ownerID); err == nil {
+			e = domain.NewEntitlements(sub)
+		}
+	} else {
+		e, err = uc.Get(ctx, ownerID)
+	}
+
 	if err != nil {
 		return err
 	}
@@ -185,7 +202,7 @@ const releaseTimeout = 3 * time.Second
 // it is best effort, logs a failure and never hides the error that caused it.
 // Calling it twice gives the count back once. release is never nil.
 func (uc *EntitlementUseCase) ConsumeTransaction(ctx context.Context, ownerID, kind string) (release func(context.Context), err error) {
-	e, err := uc.getOrStartTrial(ctx, ownerID)
+	e, err := uc.Get(ctx, ownerID)
 	if err != nil {
 		return nil, err
 	}

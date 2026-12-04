@@ -21,7 +21,7 @@ func TestAdminFindAndExtendSubscription(t *testing.T) {
 	admin := fixture.PlatformAdmin(t)
 
 	// Create an owner with trial
-	owner := fixture.NewVerifiedOwner(t, "lic-extend-owner")
+	owner, _ := fixture.NewTrialOwner(t, "lic-extend-owner")
 	subBefore, err := owner.API.MySubscription(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, licensev1.SubscriptionStatus_SUBSCRIPTION_STATUS_TRIAL, subBefore.GetStatus())

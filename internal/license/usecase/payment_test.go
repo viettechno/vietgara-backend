@@ -25,7 +25,7 @@ func trialOwner(t *testing.T) *licensetest.Env {
 	t.Helper()
 
 	e := licensetest.NewEnv()
-	require.NoError(t, e.Subscriptions.EnsureTrial(t.Context(), "user-1"))
+	require.NoError(t, e.StartTrial(t.Context(), "user-1"))
 
 	return e
 }
@@ -259,7 +259,7 @@ func TestPlatformSettings(t *testing.T) {
 	assert.NotEmpty(t, qr)
 
 	t.Run("a quote carries the details as of its creation", func(t *testing.T) {
-		require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "user-1"))
+		require.NoError(t, e.StartTrial(ctx, "user-1"))
 
 		v, err := e.Payments.Start(ctx, "user-1", "p-pro", domain.PaymentChange)
 		require.NoError(t, err)

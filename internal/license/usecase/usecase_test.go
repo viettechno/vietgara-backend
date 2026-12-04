@@ -2,7 +2,6 @@ package usecase_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -16,7 +15,6 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
 	"github.com/viettechno/vietgara-backend/internal/platform/feature"
-	"github.com/viettechno/vietgara-backend/internal/platform/outbox"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -33,32 +31,104 @@ func requireReason(t *testing.T, err error, reason string) {
 
 //go:fix inline
 
-func TestTrialStart(t *testing.T) {
+func TestTrialStartsWithTheFirstGarage(t *testing.T) {
 	t.Parallel()
 
 	e := licensetest.NewEnv()
 	ctx := t.Context()
 
-	data, _ := json.Marshal(map[string]string{"user_id": "user-1"})
-	require.NoError(t, e.Subscriptions.HandleUserEmailVerified(ctx, outbox.Event{Data: data}))
-	require.NoError(t, e.Subscriptions.HandleUserEmailVerified(ctx, outbox.Event{Data: data}), "idempotent")
-	require.NoError(t, e.Subscriptions.HandleUserEmailVerified(ctx, outbox.Event{Data: []byte("{}")}))
+	// Reading starts nothing: an owner without a garage has no subscription.
+	_, _, err := e.Subscriptions.GetMine(ctx, "user-1")
+	requireReason(t, err, domain.ReasonNoSubscription)
+	assert.NotContains(t, e.Store.Events, usecase.EventEntitlementUpdated)
+
+	// The first garage's limit check starts the trial.
+	require.NoError(t, e.Entitlements.CheckLimit(ctx, "user-1", domain.LimitGarages, 0))
+
+	// The entitlements are not cached while the garage's transaction is open:
+	// were it rolled back, the cache would hold a trial that does not exist.
+	cached, err := e.Cache.Get(ctx, "user-1")
+	require.NoError(t, err)
+	assert.Nil(t, cached)
 
 	sub, usage, err := e.Subscriptions.GetMine(ctx, "user-1")
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusTrial, sub.Status)
+	assert.Equal(t, e.Now.Add(trialLength), sub.CurrentPeriodEnd)
 	assert.Equal(t, usecase.Usage{}, usage)
 	assert.Contains(t, e.Store.Events, usecase.EventEntitlementUpdated)
+
+	// A second garage keeps the subscription (the trial is not restarted),
+	// and the plan limit applies.
+	e.Now = e.Now.Add(24 * time.Hour)
+	requireReason(t, e.Entitlements.CheckLimit(ctx, "user-1", domain.LimitGarages, 1), domain.ReasonPlanLimitReached)
+
+	again, _, err := e.Subscriptions.GetMine(ctx, "user-1")
+	require.NoError(t, err)
+	assert.Equal(t, sub.ID, again.ID)
+	assert.Equal(t, sub.CurrentPeriodEnd, again.CurrentPeriodEnd)
 
 	plans, err := e.Subscriptions.ListPlans(ctx)
 	require.NoError(t, err)
 	require.Len(t, plans, 2)
 	assert.Equal(t, "starter", plans[0].Code)
+}
 
-	// GetMine starts the trial of an owner without a subscription.
-	sub, _, err = e.Subscriptions.GetMine(ctx, "user-new")
+// A cache entry that outlived the subscription (migration 114 deletes trials
+// that were never used) does not stop the first garage from starting the trial.
+func TestFirstGarageStartsTheTrialDespiteAStaleCacheEntry(t *testing.T) {
+	t.Parallel()
+
+	e := licensetest.NewEnv()
+	ctx := t.Context()
+
+	require.NoError(t, e.Cache.Set(ctx, &domain.Entitlements{UserID: "ghost", Status: domain.StatusTrial, PlanCode: "trial", MaxGarages: 1}))
+
+	require.NoError(t, e.Entitlements.CheckLimit(ctx, "ghost", domain.LimitGarages, 0))
+
+	sub, _, err := e.Subscriptions.GetMine(ctx, "ghost")
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusTrial, sub.Status)
+}
+
+func TestNoTrialWithoutAGarage(t *testing.T) {
+	t.Parallel()
+
+	e := licensetest.NewEnv()
+	ctx := t.Context()
+
+	// Staff and documents need a garage, which needs a subscription.
+	requireReason(t, e.Entitlements.CheckLimit(ctx, "user-1", domain.LimitStaff, 0), domain.ReasonNoSubscription)
+	requireReason(t, consume(ctx, e, "user-1", "quote"), domain.ReasonNoSubscription)
+
+	_, err := e.Payments.Start(ctx, "user-1", "p-pro", domain.PaymentChange)
+	requireReason(t, err, domain.ReasonNoSubscription)
+
+	_, _, err = e.Subscriptions.GetMine(ctx, "user-1")
+	requireReason(t, err, domain.ReasonNoSubscription)
+}
+
+func TestGaragePlan(t *testing.T) {
+	t.Parallel()
+
+	e := licensetest.NewEnv()
+	ctx := t.Context()
+	e.Store.Owners["g-1"] = "owner"
+
+	_, _, err := e.Entitlements.GaragePlan(ctx, "g-1")
+	requireReason(t, err, domain.ReasonNoSubscription)
+
+	_, _, err = e.Entitlements.GaragePlan(ctx, "unknown-garage")
+	requireReason(t, err, apperror.ReasonNotFound)
+
+	require.NoError(t, e.StartTrial(ctx, "owner"))
+	e.Store.Garages["owner"], e.Store.Staff["owner"] = 1, 2
+
+	sub, usage, err := e.Entitlements.GaragePlan(ctx, "g-1")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusTrial, sub.Status)
+	assert.Equal(t, "trial", sub.Plan.Code)
+	assert.Equal(t, usecase.Usage{Garages: 1, Staff: 2}, usage)
 }
 
 // The day boundary of the daily limit (E2E-QUO-012, E2E-BIL-010). A day is a
@@ -69,6 +139,7 @@ func TestDailyLimitFollowsTheVietnameseDay(t *testing.T) {
 
 	e := licensetest.NewEnv()
 	ctx := t.Context()
+	require.NoError(t, e.StartTrial(ctx, "owner"))
 
 	consume := func(at time.Time) error {
 		e.Now = at
@@ -100,8 +171,8 @@ func TestSubscriptionFailures(t *testing.T) {
 	ctx := t.Context()
 
 	for op, call := range map[string]func(e *licensetest.Env) error{
-		"plans.code":  func(e *licensetest.Env) error { return e.Subscriptions.EnsureTrial(ctx, "a") },
-		"subs.create": func(e *licensetest.Env) error { return e.Subscriptions.EnsureTrial(ctx, "a") },
+		"plans.code":  func(e *licensetest.Env) error { return e.StartTrial(ctx, "a") },
+		"subs.create": func(e *licensetest.Env) error { return e.StartTrial(ctx, "a") },
 		"plans.list": func(e *licensetest.Env) error {
 			_, err := e.Subscriptions.ListPlans(ctx)
 			return err
@@ -117,7 +188,7 @@ func TestSubscriptionFailures(t *testing.T) {
 	} {
 		e := licensetest.NewEnv()
 		if op != "plans.code" && op != "subs.create" && op != "subs.find" {
-			require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "a"))
+			require.NoError(t, e.StartTrial(ctx, "a"))
 		}
 
 		e.Store.Fail[op] = errBoom
@@ -132,8 +203,13 @@ func TestEntitlements(t *testing.T) {
 	ctx := t.Context()
 	e.Store.Owners["g-1"] = "owner"
 
-	got, err := e.Entitlements.ForGarage(ctx, "g-1")
-	require.NoError(t, err, "starts the owner's trial")
+	_, err := e.Entitlements.Get(ctx, "owner")
+	requireReason(t, err, domain.ReasonNoSubscription)
+
+	require.NoError(t, e.StartTrial(ctx, "owner"))
+
+	got, err := e.Entitlements.Get(ctx, "owner")
+	require.NoError(t, err)
 	assert.Equal(t, domain.StatusTrial, got.Status)
 
 	cached, err := e.Entitlements.Get(ctx, "owner")
@@ -147,7 +223,7 @@ func TestEntitlements(t *testing.T) {
 	require.NoError(t, e.Entitlements.CheckLimit(ctx, "owner", domain.LimitGarages, 0))
 	requireReason(t, e.Entitlements.CheckLimit(ctx, "owner", domain.LimitGarages, 1), domain.ReasonPlanLimitReached)
 	requireReason(t, e.Entitlements.CheckLimit(ctx, "owner", "max_bays", 0), apperror.ReasonInternal)
-	require.NoError(t, e.Entitlements.CheckLimit(ctx, "other", domain.LimitStaff, 0), "starts the trial")
+	require.NoError(t, e.Entitlements.CheckLimit(ctx, "other", domain.LimitGarages, 0), "starts the trial")
 
 	require.NoError(t, consume(ctx, e, "owner", "quote"))
 	require.NoError(t, consume(ctx, e, "owner", "quote"))
@@ -160,8 +236,8 @@ func TestEntitlements(t *testing.T) {
 	require.NoError(t, e.Entitlements.Invalidate(ctx, "owner"))
 
 	_, err = e.Entitlements.Get(ctx, "nobody")
-	requireReason(t, err, apperror.ReasonNotFound)
-	_, err = e.Entitlements.ForGarage(ctx, "unknown-garage")
+	requireReason(t, err, domain.ReasonNoSubscription)
+	_, _, err = e.Entitlements.GaragePlan(ctx, "unknown-garage")
 	requireReason(t, err, apperror.ReasonNotFound)
 	_, err = e.Entitlements.HasFeature(ctx, "unknown-garage", feature.Reports)
 	requireReason(t, err, apperror.ReasonNotFound)
@@ -186,7 +262,7 @@ func TestLicense(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, has, "no subscription yet: nothing is excluded")
 
-	require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "owner"))
+	require.NoError(t, e.StartTrial(ctx, "owner"))
 
 	// The authorized access in the context names the owner.
 	actx := access.WithAccess(ctx, &access.Access{GarageID: "g-2", OwnerUserID: "owner"})
@@ -269,7 +345,7 @@ func TestExpiryJobAnnouncesALapse(t *testing.T) {
 
 	lapsed := func() *licensetest.Env {
 		e := licensetest.NewEnv()
-		require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "a"))
+		require.NoError(t, e.StartTrial(ctx, "a"))
 		e.Now = e.Now.Add(trialLength + time.Hour)
 
 		return e
@@ -291,7 +367,7 @@ func TestExpiryJob(t *testing.T) {
 
 	e := licensetest.NewEnv()
 	ctx := t.Context()
-	require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "a"))
+	require.NoError(t, e.StartTrial(ctx, "a"))
 
 	e.Now = e.Now.Add(trialLength - 6*24*time.Hour)
 	require.NoError(t, e.Expiry.Run(ctx))
@@ -365,7 +441,7 @@ func TestAdmin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, all, 5)
 
-	require.NoError(t, e.Subscriptions.EnsureTrial(ctx, "user-1"))
+	require.NoError(t, e.StartTrial(ctx, "user-1"))
 	e.Store.Emails["user-1"] = "owner@example.com"
 
 	page, err := e.Subscriptions.ListSubscriptions(ctx, usecase.SubscriptionFilter{Query: "owner", Page: 1, PageSize: 20})
@@ -380,7 +456,7 @@ func TestAdmin(t *testing.T) {
 	_, err = e.Subscriptions.ExtendSubscription(ctx, extended.ID, 0)
 	requireReason(t, err, apperror.ReasonValidation)
 	_, err = e.Subscriptions.ExtendSubscription(ctx, "missing", 1)
-	requireReason(t, err, apperror.ReasonNotFound)
+	requireReason(t, err, domain.ReasonNoSubscription)
 
 	e.Store.Fail["plans.list"] = errBoom
 	_, err = e.Subscriptions.ListAllPlans(ctx)

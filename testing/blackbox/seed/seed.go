@@ -69,8 +69,9 @@ type Summary struct {
 }
 
 // Run creates the dataset platform admin, the owners referenced by garages
-// (applying any dataset plan through a payment request an admin approves),
-// and the garages. It preserves matching existing records and rejects
+// and the garages, applying an owner's dataset plan through a payment request
+// an admin approves once their first garage exists (an owner has no
+// subscription before it). It preserves matching existing records and rejects
 // same-name garages with different dataset values rather than silently
 // changing shared state.
 func Run(ctx context.Context, dataset *testdata.Dataset, apiClient API, mail Inbox, emailDomain, password, adminPassword string) (Summary, error) {
@@ -96,23 +97,25 @@ func Run(ctx context.Context, dataset *testdata.Dataset, apiClient API, mail Inb
 		return Summary{}, err
 	}
 
-	sessions, summary, err := seedOwners(ctx, apiClient, mail, adminAPI, owners, emailDomain, password)
+	sessions, summary, err := seedOwners(ctx, apiClient, mail, owners, emailDomain, password)
 	if err != nil {
 		return summary, err
 	}
 
-	garageSummary, err := seedGarages(ctx, apiClient, sessions, dataset.Garages)
-	if err != nil {
-		summary.CreatedGarages = garageSummary.CreatedGarages
-		summary.ExistingGarages = garageSummary.ExistingGarages
+	plans := make(map[string]ownerPlan, len(owners))
 
-		return summary, err
+	for _, user := range owners {
+		if user.Plan != "" {
+			plans[user.Key] = ownerPlan{code: user.Plan, payer: user.Name}
+		}
 	}
 
+	garageSummary, err := seedGarages(ctx, apiClient, adminAPI, sessions, plans, dataset.Garages)
 	summary.CreatedGarages = garageSummary.CreatedGarages
 	summary.ExistingGarages = garageSummary.ExistingGarages
+	summary.ChangedPlans = garageSummary.ChangedPlans
 
-	return summary, nil
+	return summary, err
 }
 
 // seedAdmin signs the dataset's first platform admin in, registering and
@@ -165,7 +168,6 @@ func seedOwners(
 	ctx context.Context,
 	apiClient API,
 	mail Inbox,
-	adminAPI API,
 	owners []testdata.User,
 	emailDomain, password string,
 ) (map[string]*identityv1.Session, Summary, error) {
@@ -191,19 +193,6 @@ func seedOwners(
 			summary.CreatedOwners++
 		} else {
 			summary.ExistingOwners++
-		}
-
-		if user.Plan != "" {
-			ownerAPI := apiClient.WithToken(session.GetAccessToken())
-
-			changed, err := ensurePlan(ctx, ownerAPI, adminAPI, user.Name, user.Plan)
-			if err != nil {
-				return nil, summary, fmt.Errorf("set plan for owner %q: %w", user.Key, err)
-			}
-
-			if changed {
-				summary.ChangedPlans++
-			}
 		}
 	}
 
@@ -312,13 +301,24 @@ func planMatches(plan *licensev1.Plan, planCode string) bool {
 	return strings.EqualFold(plan.GetCode(), planCode) || strings.EqualFold(plan.GetName(), planCode)
 }
 
+// ownerPlan is the dataset plan of an owner and the name that pays for it.
+type ownerPlan struct {
+	code, payer string
+}
+
+// seedGarages creates the garages and, after an owner's first one (which
+// starts their trial), moves the owner onto their dataset plan, so that their
+// later garages fit the plan.
 func seedGarages(
 	ctx context.Context,
-	apiClient API,
+	apiClient, adminAPI API,
 	sessions map[string]*identityv1.Session,
+	plans map[string]ownerPlan,
 	garages []testdata.Garage,
 ) (Summary, error) {
 	var summary Summary
+
+	planned := make(map[string]bool, len(plans))
 
 	for _, garage := range garages {
 		session := sessions[garage.Owner]
@@ -337,6 +337,19 @@ func seedGarages(
 			summary.CreatedGarages++
 		} else {
 			summary.ExistingGarages++
+		}
+
+		if plan, ok := plans[garage.Owner]; ok && !planned[garage.Owner] {
+			planned[garage.Owner] = true
+
+			changed, err := ensurePlan(ctx, ownerAPI, adminAPI, plan.payer, plan.code)
+			if err != nil {
+				return summary, fmt.Errorf("set plan for owner %q: %w", garage.Owner, err)
+			}
+
+			if changed {
+				summary.ChangedPlans++
+			}
 		}
 	}
 

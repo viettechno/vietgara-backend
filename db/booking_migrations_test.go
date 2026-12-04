@@ -40,11 +40,17 @@ func TestCustomerEmailMigrationRefusesDuplicates(t *testing.T) {
 		return exists
 	}
 
-	// The release before the rule: no index, so two customers can share an e-mail.
-	require.NoError(t, db.RollbackLastMigration(pg.SuperDSN(), MIGRATIONS_PATH))
+	// The release before the rule: no index, so two customers can share an e-mail
+	// (114 down, then 113 down).
+	const emailMigration = 113
+
+	for range MIGRATION_CURRENT_VERSION - emailMigration + 1 {
+		require.NoError(t, db.RollbackLastMigration(pg.SuperDSN(), MIGRATIONS_PATH))
+	}
+
 	version, _, err := db.GetMigrationVersion(pg.SuperDSN(), MIGRATIONS_PATH)
 	require.NoError(t, err)
-	require.Equal(t, uint(MIGRATION_CURRENT_VERSION-1), version)
+	require.Equal(t, uint(emailMigration-1), version)
 	require.False(t, indexExists())
 
 	exec(`INSERT INTO users (id, email, full_name) VALUES ($1, 'owner@x.test', 'Owner')`, owner)
@@ -70,7 +76,7 @@ func TestCustomerEmailMigrationRefusesDuplicates(t *testing.T) {
 	// A failed migration leaves the database dirty at its version: fix the data,
 	// mark the last good version and run it again.
 	exec(`UPDATE customers SET deleted_at = now() WHERE id = $1`, dupB)
-	require.NoError(t, db.ForceMigrationVersion(pg.SuperDSN(), MIGRATIONS_PATH, MIGRATION_CURRENT_VERSION-1))
+	require.NoError(t, db.ForceMigrationVersion(pg.SuperDSN(), MIGRATIONS_PATH, emailMigration-1))
 	require.NoError(t, db.RunMigrations(pg.SuperDSN(), MIGRATIONS_PATH))
 	assert.True(t, indexExists())
 
@@ -97,7 +103,7 @@ func TestBookingPermissionsReachTheExistingDefaultRoles(t *testing.T) {
 
 	// Back to the release before the permissions: 108 down, then the enum values
 	// stay (Postgres cannot drop them).
-	for range 6 {
+	for range 7 {
 		require.NoError(t, db.RollbackLastMigration(pg.SuperDSN(), MIGRATIONS_PATH))
 	}
 
@@ -145,7 +151,7 @@ func TestBookingPermissionsReachTheExistingDefaultRoles(t *testing.T) {
 	assert.Empty(t, permissions(roles[""]), "a custom role is not changed")
 
 	// Rolling the release back takes the grants away again.
-	for range 6 {
+	for range 7 {
 		require.NoError(t, db.RollbackLastMigration(pg.SuperDSN(), MIGRATIONS_PATH))
 	}
 

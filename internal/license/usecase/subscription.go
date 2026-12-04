@@ -2,13 +2,10 @@ package usecase
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 
 	"github.com/viettechno/vietgara-backend/internal/license/domain"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/audit"
-	"github.com/viettechno/vietgara-backend/internal/platform/outbox"
 )
 
 // Usage is what an owner currently uses of the plan limits.
@@ -54,45 +51,38 @@ func NewSubscriptionUseCase(deps SubscriptionDeps, opts ...Option) *Subscription
 	}
 }
 
-// EnsureTrial starts the 14-day trial of an owner (FR-LIC-01) unless they
-// already have a subscription. Idempotent: called when the owner's e-mail
-// is verified and whenever a limit is checked for an owner without one.
-func (uc *SubscriptionUseCase) EnsureTrial(ctx context.Context, userID string) error {
+// StartTrial starts the trial of an owner (FR-LIC-01) when they create their
+// first garage and returns the subscription. An owner who has one already
+// keeps it, and it is never deleted, so it also records that the trial was
+// used: a later garage gives no second trial. It runs in the transaction that
+// creates the garage.
+func (uc *SubscriptionUseCase) StartTrial(ctx context.Context, userID string) (*domain.Subscription, error) {
 	plan, err := uc.plans.FindByCode(ctx, domain.TrialPlanCode)
 	if err != nil {
-		return toAppError("find trial plan", err)
+		return nil, toAppError("find trial plan", err)
 	}
 
 	sub := domain.NewTrial(userID, plan, uc.opts.now().UTC())
 
 	inserted, err := uc.subscriptions.CreateIfAbsent(ctx, sub)
 	if err != nil {
-		return toAppError("create trial subscription", err)
+		return nil, toAppError("create trial subscription", err)
 	}
 
 	if !inserted {
-		return nil
+		existing, err := uc.subscriptions.FindByUserID(ctx, userID)
+		if err != nil {
+			return nil, toAppError("find subscription", err)
+		}
+
+		return existing, nil
 	}
 
 	if err := uc.sync.entitlementsChanged(ctx, sub); err != nil {
-		return toAppError("sync entitlements", err)
+		return nil, toAppError("sync entitlements", err)
 	}
 
-	return nil
-}
-
-// HandleUserEmailVerified is the user.email_verified consumer: every
-// verified owner starts a trial.
-func (uc *SubscriptionUseCase) HandleUserEmailVerified(ctx context.Context, event outbox.Event) error {
-	var payload struct {
-		UserID string `json:"user_id"`
-	}
-
-	if err := json.Unmarshal(event.Data, &payload); err != nil || payload.UserID == "" {
-		return nil //nolint:nilerr // a malformed event cannot succeed on retry: drop it
-	}
-
-	return uc.EnsureTrial(ctx, payload.UserID)
+	return sub, nil
 }
 
 // ListPlans returns the plans owners may choose, cheapest first.
@@ -105,18 +95,10 @@ func (uc *SubscriptionUseCase) ListPlans(ctx context.Context) ([]*domain.Plan, e
 	return plans, nil
 }
 
-// GetMine returns the owner's subscription (starting the trial if needed)
-// and current usage.
+// GetMine returns the owner's subscription and current usage;
+// domain.ErrSubscriptionNotFound until their first garage starts the trial.
 func (uc *SubscriptionUseCase) GetMine(ctx context.Context, userID string) (*domain.Subscription, Usage, error) {
 	sub, err := uc.subscriptions.FindByUserID(ctx, userID)
-	if errors.Is(err, domain.ErrSubscriptionNotFound) {
-		if err := uc.EnsureTrial(ctx, userID); err != nil {
-			return nil, Usage{}, err
-		}
-
-		sub, err = uc.subscriptions.FindByUserID(ctx, userID)
-	}
-
 	if err != nil {
 		return nil, Usage{}, toAppError("get subscription", err)
 	}

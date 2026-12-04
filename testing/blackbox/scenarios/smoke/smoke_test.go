@@ -32,10 +32,17 @@ func TestOwnerReadsUserGaragesAndSubscription(t *testing.T) {
 	assert.Equal(t, owner.Email, me.GetEmail())
 	assert.True(t, me.GetEmailVerified())
 
-	_, err = owner.API.ListGarages(t.Context())
+	garages, err := owner.API.ListGarages(t.Context())
 	require.NoError(t, err)
 
 	sub, err := owner.API.MySubscription(t.Context())
+	if len(garages) == 0 {
+		// The trial starts with the first garage: a fresh owner has no plan yet.
+		fixture.RequireAPIError(t, err, http.StatusNotFound, "SUBSCRIPTION_NOT_FOUND")
+
+		return
+	}
+
 	require.NoError(t, err)
-	assert.NotEmpty(t, sub.GetPlan().GetCode(), "every owner has a plan, a trial at least")
+	assert.NotEmpty(t, sub.GetPlan().GetCode(), "an owner with a garage has a plan, a trial at least")
 }

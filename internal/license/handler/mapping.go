@@ -208,16 +208,30 @@ func subscriptionToProto(s *domain.Subscription, usage *usecase.Usage) *licensev
 	return out
 }
 
-func entitlementsToProto(garageID string, e *domain.Entitlements) *licensev1.Entitlements {
-	return &licensev1.Entitlements{
+// entitlementsToProto is what a garage's members see of its plan: the
+// entitlements and the owner's subscription without payment details (no price,
+// credit or payment request) with the owner's usage.
+func entitlementsToProto(garageID string, s *domain.Subscription, usage usecase.Usage, canChangePlan bool) *licensev1.Entitlements {
+	e := domain.NewEntitlements(s)
+
+	out := &licensev1.Entitlements{
 		GarageId:         garageID,
 		Status:           statuses[e.Status],
 		PlanCode:         e.PlanCode,
+		PlanName:         s.Plan.Name,
 		Features:         featuresToProto(e.Features()),
 		Limits:           limitsToProto(e.MaxGarages, e.MaxStaff, e.MaxTransactionsPerDay),
+		Usage:            usageToProto(usage),
 		ReadOnly:         e.ReadOnly(),
 		CurrentPeriodEnd: converter.TimeToProto(e.CurrentPeriodEnd),
+		CanChangePlan:    canChangePlan,
 	}
+
+	if s.TrialEndAt != nil {
+		out.TrialEndAt = converter.TimeToProto(*s.TrialEndAt)
+	}
+
+	return out
 }
 
 func listSubscriptionsToProto(page *usecase.SubscriptionPage, pageNo, pageSize int) *licensev1.ListSubscriptionsResponse {

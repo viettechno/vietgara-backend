@@ -54,11 +54,21 @@ func TestAdminSetsTheTrialLength(t *testing.T) {
 	// The trial of a new owner starts with their first garage.
 	early, _ := fixture.NewTrialOwner(t, "lic-trial-early")
 
+	// The plan list carries the trial length for the no-plan message, though
+	// the trial plan is not in it.
+	listed, err := early.API.ListPlansResponse(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, original, listed.GetTrialDays())
+
 	earlyBefore, err := early.API.MySubscription(ctx)
 	require.NoError(t, err)
 
 	_, err = admin.API.UpdatePlan(ctx, trial.GetId(), &licensev1.Plan{TrialDays: 14}, "trial_days")
 	require.NoError(t, err)
+
+	listed, err = early.API.ListPlansResponse(ctx)
+	require.NoError(t, err)
+	assert.EqualValues(t, 14, listed.GetTrialDays(), "the plan list shows the changed length")
 
 	late, _ := fixture.NewTrialOwner(t, "lic-trial-late")
 

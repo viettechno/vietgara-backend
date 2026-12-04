@@ -91,6 +91,27 @@ func TestFirstGarageStartsTheTrialDespiteAStaleCacheEntry(t *testing.T) {
 	assert.Equal(t, domain.StatusTrial, sub.Status)
 }
 
+// The no-plan message needs the trial length, which is not in the plan list.
+func TestTrialDays(t *testing.T) {
+	t.Parallel()
+
+	e := licensetest.NewEnv()
+	ctx := t.Context()
+
+	days, err := e.Subscriptions.TrialDays(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 60, days)
+
+	e.Store.Fail["plans.code"] = domain.ErrPlanNotFound
+	days, err = e.Subscriptions.TrialDays(ctx)
+	require.NoError(t, err, "no trial plan is not an error")
+	assert.Zero(t, days)
+
+	e.Store.Fail["plans.code"] = errBoom
+	_, err = e.Subscriptions.TrialDays(ctx)
+	require.Error(t, err)
+}
+
 func TestNoTrialWithoutAGarage(t *testing.T) {
 	t.Parallel()
 

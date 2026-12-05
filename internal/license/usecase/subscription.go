@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 
 	"github.com/viettechno/vietgara-backend/internal/license/domain"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
@@ -93,6 +94,21 @@ func (uc *SubscriptionUseCase) ListPlans(ctx context.Context) ([]*domain.Plan, e
 	}
 
 	return plans, nil
+}
+
+// TrialDays returns the length in days of the trial a new owner starts with
+// their first garage (FR-LIC-01); 0 when there is no trial plan.
+func (uc *SubscriptionUseCase) TrialDays(ctx context.Context) (int, error) {
+	plan, err := uc.plans.FindByCode(ctx, domain.TrialPlanCode)
+	if errors.Is(err, domain.ErrPlanNotFound) {
+		return 0, nil
+	}
+
+	if err != nil {
+		return 0, toAppError("find trial plan", err)
+	}
+
+	return plan.TrialDays, nil
 }
 
 // GetMine returns the owner's subscription and current usage;

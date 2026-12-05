@@ -85,7 +85,16 @@ func (s *Server) ListPlans(ctx context.Context, _ *licensev1.ListPlansRequest) (
 		return nil, apperror.ToGRPCError(err)
 	}
 
-	return &licensev1.ListPlansResponse{Data: plansToProto(plans), FeatureCatalogue: featuresToProto(featureCatalogue)}, nil
+	trialDays, err := s.subscriptions.TrialDays(ctx)
+	if err != nil {
+		return nil, apperror.ToGRPCError(err)
+	}
+
+	return &licensev1.ListPlansResponse{
+		Data:             plansToProto(plans),
+		FeatureCatalogue: featuresToProto(featureCatalogue),
+		TrialDays:        int32(trialDays), //nolint:gosec // a trial lasts at most domain.MaxTrialDays
+	}, nil
 }
 
 // GetMySubscription returns the caller's subscription and usage.

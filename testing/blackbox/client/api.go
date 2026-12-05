@@ -337,9 +337,15 @@ func (c *Client) MySubscription(ctx context.Context) (*licensev1.Subscription, e
 
 // ListPlans returns the public plans available to the signed-in owner.
 func (c *Client) ListPlans(ctx context.Context) ([]*licensev1.Plan, error) {
-	resp, err := call[licensev1.ListPlansResponse](ctx, c, http.MethodGet, "/api/v1/plans", nil)
+	resp, err := c.ListPlansResponse(ctx)
 
 	return resp.GetData(), err
+}
+
+// ListPlansResponse returns the whole plan list answer: the public plans, the
+// feature catalogue and the trial length.
+func (c *Client) ListPlansResponse(ctx context.Context) (*licensev1.ListPlansResponse, error) {
+	return call[licensev1.ListPlansResponse](ctx, c, http.MethodGet, "/api/v1/plans", nil)
 }
 
 // CreatePlanPaymentRequest opens a request to pay for a plan change or

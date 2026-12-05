@@ -79,6 +79,7 @@ func TestLicenseService(t *testing.T) {
 		licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES, licensev1.Feature_FEATURE_REPORTS,
 		licensev1.Feature_FEATURE_BOOKING,
 	}, plans.GetFeatureCatalogue(), "the catalogue of excludable features, in display order")
+	assert.EqualValues(t, 60, plans.GetTrialDays(), "the trial plan's length, though the trial plan is not listed")
 	assert.Equal(t, []licensev1.Feature{licensev1.Feature_FEATURE_REPORTS}, plans.GetData()[0].GetExcludedFeatures())
 	assert.Equal(t, []licensev1.Feature{
 		licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES, licensev1.Feature_FEATURE_BOOKING,
@@ -153,6 +154,11 @@ func TestLicenseService(t *testing.T) {
 
 	_, err = srv.GetGarageEntitlements(ctx, &licensev1.GetGarageEntitlementsRequest{GarageId: "unknown"})
 	assert.Equal(t, "NOT_FOUND", reason(err))
+
+	e.Store.Fail["plans.code"] = assert.AnError
+	_, err = srv.ListPlans(ctx, &licensev1.ListPlansRequest{})
+	require.Error(t, err, "the trial length cannot be read")
+	delete(e.Store.Fail, "plans.code")
 
 	e.Store.Fail["plans.list"] = assert.AnError
 	_, err = srv.ListPlans(ctx, &licensev1.ListPlansRequest{})

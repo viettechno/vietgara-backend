@@ -54,12 +54,15 @@ func TestNoTrialBeforeTheFirstGarage(t *testing.T) {
 	_, err = owner.API.MySubscription(ctx)
 	fixture.RequireAPIError(t, err, http.StatusNotFound, "SUBSCRIPTION_NOT_FOUND")
 
-	plans, err := owner.API.ListPlans(ctx)
+	list, err := owner.API.ListPlansResponse(ctx)
 	require.NoError(t, err)
+
+	// The no-plan message shows the trial length, though the trial plan is not offered.
+	assert.Positive(t, list.GetTrialDays())
 
 	var names []string
 
-	for _, p := range plans {
+	for _, p := range list.GetData() {
 		names = append(names, p.GetName())
 		assert.NotEqual(t, "trial", p.GetCode(), "the trial plan is not offered")
 	}

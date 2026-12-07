@@ -69,7 +69,7 @@ jobs:
         run: cd dist && zip -r vietgara-agent-windows-amd64.zip vietgara-agent
 
       - name: Keep the build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vietgara-agent-windows-amd64
           path: dist/vietgara-agent-windows-amd64.zip

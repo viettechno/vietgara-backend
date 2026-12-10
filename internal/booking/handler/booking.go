@@ -36,6 +36,7 @@ func Policies() middleware.Policies {
 		bookingv1.BookingService_ListBookingSlots_FullMethodName:   middleware.GarageMethod(read),
 		bookingv1.BookingService_ListBookings_FullMethodName:       middleware.GarageMethod(read),
 		bookingv1.BookingService_GetBooking_FullMethodName:         middleware.GarageMethod(read),
+		bookingv1.BookingService_ListBookableJobs_FullMethodName:   middleware.GarageMethod(read),
 		bookingv1.BookingService_CreateBooking_FullMethodName:      middleware.IdempotentGarageMethod(write),
 		bookingv1.BookingService_ConfirmBooking_FullMethodName:     middleware.GarageMethod(write),
 		bookingv1.BookingService_RejectBooking_FullMethodName:      middleware.GarageMethod(write),
@@ -97,6 +98,19 @@ func (s *Server) GetBooking(ctx context.Context, req *bookingv1.GetBookingReques
 		}
 
 		return bookingToProto(b), nil
+	})
+}
+
+// ListBookableJobs lists the active jobs a booking can name; a labor price only
+// while the garage shows reference prices (D12).
+func (s *Server) ListBookableJobs(ctx context.Context, req *bookingv1.ListBookableJobsRequest) (*bookingv1.ListBookableJobsResponse, error) {
+	return run(ctx, func(string) (*bookingv1.ListBookableJobsResponse, error) {
+		jobs, err := s.uc.ListBookableJobs(ctx, req.GetGarageId())
+		if err != nil {
+			return nil, err
+		}
+
+		return &bookingv1.ListBookableJobsResponse{Data: bookableJobsToProto(jobs)}, nil
 	})
 }
 

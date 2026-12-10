@@ -11,6 +11,8 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/customer/domain"
 	"github.com/viettechno/vietgara-backend/internal/customer/repository"
 	"github.com/viettechno/vietgara-backend/internal/customer/usecase"
+	"github.com/viettechno/vietgara-backend/internal/mocks"
+	dbpkg "github.com/viettechno/vietgara-backend/internal/platform/db"
 )
 
 func customerValues(consent string) []any {
@@ -267,4 +269,160 @@ func TestPostgresCustomerRepository_SetActive(t *testing.T) {
 	require.ErrorIs(t, repo.SetActive(t.Context(), garageID, customerID, true, ""), domain.ErrCustomerNotFound)
 	require.ErrorIs(t, repo.SetActive(t.Context(), garageID, customerID, true, actorID), errBoom)
 	require.ErrorIs(t, repo.SetActive(t.Context(), garageID, "bad", true, actorID), domain.ErrCustomerNotFound)
+}
+
+func TestPostgresCustomerRepository_FindByEmailAndPhone(t *testing.T) {
+	t.Parallel()
+
+	t.Run("an e-mail is compared without case, deactivated customers included", func(t *testing.T) {
+		t.Parallel()
+
+		conn, pool := newPool(t)
+		conn.EXPECT().QueryRow(mock.Anything, sqlContaining("lower(c.email) = lower($2) AND c.deleted_at IS NULL"), []any{garageID, "an@example.test"}).
+			Return(valuesRow(t, customerValues(`[]`)...)).Once()
+
+		c, err := repository.NewPostgresCustomerRepository(pool).FindByEmail(t.Context(), garageID, "an@example.test")
+		require.NoError(t, err)
+		assert.Equal(t, customerID, c.ID)
+	})
+
+	t.Run("a phone", func(t *testing.T) {
+		t.Parallel()
+
+		conn, pool := newPool(t)
+		conn.EXPECT().QueryRow(mock.Anything, sqlContaining("c.phone = $2"), []any{garageID, "+84912345678"}).
+			Return(valuesRow(t, customerValues(`[]`)...)).Once()
+
+		_, err := repository.NewPostgresCustomerRepository(pool).FindByPhone(t.Context(), garageID, "+84912345678")
+		require.NoError(t, err)
+	})
+
+	t.Run("none is not found", func(t *testing.T) {
+		t.Parallel()
+
+		conn, pool := newPool(t)
+		conn.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything).Return(errRow(t, pgx.ErrNoRows)).Twice()
+
+		repo := repository.NewPostgresCustomerRepository(pool)
+
+		_, err := repo.FindByEmail(t.Context(), garageID, "x@example.test")
+		require.ErrorIs(t, err, domain.ErrCustomerNotFound)
+
+		_, err = repo.FindByPhone(t.Context(), garageID, "+84912345678")
+		require.ErrorIs(t, err, domain.ErrCustomerNotFound)
+	})
+}
+
+func TestPostgresCustomerRepository_InsertIfEmailFree(t *testing.T) {
+	t.Parallel()
+
+	savepoint := func(conn *mocks.MockConnPool, sql string) {
+		conn.EXPECT().Exec(mock.Anything, sql).Return(commandTag("0"), nil).Once()
+	}
+
+	c := func() *domain.Customer {
+		return &domain.Customer{ID: customerID, GarageID: garageID, FullName: "Visitor", Email: new("v@example.test"), Phone: new("+84933000013")}
+	}
+
+	t.Run("inserts in a savepoint that is released", func(t *testing.T) {
+		t.Parallel()
+
+		conn, pool := newPool(t)
+		savepoint(conn, "SAVEPOINT customer_walk_in")
+		conn.EXPECT().QueryRow(mock.Anything, sqlContaining("ON CONFLICT (garage_id, lower(email)) WHERE deleted_at IS NULL AND email IS NOT NULL DO NOTHING"), mock.Anything).
+			Return(valuesRow(t, testTime, testTime)).Once()
+		savepoint(conn, "RELEASE SAVEPOINT customer_walk_in")
+
+		customer := c()
+		inserted, err := repository.NewPostgresCustomerRepository(pool).InsertIfEmailFree(t.Context(), customer)
+		require.NoError(t, err)
+		assert.True(t, inserted)
+		assert.Equal(t, testTime, customer.CreatedAt)
+	})
+
+	t.Run("an e-mail someone has is no insert, and no error", func(t *testing.T) {
+		t.Parallel()
+
+		conn, pool := newPool(t)
+		savepoint(conn, "SAVEPOINT customer_walk_in")
+		conn.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything).Return(errRow(t, pgx.ErrNoRows)).Once()
+		savepoint(conn, "RELEASE SAVEPOINT customer_walk_in")
+
+		inserted, err := repository.NewPostgresCustomerRepository(pool).InsertIfEmailFree(t.Context(), c())
+		require.NoError(t, err)
+		assert.False(t, inserted)
+	})
+
+	t.Run("a phone someone has rolls the savepoint back, and the transaction stays usable", func(t *testing.T) {
+		t.Parallel()
+
+		conn, pool := newPool(t)
+		savepoint(conn, "SAVEPOINT customer_walk_in")
+		conn.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything).Return(errRow(t, uniqueViolation("idx_customers_garage_phone_unique"))).Once()
+		savepoint(conn, "ROLLBACK TO SAVEPOINT customer_walk_in")
+		savepoint(conn, "RELEASE SAVEPOINT customer_walk_in")
+
+		inserted, err := repository.NewPostgresCustomerRepository(pool).InsertIfEmailFree(t.Context(), c())
+		require.ErrorIs(t, err, domain.ErrPhoneTaken)
+		assert.False(t, inserted)
+	})
+
+	t.Run("failures", func(t *testing.T) {
+		t.Parallel()
+
+		repo := func(conn *mocks.MockConnPool, pool *dbpkg.Pool) *repository.PostgresCustomerRepository {
+			return repository.NewPostgresCustomerRepository(pool)
+		}
+
+		conn, pool := newPool(t)
+		conn.EXPECT().Exec(mock.Anything, "SAVEPOINT customer_walk_in").Return(commandTag("0"), errBoom).Once()
+
+		_, err := repo(conn, pool).InsertIfEmailFree(t.Context(), c())
+		require.ErrorIs(t, err, errBoom)
+
+		conn, pool = newPool(t)
+		savepoint(conn, "SAVEPOINT customer_walk_in")
+		conn.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything).Return(errRow(t, errBoom)).Once()
+
+		_, err = repo(conn, pool).InsertIfEmailFree(t.Context(), c())
+		require.ErrorIs(t, err, errBoom)
+
+		conn, pool = newPool(t)
+		savepoint(conn, "SAVEPOINT customer_walk_in")
+		conn.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything).Return(errRow(t, uniqueViolation("idx_customers_garage_phone_unique"))).Once()
+		conn.EXPECT().Exec(mock.Anything, "ROLLBACK TO SAVEPOINT customer_walk_in").Return(commandTag("0"), errBoom).Once()
+
+		_, err = repo(conn, pool).InsertIfEmailFree(t.Context(), c())
+		require.ErrorIs(t, err, errBoom)
+
+		conn, pool = newPool(t)
+		savepoint(conn, "SAVEPOINT customer_walk_in")
+		conn.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything).Return(valuesRow(t, testTime, testTime)).Once()
+		conn.EXPECT().Exec(mock.Anything, "RELEASE SAVEPOINT customer_walk_in").Return(commandTag("0"), errBoom).Once()
+
+		_, err = repo(conn, pool).InsertIfEmailFree(t.Context(), c())
+		require.ErrorIs(t, err, errBoom)
+	})
+}
+
+func TestPostgresCustomerRepository_InactiveIDs(t *testing.T) {
+	t.Parallel()
+
+	conn, pool := newPool(t)
+	conn.EXPECT().Query(mock.Anything, sqlContaining("NOT is_active"), []any{garageID, []string{customerID, "x"}}).
+		Return(resultRows(t, []any{customerID}), nil).Once()
+	conn.EXPECT().Query(mock.Anything, mock.Anything, mock.Anything).Return(nil, errBoom).Once()
+	conn.EXPECT().Query(mock.Anything, mock.Anything, mock.Anything).Return(resultRows(t, []any{errBoom}), nil).Once()
+
+	repo := repository.NewPostgresCustomerRepository(pool)
+
+	ids, err := repo.InactiveIDs(t.Context(), garageID, []string{customerID, "x"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{customerID}, ids)
+
+	_, err = repo.InactiveIDs(t.Context(), garageID, []string{customerID})
+	require.ErrorIs(t, err, errBoom)
+
+	_, err = repo.InactiveIDs(t.Context(), garageID, []string{customerID})
+	require.ErrorIs(t, err, errBoom)
 }

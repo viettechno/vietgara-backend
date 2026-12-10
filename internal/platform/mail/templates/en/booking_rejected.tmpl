@@ -1,0 +1,14 @@
+{{define "subject"}}Your booking at {{.GarageName}} could not be taken{{end}}
+{{define "text"}}Hello {{.CustomerName}},
+
+Sorry, {{.GarageName}} cannot take your booking for {{.When}} (vehicle {{.VehiclePlate}}).
+{{if .GaragePhone}}You can call the garage to choose another time: {{.GaragePhone}}
+{{end}}
+View your booking: {{.ManageURL}}
+
+VietGara{{end}}
+{{define "html"}}<p>Hello {{.CustomerName}},</p>
+<p>Sorry, <strong>{{.GarageName}}</strong> cannot take your booking for <strong>{{.When}}</strong> (vehicle {{.VehiclePlate}}).</p>
+{{if .GaragePhone}}<p>You can call the garage to choose another time: {{.GaragePhone}}</p>{{end}}
+<p><a href="{{.ManageURL}}">View your booking</a></p>
+<p>VietGara</p>{{end}}

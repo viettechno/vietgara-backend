@@ -1,0 +1,18 @@
+{{define "subject"}}{{if .Confirmed}}New booking confirmed{{else}}New booking request{{end}}: {{.ContactName}}{{end}}
+{{define "text"}}Hello {{.Name}},
+
+{{if .Confirmed}}A new booking was confirmed automatically{{else}}A new booking request is waiting for confirmation{{end}} at {{.GarageName}}.
+
+Customer: {{.ContactName}}
+When: {{.When}}
+Vehicle: {{.VehiclePlate}}
+Services: {{.Jobs}}
+
+Open the bookings: {{.BookingsURL}}
+
+VietGara{{end}}
+{{define "html"}}<p>Hello {{.Name}},</p>
+<p>{{if .Confirmed}}A new booking was confirmed automatically{{else}}A new booking request is waiting for confirmation{{end}} at <strong>{{.GarageName}}</strong>.</p>
+<p>Customer: <strong>{{.ContactName}}</strong><br>When: {{.When}}<br>Vehicle: {{.VehiclePlate}}<br>Services: {{.Jobs}}</p>
+<p><a href="{{.BookingsURL}}" style="display:inline-block;padding:10px 18px;background:#2E74B5;color:#fff;border-radius:8px;text-decoration:none">Open the bookings</a></p>
+<p>VietGara</p>{{end}}

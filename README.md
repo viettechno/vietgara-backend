@@ -157,8 +157,11 @@ local defaults.
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | SMTP provider (Mailpit) |
 | `MAILJET_API_KEY`, `MAILJET_SECRET_KEY` | Mailjet provider |
 | `EMAIL_OPT_OUT_KEY` | Secret (16+ characters) that signs the opt-out links of customer e-mails, which must keep working as long as the e-mails are kept. Without it the key derives from `JWT_SIGNING_KEY`, and rotating that key breaks the links already sent |
+| `BOOKING_MANAGE_KEY` | Secret (32+ characters) that signs the manage links of public bookings (`/b/m#<token>`), which must keep working as long as the e-mails that carry them are kept. Without it the key derives from `JWT_SIGNING_KEY`, and rotating that key breaks the links already sent |
 | `MAILJET_WEBHOOK_SECRET` | Credential in the path of the provider's event webhook (`POST /api/v1/webhooks/mailjet/{secret}`): hard bounces and spam complaints stop further e-mail to the address. The route is off while it is not set. See [E-mail](#e-mail) |
 | `CONTACT_REQUEST_KEY`, `CONTACT_SUPPORT_EMAIL` | The website's contact form (`POST /api/v1/public/contact-requests`, FR-WEB-04). The website's server-side function sends `CONTACT_REQUEST_KEY` (32+ random characters) in the `X-Contact-Key` header; the endpoint is off while it is not set. Requests are e-mailed to `CONTACT_SUPPORT_EMAIL` (default `support@vietgara.vn`) and stored in `contact_requests` |
+| `TURNSTILE_SECRET_KEY`, `TURNSTILE_VERIFY_URL` | Cloudflare Turnstile, the captcha of the public booking page (Release 14.1). It turns on for a garage or an address after a burst of creations (20 in 10 minutes, 5 in an hour). Without the secret the captcha is off and the other limits still apply. The URL defaults to Cloudflare's verification endpoint; the blackbox stack points it at a stub |
+| `BOOKING_CODE_RESEND_COOLDOWN`, `BOOKING_PURGE_JOB_INTERVAL` | The wait before a new booking code can be asked for (default `30s`) and how often the unverified bookings whose hold ended an hour ago are deleted (default `1h`); the blackbox stack shortens both |
 | `STORAGE_BACKEND`, `STORAGE_LOCAL_DIR`, `STORAGE_PUBLIC_BASE_URL`, `STORAGE_GCS_BUCKET`, `STORAGE_GCS_PRIVATE_BUCKET`, `STORAGE_SIGNING_KEY` | Uploaded files. See [File storage](#file-storage) |
 
 **Test users (staging only)**

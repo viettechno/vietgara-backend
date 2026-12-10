@@ -14,6 +14,7 @@ import (
 	billingRepository "github.com/viettechno/vietgara-backend/internal/billing/repository"
 	billingUsecase "github.com/viettechno/vietgara-backend/internal/billing/usecase"
 	bookingRepository "github.com/viettechno/vietgara-backend/internal/booking/repository"
+	bookingUsecase "github.com/viettechno/vietgara-backend/internal/booking/usecase"
 	catalogueRepository "github.com/viettechno/vietgara-backend/internal/catalogue/repository"
 	catalogueUsecase "github.com/viettechno/vietgara-backend/internal/catalogue/usecase"
 	customerDomain "github.com/viettechno/vietgara-backend/internal/customer/domain"
@@ -577,12 +578,17 @@ func (u fileUsage) FileInUse(ctx context.Context, garageID string, f *fileDomain
 // case here, over the module that owns the entity. The Catalogue is set once
 // it is built, since it in turn stores its images through the File module.
 type fileEntities struct {
-	parts *catalogueUsecase.UseCase
+	parts    *catalogueUsecase.UseCase
+	bookings *bookingUsecase.UseCase
 }
 
 func (e *fileEntities) EntityExists(ctx context.Context, garageID, entityType, entityID string) (bool, error) {
 	if entityType == fileDomain.EntityPart && e.parts != nil {
 		return e.parts.PartExists(ctx, garageID, entityID)
+	}
+
+	if entityType == fileDomain.EntityBooking && e.bookings != nil {
+		return e.bookings.Exists(ctx, garageID, entityID)
 	}
 
 	return false, nil

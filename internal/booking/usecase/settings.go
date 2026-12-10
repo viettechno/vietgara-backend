@@ -37,6 +37,9 @@ type UpdateSettingsRequest struct {
 	CancelWindowMinutes *int
 	AutoConfirm         *bool
 	ManualAfterNoShows  *bool
+	// ShowReferencePrices is optional: nil keeps the stored value, so an older
+	// client never switches the reference prices off (D12).
+	ShowReferencePrices *bool
 }
 
 // UpdateSettings replaces the garage's booking rules (FR-BKG-01). Existing
@@ -59,6 +62,11 @@ func (uc *UseCase) UpdateSettings(ctx context.Context, req UpdateSettingsRequest
 	before, err := uc.repo.GetSettings(ctx, req.GarageID)
 	if err != nil {
 		return domain.Settings{}, "", toAppError("update booking settings", err)
+	}
+
+	next.ShowReferencePrices = before.ShowReferencePrices
+	if req.ShowReferencePrices != nil {
+		next.ShowReferencePrices = *req.ShowReferencePrices
 	}
 
 	if err := uc.repo.SaveSettings(ctx, next); err != nil {
@@ -92,5 +100,6 @@ func settingsAudit(s domain.Settings) map[string]any {
 		"enabled": s.Enabled, "slug": s.Slug, "working_hours": hours, "slot_minutes": s.SlotMinutes,
 		"capacity_per_slot": s.CapacityPerSlot, "min_lead_minutes": s.MinLeadMinutes, "max_advance_days": s.MaxAdvanceDays,
 		"cancel_window_minutes": s.CancelWindowMinutes, "auto_confirm": s.AutoConfirm, "manual_after_no_shows": s.ManualAfterNoShows,
+		"show_reference_prices": s.ShowReferencePrices,
 	}
 }

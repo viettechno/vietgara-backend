@@ -324,6 +324,86 @@ func (_c *MockFileRepository_KeyByID_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
+// ListByEntity provides a mock function for the type MockFileRepository
+func (_mock *MockFileRepository) ListByEntity(ctx context.Context, garageID string, kind domain.Kind, entityIDs []string) ([]*domain.File, error) {
+	ret := _mock.Called(ctx, garageID, kind, entityIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListByEntity")
+	}
+
+	var r0 []*domain.File
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, domain.Kind, []string) ([]*domain.File, error)); ok {
+		return returnFunc(ctx, garageID, kind, entityIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, domain.Kind, []string) []*domain.File); ok {
+		r0 = returnFunc(ctx, garageID, kind, entityIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*domain.File)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, domain.Kind, []string) error); ok {
+		r1 = returnFunc(ctx, garageID, kind, entityIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockFileRepository_ListByEntity_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListByEntity'
+type MockFileRepository_ListByEntity_Call struct {
+	*mock.Call
+}
+
+// ListByEntity is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - kind domain.Kind
+//   - entityIDs []string
+func (_e *MockFileRepository_Expecter) ListByEntity(ctx any, garageID any, kind any, entityIDs any) *MockFileRepository_ListByEntity_Call {
+	return &MockFileRepository_ListByEntity_Call{Call: _e.mock.On("ListByEntity", ctx, garageID, kind, entityIDs)}
+}
+
+func (_c *MockFileRepository_ListByEntity_Call) Run(run func(ctx context.Context, garageID string, kind domain.Kind, entityIDs []string)) *MockFileRepository_ListByEntity_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 domain.Kind
+		if args[2] != nil {
+			arg2 = args[2].(domain.Kind)
+		}
+		var arg3 []string
+		if args[3] != nil {
+			arg3 = args[3].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFileRepository_ListByEntity_Call) Return(files []*domain.File, err error) *MockFileRepository_ListByEntity_Call {
+	_c.Call.Return(files, err)
+	return _c
+}
+
+func (_c *MockFileRepository_ListByEntity_Call) RunAndReturn(run func(ctx context.Context, garageID string, kind domain.Kind, entityIDs []string) ([]*domain.File, error)) *MockFileRepository_ListByEntity_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SetActive provides a mock function for the type MockFileRepository
 func (_mock *MockFileRepository) SetActive(ctx context.Context, garageID string, fileID string, active bool, updatedBy string) error {
 	ret := _mock.Called(ctx, garageID, fileID, active, updatedBy)
@@ -464,6 +544,86 @@ func (_c *MockFileRepository_SoftDelete_Call) Return(err error) *MockFileReposit
 }
 
 func (_c *MockFileRepository_SoftDelete_Call) RunAndReturn(run func(ctx context.Context, garageID string, fileID string, deletedBy string) error) *MockFileRepository_SoftDelete_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SoftDeleteByEntity provides a mock function for the type MockFileRepository
+func (_mock *MockFileRepository) SoftDeleteByEntity(ctx context.Context, garageID string, kind domain.Kind, entityIDs []string) ([]*domain.File, error) {
+	ret := _mock.Called(ctx, garageID, kind, entityIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SoftDeleteByEntity")
+	}
+
+	var r0 []*domain.File
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, domain.Kind, []string) ([]*domain.File, error)); ok {
+		return returnFunc(ctx, garageID, kind, entityIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, domain.Kind, []string) []*domain.File); ok {
+		r0 = returnFunc(ctx, garageID, kind, entityIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*domain.File)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, domain.Kind, []string) error); ok {
+		r1 = returnFunc(ctx, garageID, kind, entityIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockFileRepository_SoftDeleteByEntity_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SoftDeleteByEntity'
+type MockFileRepository_SoftDeleteByEntity_Call struct {
+	*mock.Call
+}
+
+// SoftDeleteByEntity is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - kind domain.Kind
+//   - entityIDs []string
+func (_e *MockFileRepository_Expecter) SoftDeleteByEntity(ctx any, garageID any, kind any, entityIDs any) *MockFileRepository_SoftDeleteByEntity_Call {
+	return &MockFileRepository_SoftDeleteByEntity_Call{Call: _e.mock.On("SoftDeleteByEntity", ctx, garageID, kind, entityIDs)}
+}
+
+func (_c *MockFileRepository_SoftDeleteByEntity_Call) Run(run func(ctx context.Context, garageID string, kind domain.Kind, entityIDs []string)) *MockFileRepository_SoftDeleteByEntity_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 domain.Kind
+		if args[2] != nil {
+			arg2 = args[2].(domain.Kind)
+		}
+		var arg3 []string
+		if args[3] != nil {
+			arg3 = args[3].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockFileRepository_SoftDeleteByEntity_Call) Return(files []*domain.File, err error) *MockFileRepository_SoftDeleteByEntity_Call {
+	_c.Call.Return(files, err)
+	return _c
+}
+
+func (_c *MockFileRepository_SoftDeleteByEntity_Call) RunAndReturn(run func(ctx context.Context, garageID string, kind domain.Kind, entityIDs []string) ([]*domain.File, error)) *MockFileRepository_SoftDeleteByEntity_Call {
 	_c.Call.Return(run)
 	return _c
 }

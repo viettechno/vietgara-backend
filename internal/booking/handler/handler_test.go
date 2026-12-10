@@ -57,6 +57,8 @@ type env struct {
 	jobs     *mocks.MockBookingJobs
 	custs    *mocks.MockBookingCustomers
 	audit    *mocks.MockBookingAuditLogger
+	events   *mocks.MockBookingEventPublisher
+	photos   *mocks.MockBookingPhotos
 }
 
 func newEnv(t *testing.T) *env {
@@ -65,12 +67,17 @@ func newEnv(t *testing.T) *env {
 	e := &env{
 		repo: mocks.NewMockBookingRepository(t), garages: mocks.NewMockBookingGarageReader(t), jobs: mocks.NewMockBookingJobs(t),
 		custs: mocks.NewMockBookingCustomers(t), audit: mocks.NewMockBookingAuditLogger(t),
+		events: mocks.NewMockBookingEventPublisher(t), photos: mocks.NewMockBookingPhotos(t),
 	}
 	e.garages.EXPECT().Timezone(mock.Anything, garageID).Return(zoneName, nil).Maybe()
 	e.audit.EXPECT().Record(mock.Anything, mock.Anything).Return(nil).Maybe()
+	e.events.EXPECT().Publish(mock.Anything, mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil).Maybe()
+	e.custs.EXPECT().InactiveIDs(mock.Anything, garageID, mock.Anything).Return(map[string]bool{}, nil).Maybe()
+	e.photos.EXPECT().IDs(mock.Anything, garageID, mock.Anything).Return(nil, nil).Maybe()
 
 	uc := usecase.New(usecase.Deps{
-		Repo: e.repo, Garages: e.garages, Customers: e.custs, Jobs: e.jobs, Audit: e.audit, Now: func() time.Time { return now },
+		Repo: e.repo, Garages: e.garages, Customers: e.custs, Jobs: e.jobs, Audit: e.audit, Events: e.events, Photos: e.photos,
+		ManageKey: []byte("0123456789abcdef0123456789abcdef"), Now: func() time.Time { return now },
 	})
 	e.uc, e.settings, e.srv = uc, handler.NewSettingsServer(uc), handler.NewServer(uc)
 
@@ -119,7 +126,7 @@ func TestPoliciesDeclareThePermissionAndTheFeature(t *testing.T) {
 	staff := handler.Policies()
 
 	assert.Len(t, settings, 6)
-	assert.Len(t, staff, 10)
+	assert.Len(t, staff, 11)
 
 	for method, p := range middleware.Merge(settings, staff) {
 		require.NotNil(t, p.Garage, method)
@@ -138,7 +145,7 @@ func TestPoliciesDeclareThePermissionAndTheFeature(t *testing.T) {
 
 	for _, name := range []string{
 		bookingv1.BookingService_ListBookingSlots_FullMethodName, bookingv1.BookingService_ListBookings_FullMethodName,
-		bookingv1.BookingService_GetBooking_FullMethodName,
+		bookingv1.BookingService_GetBooking_FullMethodName, bookingv1.BookingService_ListBookableJobs_FullMethodName,
 	} {
 		assert.Equal(t, access.Requires(access.BookingRead), *staff[name].Garage, name)
 		assert.False(t, staff[name].Idempotent, name)
@@ -404,6 +411,7 @@ func TestActionRPCs(t *testing.T) {
 		e.repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(from), nil)
 		e.repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 		e.repo.EXPECT().GetSettings(mock.Anything, garageID).Return(shop(), nil)
+		e.custs.EXPECT().Customer(mock.Anything, garageID, mock.Anything).Return(usecase.CustomerView{Active: true}, nil).Maybe()
 
 		if expected != nil {
 			expected(e.repo)

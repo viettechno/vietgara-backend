@@ -183,6 +183,80 @@ func (_c *MockCustomerRepository_Create_Call) RunAndReturn(run func(ctx context.
 	return _c
 }
 
+// FindByEmail provides a mock function for the type MockCustomerRepository
+func (_mock *MockCustomerRepository) FindByEmail(ctx context.Context, garageID string, email string) (*domain.Customer, error) {
+	ret := _mock.Called(ctx, garageID, email)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FindByEmail")
+	}
+
+	var r0 *domain.Customer
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*domain.Customer, error)); ok {
+		return returnFunc(ctx, garageID, email)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *domain.Customer); ok {
+		r0 = returnFunc(ctx, garageID, email)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*domain.Customer)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, garageID, email)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockCustomerRepository_FindByEmail_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindByEmail'
+type MockCustomerRepository_FindByEmail_Call struct {
+	*mock.Call
+}
+
+// FindByEmail is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - email string
+func (_e *MockCustomerRepository_Expecter) FindByEmail(ctx any, garageID any, email any) *MockCustomerRepository_FindByEmail_Call {
+	return &MockCustomerRepository_FindByEmail_Call{Call: _e.mock.On("FindByEmail", ctx, garageID, email)}
+}
+
+func (_c *MockCustomerRepository_FindByEmail_Call) Run(run func(ctx context.Context, garageID string, email string)) *MockCustomerRepository_FindByEmail_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockCustomerRepository_FindByEmail_Call) Return(customer *domain.Customer, err error) *MockCustomerRepository_FindByEmail_Call {
+	_c.Call.Return(customer, err)
+	return _c
+}
+
+func (_c *MockCustomerRepository_FindByEmail_Call) RunAndReturn(run func(ctx context.Context, garageID string, email string) (*domain.Customer, error)) *MockCustomerRepository_FindByEmail_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // FindByID provides a mock function for the type MockCustomerRepository
 func (_mock *MockCustomerRepository) FindByID(ctx context.Context, garageID string, customerID string) (*domain.Customer, error) {
 	ret := _mock.Called(ctx, garageID, customerID)
@@ -253,6 +327,220 @@ func (_c *MockCustomerRepository_FindByID_Call) Return(customer *domain.Customer
 }
 
 func (_c *MockCustomerRepository_FindByID_Call) RunAndReturn(run func(ctx context.Context, garageID string, customerID string) (*domain.Customer, error)) *MockCustomerRepository_FindByID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// FindByPhone provides a mock function for the type MockCustomerRepository
+func (_mock *MockCustomerRepository) FindByPhone(ctx context.Context, garageID string, phone string) (*domain.Customer, error) {
+	ret := _mock.Called(ctx, garageID, phone)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FindByPhone")
+	}
+
+	var r0 *domain.Customer
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*domain.Customer, error)); ok {
+		return returnFunc(ctx, garageID, phone)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *domain.Customer); ok {
+		r0 = returnFunc(ctx, garageID, phone)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*domain.Customer)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, garageID, phone)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockCustomerRepository_FindByPhone_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindByPhone'
+type MockCustomerRepository_FindByPhone_Call struct {
+	*mock.Call
+}
+
+// FindByPhone is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - phone string
+func (_e *MockCustomerRepository_Expecter) FindByPhone(ctx any, garageID any, phone any) *MockCustomerRepository_FindByPhone_Call {
+	return &MockCustomerRepository_FindByPhone_Call{Call: _e.mock.On("FindByPhone", ctx, garageID, phone)}
+}
+
+func (_c *MockCustomerRepository_FindByPhone_Call) Run(run func(ctx context.Context, garageID string, phone string)) *MockCustomerRepository_FindByPhone_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockCustomerRepository_FindByPhone_Call) Return(customer *domain.Customer, err error) *MockCustomerRepository_FindByPhone_Call {
+	_c.Call.Return(customer, err)
+	return _c
+}
+
+func (_c *MockCustomerRepository_FindByPhone_Call) RunAndReturn(run func(ctx context.Context, garageID string, phone string) (*domain.Customer, error)) *MockCustomerRepository_FindByPhone_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// InactiveIDs provides a mock function for the type MockCustomerRepository
+func (_mock *MockCustomerRepository) InactiveIDs(ctx context.Context, garageID string, customerIDs []string) ([]string, error) {
+	ret := _mock.Called(ctx, garageID, customerIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for InactiveIDs")
+	}
+
+	var r0 []string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) ([]string, error)); ok {
+		return returnFunc(ctx, garageID, customerIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) []string); ok {
+		r0 = returnFunc(ctx, garageID, customerIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []string) error); ok {
+		r1 = returnFunc(ctx, garageID, customerIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockCustomerRepository_InactiveIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InactiveIDs'
+type MockCustomerRepository_InactiveIDs_Call struct {
+	*mock.Call
+}
+
+// InactiveIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - customerIDs []string
+func (_e *MockCustomerRepository_Expecter) InactiveIDs(ctx any, garageID any, customerIDs any) *MockCustomerRepository_InactiveIDs_Call {
+	return &MockCustomerRepository_InactiveIDs_Call{Call: _e.mock.On("InactiveIDs", ctx, garageID, customerIDs)}
+}
+
+func (_c *MockCustomerRepository_InactiveIDs_Call) Run(run func(ctx context.Context, garageID string, customerIDs []string)) *MockCustomerRepository_InactiveIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		if args[2] != nil {
+			arg2 = args[2].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockCustomerRepository_InactiveIDs_Call) Return(strings []string, err error) *MockCustomerRepository_InactiveIDs_Call {
+	_c.Call.Return(strings, err)
+	return _c
+}
+
+func (_c *MockCustomerRepository_InactiveIDs_Call) RunAndReturn(run func(ctx context.Context, garageID string, customerIDs []string) ([]string, error)) *MockCustomerRepository_InactiveIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// InsertIfEmailFree provides a mock function for the type MockCustomerRepository
+func (_mock *MockCustomerRepository) InsertIfEmailFree(ctx context.Context, c *domain.Customer) (bool, error) {
+	ret := _mock.Called(ctx, c)
+
+	if len(ret) == 0 {
+		panic("no return value specified for InsertIfEmailFree")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *domain.Customer) (bool, error)); ok {
+		return returnFunc(ctx, c)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *domain.Customer) bool); ok {
+		r0 = returnFunc(ctx, c)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *domain.Customer) error); ok {
+		r1 = returnFunc(ctx, c)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockCustomerRepository_InsertIfEmailFree_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InsertIfEmailFree'
+type MockCustomerRepository_InsertIfEmailFree_Call struct {
+	*mock.Call
+}
+
+// InsertIfEmailFree is a helper method to define mock.On call
+//   - ctx context.Context
+//   - c *domain.Customer
+func (_e *MockCustomerRepository_Expecter) InsertIfEmailFree(ctx any, c any) *MockCustomerRepository_InsertIfEmailFree_Call {
+	return &MockCustomerRepository_InsertIfEmailFree_Call{Call: _e.mock.On("InsertIfEmailFree", ctx, c)}
+}
+
+func (_c *MockCustomerRepository_InsertIfEmailFree_Call) Run(run func(ctx context.Context, c *domain.Customer)) *MockCustomerRepository_InsertIfEmailFree_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *domain.Customer
+		if args[1] != nil {
+			arg1 = args[1].(*domain.Customer)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockCustomerRepository_InsertIfEmailFree_Call) Return(b bool, err error) *MockCustomerRepository_InsertIfEmailFree_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockCustomerRepository_InsertIfEmailFree_Call) RunAndReturn(run func(ctx context.Context, c *domain.Customer) (bool, error)) *MockCustomerRepository_InsertIfEmailFree_Call {
 	_c.Call.Return(run)
 	return _c
 }

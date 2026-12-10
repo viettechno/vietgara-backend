@@ -1,0 +1,23 @@
+{{define "subject"}}Booking request received by {{.GarageName}}{{end}}
+{{define "text"}}Hello {{.CustomerName}},
+
+{{.GarageName}} received your booking request and will confirm it soon.
+
+When: {{.When}}
+Vehicle: {{.VehiclePlate}}
+Services: {{.Jobs}}
+{{if .GaragePhone}}Phone: {{.GaragePhone}}
+{{end}}{{if .GarageAddress}}Address: {{.GarageAddress}}
+{{end}}
+The final price comes from the quote the garage makes after inspecting the vehicle. You approve the quote before any work starts.
+
+View or manage your booking: {{.ManageURL}}
+
+VietGara{{end}}
+{{define "html"}}<p>Hello {{.CustomerName}},</p>
+<p><strong>{{.GarageName}}</strong> received your booking request and will confirm it soon.</p>
+<p>When: <strong>{{.When}}</strong><br>Vehicle: {{.VehiclePlate}}<br>Services: {{.Jobs}}</p>
+{{if .GaragePhone}}<p>Phone: {{.GaragePhone}}</p>{{end}}{{if .GarageAddress}}<p>Address: {{.GarageAddress}}</p>{{end}}
+<p>The final price comes from the quote the garage makes after inspecting the vehicle. You approve the quote before any work starts.</p>
+<p><a href="{{.ManageURL}}" style="display:inline-block;padding:10px 18px;background:#2E74B5;color:#fff;border-radius:8px;text-decoration:none">View booking</a></p>
+<p>VietGara</p>{{end}}

@@ -38,6 +38,7 @@ type garageDeps struct {
 	Staff        *mocks.MockNotificationStaffReader
 	Receipts     *mocks.MockNotificationReceipts
 	Tx           *mocks.MockNotificationTransactor
+	Bookings     *mocks.MockNotificationBookingReader
 }
 
 func newGarageUseCase(t *testing.T) (*usecase.NotificationUseCase, *garageDeps) {
@@ -50,6 +51,7 @@ func newGarageUseCase(t *testing.T) (*usecase.NotificationUseCase, *garageDeps) 
 		Settings: mocks.NewMockNotificationSettings(t), Suppressions: mocks.NewMockNotificationSuppressions(t),
 		Customers: mocks.NewMockNotificationCustomerReader(t), Garages: mocks.NewMockNotificationGarageReader(t),
 		Staff: mocks.NewMockNotificationStaffReader(t), Receipts: mocks.NewMockNotificationReceipts(t), Tx: mocks.NewMockNotificationTransactor(t),
+		Bookings: mocks.NewMockNotificationBookingReader(t),
 	}
 
 	// Nothing has been sent yet unless a test says so.
@@ -58,6 +60,7 @@ func newGarageUseCase(t *testing.T) (*usecase.NotificationUseCase, *garageDeps) 
 	uc := usecase.NewNotificationUseCase(usecase.Deps{
 		Mailer: d.Mailer, Users: d.Users, Log: d.Log, Settings: d.Settings, Suppressions: d.Suppressions, Customers: d.Customers,
 		Garages: d.Garages, Staff: d.Staff, Receipts: d.Receipts, Tx: d.Tx, OptOutKey: []byte("test-key"), BaseURL: "https://app.example.com/",
+		Bookings: d.Bookings,
 	})
 
 	return uc, d
@@ -111,5 +114,6 @@ func rebuild(d *garageDeps) *usecase.NotificationUseCase {
 	return usecase.NewNotificationUseCase(usecase.Deps{
 		Mailer: d.Mailer, Users: d.Users, Log: d.Log, Settings: d.Settings, Suppressions: d.Suppressions, Customers: d.Customers,
 		Garages: d.Garages, Staff: d.Staff, Receipts: d.Receipts, Tx: d.Tx, OptOutKey: []byte("test-key"), BaseURL: "https://app.example.com/",
+		Bookings: d.Bookings,
 	})
 }

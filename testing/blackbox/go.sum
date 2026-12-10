@@ -44,6 +44,8 @@ github.com/viettechno/vietgara-proto v1.37.0 h1:p3p04xA5BxhXQhp0dx+o3iculnifwB8S
 github.com/viettechno/vietgara-proto v1.37.0/go.mod h1:xqbqqNdWa8Dwel+VooOqPpspeohaxxCGZyxqnhPoklk=
 github.com/viettechno/vietgara-proto v1.38.0 h1:2melplpes4BPcnG/7s+ojzWELDojwLEVEBd2IHJmomE=
 github.com/viettechno/vietgara-proto v1.38.0/go.mod h1:xqbqqNdWa8Dwel+VooOqPpspeohaxxCGZyxqnhPoklk=
+github.com/viettechno/vietgara-proto v1.39.0 h1:v1hvFF6c5SdbZmIDevlceCxT0vMRzHct56cDTi7mYz0=
+github.com/viettechno/vietgara-proto v1.39.0/go.mod h1:xqbqqNdWa8Dwel+VooOqPpspeohaxxCGZyxqnhPoklk=
 github.com/viettechno/vietgara-testdata v0.4.1 h1:+27OpofHGpsO0GyUy9gaK3ejzjY2JPZvR/m67e0uP/M=
 github.com/viettechno/vietgara-testdata v0.4.1/go.mod h1:U0TReHiBgomNBgvyFNxgMpcvQA5V8CDaOiLmeOXr1W4=
 github.com/xuri/efp v0.0.3-0.20260924042702-217b81952dec h1:sZZokRLgr8nyrzkDDCQcvEYBsTrZr6eqXa/R9qALoQA=

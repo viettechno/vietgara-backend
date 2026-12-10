@@ -498,6 +498,11 @@ func TestTransitions(t *testing.T) {
 			uc, d := newUseCase(t)
 			d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(tc.from), nil)
 			d.Repo.EXPECT().SaveBooking(mock.Anything, mock.MatchedBy(func(b *domain.Booking) bool { return b.Status == tc.to })).Return(nil)
+
+			if name == "confirm" {
+				d.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(an(), nil)
+			}
+
 			d.audited(tc.action)
 			d.afterwards()
 
@@ -560,6 +565,7 @@ func TestTransitionRefusals(t *testing.T) {
 
 	uc, d = newUseCase(t)
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(domain.StatusRequested), nil)
+	d.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(an(), nil)
 	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(errBoom)
 
 	_, err = uc.Confirm(t.Context(), garageID, bookingID, actorID)
@@ -567,6 +573,7 @@ func TestTransitionRefusals(t *testing.T) {
 
 	uc, d = newUseCase(t)
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(domain.StatusRequested), nil)
+	d.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(an(), nil)
 	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 	d.Audit.EXPECT().Record(mock.Anything, mock.Anything).Return(errBoom)
 
@@ -575,6 +582,7 @@ func TestTransitionRefusals(t *testing.T) {
 
 	uc, d = newUseCase(t)
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(domain.StatusRequested), nil)
+	d.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(an(), nil)
 	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 	d.audited(usecase.ActionConfirmed)
 	d.Garages.EXPECT().Timezone(mock.Anything, garageID).Return("", errBoom)
@@ -583,6 +591,7 @@ func TestTransitionRefusals(t *testing.T) {
 
 	uc, d = newUseCase(t)
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(domain.StatusRequested), nil)
+	d.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(an(), nil)
 	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 	d.audited(usecase.ActionConfirmed)
 	d.timezone(zoneName)

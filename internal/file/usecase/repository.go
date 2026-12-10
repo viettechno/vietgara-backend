@@ -27,6 +27,12 @@ type Repository interface {
 	KeyByID(ctx context.Context, fileID string) (key, contentType string, err error)
 	// SetActive deactivates or reactivates a file.
 	SetActive(ctx context.Context, garageID, fileID string, active bool, updatedBy string) error
+	// ListByEntity returns the live files of the kind of the entities, oldest
+	// first.
+	ListByEntity(ctx context.Context, garageID string, kind domain.Kind, entityIDs []string) ([]*domain.File, error)
+	// SoftDeleteByEntity marks the live files of the kind of the entities deleted
+	// and returns what it deleted.
+	SoftDeleteByEntity(ctx context.Context, garageID string, kind domain.Kind, entityIDs []string) ([]*domain.File, error)
 }
 
 // Storage is the object store (internal/platform/storage).

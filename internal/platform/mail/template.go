@@ -38,6 +38,11 @@ const (
 	TemplatePurchaseOrder            = "purchase_order"
 	TemplateDataRequestConfirmation  = "data_request_confirmation"
 	TemplateDataRequestView          = "data_request_view"
+	TemplateBookingCode              = "booking_code"
+	TemplateBookingReceived          = "booking_received"
+	TemplateBookingConfirmed         = "booking_confirmed"
+	TemplateBookingRejected          = "booking_rejected"
+	TemplateBookingNewStaff          = "booking_new_staff"
 )
 
 // Supported locales; Vietnamese is the default.

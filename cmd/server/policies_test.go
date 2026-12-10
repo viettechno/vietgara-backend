@@ -20,6 +20,21 @@ import (
 // must see in this diff. The OAuth redirect of Google sign-in is plain HTTP
 // and is not an RPC.
 var publicMethods = []string{
+	// The public booking page (Release 14.1, FR-BKG-04, 08, 10, 11): the first
+	// unauthenticated write path for customers. Creating a booking holds a slot
+	// for 15 minutes only, sends a code to the visitor's own address, and is
+	// throttled per address at the gateway (20 a minute), per garage and address
+	// in Redis with a Turnstile captcha, and per e-mail by the limits of open
+	// bookings; the booking stays unverified (and is deleted) until the code is
+	// entered; the manage token is an HMAC of the booking id and travels in the
+	// body. The design is reviewed in LLD 12.6.
+	"/vietgara.booking.v1.PublicBookingService/GetPublicBookingPage",
+	"/vietgara.booking.v1.PublicBookingService/ListPublicSlots",
+	"/vietgara.booking.v1.PublicBookingService/CreatePublicBooking",
+	"/vietgara.booking.v1.PublicBookingService/ResendBookingCode",
+	"/vietgara.booking.v1.PublicBookingService/VerifyPublicBooking",
+	"/vietgara.booking.v1.PublicBookingService/GetPublicBooking",
+	"/vietgara.booking.v1.PublicBookingService/GetPublicBookingOwnerPage",
 	// The request page for people without the app (Release 11.1, FR-CUS-05): it
 	// answers the same for any address, e-mails the link only to that address and
 	// is throttled per address and per source; the design is reviewed in LLD 11.3.

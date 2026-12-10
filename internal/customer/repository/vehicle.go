@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 
@@ -181,4 +182,34 @@ func (r *PostgresVehicleRepository) IDsByCustomer(ctx context.Context, garageID,
 	}
 
 	return ids, rows.Err()
+}
+
+// FindByPlateKey returns the live vehicle of the garage whose plate has the key,
+// or domain.ErrVehicleNotFound.
+func (r *PostgresVehicleRepository) FindByPlateKey(ctx context.Context, garageID, key string) (*domain.Vehicle, error) {
+	return findOne(ctx, platformdb.QuerierFromContext(ctx, r.pool), domain.ErrVehicleNotFound, scanVehicle,
+		`SELECT `+vehicleColumns+vehicleFrom+` WHERE v.garage_id = $1 AND v.license_plate_key = $2 AND v.deleted_at IS NULL`,
+		garageID, key)
+}
+
+// InsertIfPlateFree inserts v unless a live vehicle of the garage has its plate.
+func (r *PostgresVehicleRepository) InsertIfPlateFree(ctx context.Context, v *domain.Vehicle) (bool, error) {
+	err := platformdb.QuerierFromContext(ctx, r.pool).QueryRow(ctx, `
+		INSERT INTO vehicles (id, garage_id, customer_id, license_plate, make, model, year, vin, engine_number, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		ON CONFLICT (garage_id, license_plate_key) WHERE deleted_at IS NULL DO NOTHING
+		RETURNING created_at, updated_at`,
+		v.ID, v.GarageID, v.CustomerID, v.LicensePlate, v.Make, v.Model, v.Year, v.VIN, v.EngineNumber, v.CreatedBy, v.UpdatedBy,
+	).Scan(&v.CreatedAt, &v.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	v.IsActive = true
+
+	return true, nil
 }

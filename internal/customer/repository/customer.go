@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 
@@ -199,4 +200,99 @@ func (r *PostgresCustomerRepository) SetActive(ctx context.Context, garageID, cu
 		UPDATE customers SET is_active = $3, updated_by = $4
 		WHERE garage_id = $1 AND id = $2 AND deleted_at IS NULL AND anonymized_at IS NULL`,
 		garageID, customerID, active, nullable(updatedBy))
+}
+
+// FindByEmail returns the live customer, active or not, whose e-mail is email
+// without regard to case, or domain.ErrCustomerNotFound.
+func (r *PostgresCustomerRepository) FindByEmail(ctx context.Context, garageID, email string) (*domain.Customer, error) {
+	return findOne(ctx, platformdb.QuerierFromContext(ctx, r.pool), domain.ErrCustomerNotFound, scanCustomer,
+		`SELECT `+customerColumns+` FROM customers c
+		 WHERE c.garage_id = $1 AND lower(c.email) = lower($2) AND c.deleted_at IS NULL`,
+		garageID, email)
+}
+
+// FindByPhone returns the live customer with the phone, or
+// domain.ErrCustomerNotFound.
+func (r *PostgresCustomerRepository) FindByPhone(ctx context.Context, garageID, phone string) (*domain.Customer, error) {
+	return findOne(ctx, platformdb.QuerierFromContext(ctx, r.pool), domain.ErrCustomerNotFound, scanCustomer,
+		`SELECT `+customerColumns+` FROM customers c
+		 WHERE c.garage_id = $1 AND c.phone = $2 AND c.deleted_at IS NULL`,
+		garageID, phone)
+}
+
+const walkInSavepoint = "customer_walk_in"
+
+// InsertIfEmailFree inserts c unless another live customer has its e-mail. The
+// insert runs in a savepoint, so that a phone another customer has -- which the
+// database refuses with its unique index -- does not abort the caller's
+// transaction: it is rolled back and domain.ErrPhoneTaken returned.
+func (r *PostgresCustomerRepository) InsertIfEmailFree(ctx context.Context, c *domain.Customer) (bool, error) {
+	consent, err := consentJSON(c)
+	if err != nil {
+		return false, err
+	}
+
+	q := platformdb.QuerierFromContext(ctx, r.pool)
+
+	if _, err := q.Exec(ctx, "SAVEPOINT "+walkInSavepoint); err != nil {
+		return false, err
+	}
+
+	err = q.QueryRow(ctx, `
+		INSERT INTO customers (id, garage_id, full_name, phone, email, address, consent_log, created_by, updated_by, locale)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE(NULLIF($10, ''), 'vi'))
+		ON CONFLICT (garage_id, lower(email)) WHERE deleted_at IS NULL AND email IS NOT NULL DO NOTHING
+		RETURNING created_at, updated_at`,
+		c.ID, c.GarageID, c.FullName, c.Phone, c.Email, c.Address, consent, c.CreatedBy, c.UpdatedBy, c.Locale,
+	).Scan(&c.CreatedAt, &c.UpdatedAt)
+
+	switch {
+	case err == nil:
+		return true, release(ctx, q)
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, release(ctx, q)
+	}
+
+	translated := translate(err, customerUniqueIndexes, nil)
+	if errors.Is(translated, domain.ErrPhoneTaken) {
+		if _, rbErr := q.Exec(ctx, "ROLLBACK TO SAVEPOINT "+walkInSavepoint); rbErr != nil {
+			return false, rbErr
+		}
+
+		return false, errors.Join(domain.ErrPhoneTaken, release(ctx, q))
+	}
+
+	return false, translated
+}
+
+func release(ctx context.Context, q platformdb.Querier) error {
+	_, err := q.Exec(ctx, "RELEASE SAVEPOINT "+walkInSavepoint)
+
+	return err
+}
+
+// InactiveIDs returns the ids among customerIDs of the live customers that are
+// deactivated.
+func (r *PostgresCustomerRepository) InactiveIDs(ctx context.Context, garageID string, customerIDs []string) ([]string, error) {
+	rows, err := platformdb.QuerierFromContext(ctx, r.pool).Query(ctx, `
+		SELECT id::text FROM customers
+		WHERE garage_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL AND NOT is_active`,
+		garageID, customerIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ids []string
+
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+
+		ids = append(ids, id)
+	}
+
+	return ids, rows.Err()
 }

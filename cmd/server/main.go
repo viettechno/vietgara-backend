@@ -60,6 +60,7 @@ import (
 	billingHandler "github.com/viettechno/vietgara-backend/internal/billing/handler"
 	bookingHandler "github.com/viettechno/vietgara-backend/internal/booking/handler"
 	bookingRepository "github.com/viettechno/vietgara-backend/internal/booking/repository"
+	bookingUsecase "github.com/viettechno/vietgara-backend/internal/booking/usecase"
 	catalogueHandler "github.com/viettechno/vietgara-backend/internal/catalogue/handler"
 	catalogueRepository "github.com/viettechno/vietgara-backend/internal/catalogue/repository"
 	contactHandler "github.com/viettechno/vietgara-backend/internal/contactrequest/handler"
@@ -452,7 +453,14 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 
 	// Booking (Release 14.0): booking settings and holidays, the slots computed
 	// from them and the staff side of bookings (FR-BKG-01, 02, 05).
-	booking := buildBooking(bookingRepo, garages, customerUC, vehicleUC, catalogue.uc, auditLog)
+	booking := buildBooking(bookingDeps{
+		repo: bookingRepo, garages: garages, accessReader: accessReader, customers: customerUC, customerRepo: customerRepo,
+		vehicles: vehicleUC, catalogue: catalogue.uc, files: fileModule.uc, licenses: license.enforcement,
+		notification: notification.uc, otps: sessions, redis: redisClient, events: events, audit: auditLog,
+		tx: garageTransactor{tx: tx}, signingKey: signingKey,
+	})
+	fileEntityChecks.bookings = booking.uc
+	notification.uc.Bookings = bookingNotices{uc: booking.uc}
 
 	// Mobile BFFs (Phase 2): the Technician App's work list (Release 2.2)
 	// and the Customer App's vehicles and history (Release 2.4).
@@ -466,6 +474,11 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 
 	app.workers = append(app.workers, func(ctx context.Context) {
 		dataRequest.publicCase.Schedule(ctx, envDuration("DATA_REQUEST_PURGE_INTERVAL", time.Hour))
+	})
+
+	// Unverified bookings are deleted an hour after their hold ended (LLD 12.5, D3).
+	app.workers = append(app.workers, func(ctx context.Context) {
+		booking.public.SchedulePurge(ctx, envDuration("BOOKING_PURGE_JOB_INTERVAL", bookingUsecase.DefaultPurgeInterval))
 	})
 
 	app.workers = append(app.workers, func(ctx context.Context) {
@@ -555,11 +568,13 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	receivablev1.RegisterPayableServiceServer(app.grpcServer, receivable.payablesServer)
 	bookingv1.RegisterBookingSettingsServiceServer(app.grpcServer, booking.settings)
 	bookingv1.RegisterBookingServiceServer(app.grpcServer, booking.server)
+	bookingv1.RegisterPublicBookingServiceServer(app.grpcServer, booking.pages)
+	bookingv1.RegisterBookingOwnerServiceServer(app.grpcServer, booking.owner)
 	technicianv1.RegisterTechnicianServiceServer(app.grpcServer, technicianSrv)
 	customerportalv1.RegisterCustomerPortalServiceServer(app.grpcServer, customerPortalSrv)
 	reflection.Register(app.grpcServer)
 
-	mux, err := buildGateway(ctx, app, pool, identitySrv, notification, buildContactRequests(pool, mailer, signingKey), files)
+	mux, err := buildGateway(ctx, app, pool, identitySrv, notification, booking, buildContactRequests(pool, mailer, signingKey), files)
 	if err != nil {
 		return nil, err
 	}
@@ -648,13 +663,14 @@ func apiPolicies() middleware.Policies {
 		quoteHandler.Policies(), repairorderHandler.Policies(), inventoryHandler.Policies(), inventoryHandler.PurchaseOrderPolicies(), billingHandler.Policies(),
 		documentHandler.Policies(), reportingHandler.Policies(), supplierHandler.Policies(), fileHandler.Policies(), catalogueHandler.Policies(), catalogueHandler.JobPolicies(),
 		technicianHandler.Policies(), customerportalHandler.Policies(), dataimportHandler.Policies(), notificationHandler.Policies(), receivableHandler.Policies(), receivableHandler.PayablePolicies(),
-		bookingHandler.SettingsPolicies(), bookingHandler.Policies(), contactHandler.Policies(),
+		bookingHandler.SettingsPolicies(), bookingHandler.Policies(), bookingHandler.PublicPolicies(), bookingHandler.OwnerPolicies(),
+		contactHandler.Policies(),
 	)
 }
 
 func buildGateway(
 	ctx context.Context, app *application, pool *platformdb.Pool, identitySrv *identityHandler.Server, notification *notificationModule,
-	contact *contactHandler.Server, files storage.Store,
+	booking *bookingModule, contact *contactHandler.Server, files storage.Store,
 ) (*runtime.ServeMux, error) {
 	listener := bufconn.Listen(1 << 20)
 
@@ -695,6 +711,7 @@ func buildGateway(
 		billingv1.RegisterSettlementServiceHandler, documentv1.RegisterDocumentServiceHandler, documentv1.RegisterPrintAgentServiceHandler,
 		reportingv1.RegisterReportingServiceHandler, notificationv1.RegisterNotificationServiceHandler, receivablev1.RegisterReceivableServiceHandler, receivablev1.RegisterPayableServiceHandler,
 		bookingv1.RegisterBookingSettingsServiceHandler, bookingv1.RegisterBookingServiceHandler,
+		bookingv1.RegisterPublicBookingServiceHandler, bookingv1.RegisterBookingOwnerServiceHandler,
 		technicianv1.RegisterTechnicianServiceHandler, customerportalv1.RegisterCustomerPortalServiceHandler,
 	} {
 		if err := register(ctx, mux, conn); err != nil {
@@ -706,7 +723,7 @@ func buildGateway(
 		return nil, err
 	}
 
-	if err := registerPublicRoutes(mux, notification, contact); err != nil {
+	if err := registerPublicRoutes(mux, notification, booking, contact); err != nil {
 		return nil, err
 	}
 

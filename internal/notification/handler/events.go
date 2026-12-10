@@ -32,4 +32,9 @@ func Subscribe(bus outbox.Subscriber, processor *outbox.Processor, uc *usecase.N
 	bus.Subscribe("settlement.paid", processor.Wrap(ConsumerName, uc.HandleSettlementPaid))
 	bus.Subscribe("stock.low", processor.Wrap(ConsumerName, uc.HandleStockLow))
 	bus.Subscribe("customer.anonymized", processor.Wrap(ConsumerName+"-anonymized", uc.HandleCustomerAnonymized))
+
+	// The booking e-mails (Release 14.1, FR-BKG-06, LLD 12.8).
+	bus.Subscribe("booking.requested", processor.Wrap(ConsumerName+"-booking-requested", uc.HandleBookingRequested))
+	bus.Subscribe("booking.confirmed", processor.Wrap(ConsumerName+"-booking-confirmed", uc.HandleBookingConfirmed))
+	bus.Subscribe("booking.rejected", processor.Wrap(ConsumerName+"-booking-rejected", uc.HandleBookingRejected))
 }

@@ -37,9 +37,14 @@ func buildContactRequests(pool *platformdb.Pool, mailer mail.Sender, signingKey 
 }
 
 // registerPublicRoutes adds the plain HTTP routes that need no sign-in: the
-// e-mail opt-out page, the provider's webhook and the website's contact requests.
-func registerPublicRoutes(mux *runtime.ServeMux, notification *notificationModule, contact *contactHandler.Server) error {
+// e-mail opt-out page, the provider's webhook, the photo upload of the public
+// booking page and the website's contact requests.
+func registerPublicRoutes(mux *runtime.ServeMux, notification *notificationModule, booking *bookingModule, contact *contactHandler.Server) error {
 	if err := notification.server.RegisterHTTPRoutes(mux, notification.webhookSecret); err != nil {
+		return err
+	}
+
+	if err := booking.pages.RegisterHTTPRoutes(mux); err != nil {
 		return err
 	}
 

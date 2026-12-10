@@ -3,45 +3,121 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
+
+	"github.com/redis/go-redis/v9"
 
 	bookingDomain "github.com/viettechno/vietgara-backend/internal/booking/domain"
 	bookingHandler "github.com/viettechno/vietgara-backend/internal/booking/handler"
 	bookingRepository "github.com/viettechno/vietgara-backend/internal/booking/repository"
 	bookingUsecase "github.com/viettechno/vietgara-backend/internal/booking/usecase"
+	catalogueDomain "github.com/viettechno/vietgara-backend/internal/catalogue/domain"
 	catalogueUsecase "github.com/viettechno/vietgara-backend/internal/catalogue/usecase"
 	customerDomain "github.com/viettechno/vietgara-backend/internal/customer/domain"
+	customerRepository "github.com/viettechno/vietgara-backend/internal/customer/repository"
 	customerUsecase "github.com/viettechno/vietgara-backend/internal/customer/usecase"
+	fileUsecase "github.com/viettechno/vietgara-backend/internal/file/usecase"
+	identityDomain "github.com/viettechno/vietgara-backend/internal/identity/domain"
+	identityUsecase "github.com/viettechno/vietgara-backend/internal/identity/usecase"
+	"github.com/viettechno/vietgara-backend/internal/middleware"
+	notificationUsecase "github.com/viettechno/vietgara-backend/internal/notification/usecase"
 	"github.com/viettechno/vietgara-backend/internal/platform/audit"
+	"github.com/viettechno/vietgara-backend/internal/platform/feature"
+	"github.com/viettechno/vietgara-backend/internal/platform/outbox"
+	"github.com/viettechno/vietgara-backend/internal/platform/turnstile"
+	tenantDomain "github.com/viettechno/vietgara-backend/internal/tenant/domain"
 	tenantRepo "github.com/viettechno/vietgara-backend/internal/tenant/repository"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
-// bookingModule is the wired Booking module (HLD module #19, Release 14.0): the
-// settings and holidays, the slots and the staff side of bookings.
+// bookingModule is the wired Booking module (HLD module #19): the settings and
+// holidays, the slots, the staff side of bookings (Release 14.0), and the public
+// booking page, the owner's chain page and the cleanup of unverified bookings
+// (Release 14.1).
 type bookingModule struct {
 	uc       *bookingUsecase.UseCase
+	public   *bookingUsecase.PublicUseCase
 	settings *bookingHandler.SettingsServer
 	server   *bookingHandler.Server
+	pages    *bookingHandler.PublicServer
+	owner    *bookingHandler.OwnerServer
 }
 
-func buildBooking(
-	repo *bookingRepository.PostgresRepository,
-	garages *tenantRepo.PostgresGarageRepository,
-	customers *customerUsecase.CustomerUseCase,
-	vehicles *customerUsecase.VehicleUseCase,
-	catalogue *catalogueUsecase.UseCase,
-	auditLog *audit.Logger,
-) *bookingModule {
+// bookingDeps are what the module reads of the other modules and of the
+// infrastructure.
+type bookingDeps struct {
+	repo         *bookingRepository.PostgresRepository
+	garages      *tenantRepo.PostgresGarageRepository
+	accessReader *tenantRepo.PostgresAccessReader
+	customers    *customerUsecase.CustomerUseCase
+	customerRepo *customerRepository.PostgresCustomerRepository
+	vehicles     *customerUsecase.VehicleUseCase
+	catalogue    *catalogueUsecase.UseCase
+	files        *fileUsecase.UseCase
+	licenses     middleware.LicenseChecker
+	notification *notificationUsecase.NotificationUseCase
+	otps         identityUsecase.OTPStore
+	redis        redis.UniversalClient
+	events       *outbox.EventPublisher
+	audit        *audit.Logger
+	tx           garageTransactor
+	signingKey   []byte
+}
+
+func buildBooking(d bookingDeps) *bookingModule {
+	manageKey := bookingManageKey(d.signingKey)
+
 	uc := bookingUsecase.New(bookingUsecase.Deps{
-		Repo:      repo,
-		Garages:   bookingGarages{garages: garages},
-		Customers: bookingCustomers{customers: customers, vehicles: vehicles},
-		Jobs:      bookingJobs{jobs: catalogue},
-		Audit:     auditLog,
+		Repo:      d.repo,
+		Garages:   bookingGarages{garages: d.garages},
+		Customers: bookingCustomers{customers: d.customers, vehicles: d.vehicles, repo: d.customerRepo},
+		Jobs:      bookingJobs{jobs: d.catalogue},
+		Audit:     d.audit,
+		Events:    d.events,
+		Photos:    bookingPhotos{files: d.files},
+		Owners:    d.accessReader,
+		ManageKey: manageKey,
 	})
 
-	return &bookingModule{uc: uc, settings: bookingHandler.NewSettingsServer(uc), server: bookingHandler.NewServer(uc)}
+	var bursts bookingUsecase.Bursts = bookingRepository.NewMemoryBursts(nil)
+	if d.redis != nil {
+		bursts = bookingRepository.NewRedisBursts(d.redis)
+	}
+
+	public := bookingUsecase.NewPublic(bookingUsecase.PublicDeps{
+		UseCase:  uc,
+		Tx:       d.tx,
+		Pages:    bookingPages{garages: d.garages, licenses: d.licenses, files: d.files},
+		Resolver: bookingResolver{customers: d.customers, vehicles: d.vehicles},
+		OTPs:     bookingOTPs{store: d.otps},
+		Mailer:   bookingMailer{uc: d.notification},
+		Captcha:  turnstile.New(envOr("TURNSTILE_SECRET_KEY", ""), envOr("TURNSTILE_VERIFY_URL", "")),
+		Bursts:   bursts, OTPSecret: deriveKey(d.signingKey, "vietgara/booking-otp/v1"),
+		// The wait before a new code (30 seconds); the blackbox stack shortens it.
+		ResendCooldown: envDuration("BOOKING_CODE_RESEND_COOLDOWN", bookingDomain.OTPResendCooldown),
+		ContactKey:     deriveKey(d.signingKey, "vietgara/booking-contact/v1"),
+		IPKey:          deriveKey(d.signingKey, "vietgara/booking-ip/v1"),
+	})
+
+	return &bookingModule{
+		uc: uc, public: public, settings: bookingHandler.NewSettingsServer(uc), server: bookingHandler.NewServer(uc),
+		pages: bookingHandler.NewPublicServer(public), owner: bookingHandler.NewOwnerServer(public),
+	}
+}
+
+// bookingManageKey signs the manage tokens, which must keep working for as long as
+// the e-mails that carry them are kept, so it is its own secret
+// (BOOKING_MANAGE_KEY) and not tied to the rotation of the JWT signing key.
+// Without one it derives from the signing key, as the opt-out key does.
+func bookingManageKey(signingKey []byte) []byte {
+	if key := envOr("BOOKING_MANAGE_KEY", ""); len(key) >= minSigningKeyLen {
+		return []byte(key)
+	} else if key != "" {
+		slog.Warn("BOOKING_MANAGE_KEY is too short and is ignored: manage links follow JWT_SIGNING_KEY", "min_length", minSigningKeyLen)
+	}
+
+	return deriveKey(signingKey, "vietgara/booking-manage/v1")
 }
 
 // bookingGarages gives Booking the garage's time zone.
@@ -82,11 +158,78 @@ func (a bookingJobs) CheckActive(ctx context.Context, garageID string, ids []str
 	return nil
 }
 
+// maxBookableJobs bounds how many jobs the public page lists.
+const maxBookableJobs = 500
+
+// Active lists the garage's active jobs, by category and name.
+func (a bookingJobs) Active(ctx context.Context, garageID string) ([]bookingUsecase.JobView, error) {
+	var out []bookingUsecase.JobView
+
+	for page := 1; len(out) < maxBookableJobs; page++ {
+		res, err := a.jobs.ListJobs(ctx, catalogueUsecase.ListJobsRequest{
+			Page: page, PageSize: catalogueUsecase.MaxPageSize, GarageID: garageID,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		for _, j := range res.Items {
+			out = append(out, jobView(j))
+		}
+
+		if len(res.Items) == 0 || page*res.PageSize >= res.Total {
+			break
+		}
+	}
+
+	return out, nil
+}
+
+// Named returns the jobs with the ids, in the order asked; one that is gone is
+// left out.
+func (a bookingJobs) Named(ctx context.Context, garageID string, ids []string) ([]bookingUsecase.JobView, error) {
+	out := make([]bookingUsecase.JobView, 0, len(ids))
+
+	for _, id := range ids {
+		job, err := a.jobs.GetJob(ctx, garageID, id)
+		if isNotFound(err) {
+			continue
+		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		out = append(out, jobView(job))
+	}
+
+	return out, nil
+}
+
+func jobView(j *catalogueDomain.Job) bookingUsecase.JobView {
+	return bookingUsecase.JobView{ID: j.ID, Name: j.Name, Category: j.Category, DurationMinutes: j.DurationMinutes, LaborPrice: j.LaborPrice}
+}
+
 // bookingCustomers gives Booking the customers and vehicles of the garage, and
 // creates the walk-in customer of a manual booking (FR-CUS-01).
 type bookingCustomers struct {
 	customers *customerUsecase.CustomerUseCase
 	vehicles  *customerUsecase.VehicleUseCase
+	repo      *customerRepository.PostgresCustomerRepository
+}
+
+func (a bookingCustomers) InactiveIDs(ctx context.Context, garageID string, ids []string) (map[string]bool, error) {
+	inactive, err := a.repo.InactiveIDs(ctx, garageID, ids)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make(map[string]bool, len(inactive))
+	for _, id := range inactive {
+		out[id] = true
+	}
+
+	return out, nil
 }
 
 func (a bookingCustomers) Customer(ctx context.Context, garageID, customerID string) (bookingUsecase.CustomerView, error) {
@@ -185,4 +328,168 @@ func isNotFound(err error) bool {
 	var appErr *apperror.AppError
 
 	return errors.As(err, &appErr) && appErr.Code == apperror.CodeNotFound
+}
+
+// bookingPages gives the public page what it says of a garage, and whether the
+// garage takes bookings now: active, licence not locked, plan with the feature
+// booking (D1, D36). It runs in the garage's transaction.
+type bookingPages struct {
+	garages  *tenantRepo.PostgresGarageRepository
+	licenses middleware.LicenseChecker
+	files    *fileUsecase.UseCase
+}
+
+func (a bookingPages) Page(ctx context.Context, garageID string) (bookingUsecase.PageGarage, error) {
+	garage, err := a.garages.FindByID(ctx, garageID)
+	if errors.Is(err, tenantDomain.ErrGarageNotFound) {
+		return bookingUsecase.PageGarage{}, nil
+	}
+
+	if err != nil {
+		return bookingUsecase.PageGarage{}, err
+	}
+
+	l, err := a.licenses.License(ctx, garageID)
+	if err != nil {
+		return bookingUsecase.PageGarage{}, err
+	}
+
+	page := bookingUsecase.PageGarage{
+		Name: garage.Name, Address: deref(garage.Address), Phone: deref(garage.Phone), Timezone: garage.Timezone,
+		Bookable: garage.Status == tenantDomain.GarageStatusActive && l.Mode != middleware.LicenseLocked && !l.Excludes(feature.Booking),
+	}
+
+	if garage.LogoKey != nil {
+		page.LogoURL = a.files.PublicURL(*garage.LogoKey)
+	}
+
+	return page, nil
+}
+
+// bookingResolver finds or creates the walk-in customer and vehicle of a verified
+// public booking (LLD 12.6).
+type bookingResolver struct {
+	customers *customerUsecase.CustomerUseCase
+	vehicles  *customerUsecase.VehicleUseCase
+}
+
+func (a bookingResolver) Resolve(ctx context.Context, req bookingUsecase.ResolveRequest) (bookingUsecase.Resolved, error) {
+	walkIn, err := a.customers.ResolveWalkIn(ctx, customerUsecase.WalkInRequest{
+		GarageID: req.GarageID, FullName: req.Name, Email: req.Email, Phone: req.Phone, Locale: req.Locale,
+	})
+	if err != nil {
+		return bookingUsecase.Resolved{}, err
+	}
+
+	out := bookingUsecase.Resolved{
+		CustomerID: walkIn.Customer.ID, PhoneOwnerID: walkIn.PhoneOwnerID, Deactivated: !walkIn.Customer.IsActive,
+	}
+
+	// A deactivated customer is linked, not reactivated; a vehicle is created for
+	// an active one only.
+	if out.Deactivated {
+		return out, nil
+	}
+
+	v, err := a.vehicles.ResolveByPlate(ctx, req.GarageID, walkIn.Customer.ID, req.Plate)
+	if err != nil {
+		return bookingUsecase.Resolved{}, err
+	}
+
+	if v != nil {
+		out.VehicleID = v.ID
+	}
+
+	return out, nil
+}
+
+// bookingPhotos keeps the photos of a booking in the file registry.
+type bookingPhotos struct {
+	files *fileUsecase.UseCase
+}
+
+func (a bookingPhotos) Count(ctx context.Context, garageID, bookingID string) (int, error) {
+	ids, err := a.files.BookingPhotoIDs(ctx, garageID, bookingID)
+
+	return len(ids), err
+}
+
+func (a bookingPhotos) IDs(ctx context.Context, garageID, bookingID string) ([]string, error) {
+	return a.files.BookingPhotoIDs(ctx, garageID, bookingID)
+}
+
+func (a bookingPhotos) Add(ctx context.Context, garageID, bookingID string, content []byte, contentType string) error {
+	err := a.files.StoreBookingPhoto(ctx, garageID, bookingID, content, contentType)
+	if appErr, ok := apperror.As(err); ok && appErr.Code == apperror.CodeInvalidArgument {
+		return bookingDomain.ErrPhotoRejected
+	}
+
+	return err
+}
+
+func (a bookingPhotos) Delete(ctx context.Context, garageID string, bookingIDs []string) error {
+	return a.files.DeleteBookingPhotos(ctx, garageID, bookingIDs)
+}
+
+// bookingOTPs keeps the verification codes in the store of the account codes
+// (Redis, or memory without it), under their own keys.
+type bookingOTPs struct {
+	store identityUsecase.OTPStore
+}
+
+func (a bookingOTPs) Get(ctx context.Context, key string) (*bookingDomain.OTP, error) {
+	otp, err := a.store.Get(ctx, key)
+	if err != nil || otp == nil {
+		return nil, err
+	}
+
+	return &bookingDomain.OTP{CodeHash: otp.CodeHash, ExpiresAt: otp.ExpiresAt, ResendAt: otp.ResendAt, Attempts: otp.Attempts}, nil
+}
+
+func (a bookingOTPs) Put(ctx context.Context, key string, otp *bookingDomain.OTP) error {
+	return a.store.Put(ctx, key, &identityDomain.OTP{CodeHash: otp.CodeHash, ExpiresAt: otp.ExpiresAt, ResendAt: otp.ResendAt, Attempts: otp.Attempts})
+}
+
+func (a bookingOTPs) IncrementAttempts(ctx context.Context, key string) (int, error) {
+	return a.store.IncrementAttempts(ctx, key)
+}
+
+func (a bookingOTPs) Delete(ctx context.Context, key string) error { return a.store.Delete(ctx, key) }
+
+// bookingMailer e-mails the verification code through Notification.
+type bookingMailer struct {
+	uc *notificationUsecase.NotificationUseCase
+}
+
+func (a bookingMailer) SendCode(ctx context.Context, m bookingUsecase.CodeMail) error {
+	err := a.uc.SendBookingCode(ctx, notificationUsecase.BookingCodeRequest{
+		GarageID: m.GarageID, BookingID: m.BookingID, Name: m.Name, Email: m.Email, Locale: m.Locale, Code: m.Code, Minutes: m.Minutes,
+	})
+	if errors.Is(err, notificationUsecase.ErrNotDelivered) {
+		return &bookingDomain.FieldError{Field: "contact.email", Issue: "undeliverable", Message: "contact.email cannot receive e-mail"}
+	}
+
+	return err
+}
+
+// bookingNotices lets Notification read the booking an e-mail is about, with the
+// link that manages it, without importing Booking.
+type bookingNotices struct {
+	uc *bookingUsecase.UseCase
+}
+
+func (a bookingNotices) Get(ctx context.Context, garageID, bookingID string) (notificationUsecase.BookingInfo, error) {
+	n, err := a.uc.Notice(ctx, garageID, bookingID)
+	if isNotFound(err) {
+		return notificationUsecase.BookingInfo{}, notificationUsecase.ErrBookingNotFound
+	}
+
+	if err != nil {
+		return notificationUsecase.BookingInfo{}, err
+	}
+
+	return notificationUsecase.BookingInfo{
+		ID: n.BookingID, CustomerID: n.CustomerID, ContactName: n.ContactName, ContactEmail: n.ContactEmail, Locale: n.Locale,
+		VehiclePlate: n.VehiclePlate, StartsAt: n.StartsAt, Timezone: n.Timezone, JobNames: n.JobNames, ManageToken: n.ManageToken,
+	}, nil
 }

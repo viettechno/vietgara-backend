@@ -65,6 +65,10 @@ func (s *userServer) UpdateMe(ctx context.Context, req *identityv1.UpdateMeReque
 		return nil, apperror.ToGRPCError(apperror.New(apperror.CodeInvalidArgument, "bad code").WithReason("OTP_INVALID"))
 	case "limit":
 		return nil, apperror.ToGRPCError(apperror.New(apperror.CodeFailedPrecondition, "upgrade").WithReason("PLAN_LIMIT_REACHED"))
+	case "gone":
+		return nil, apperror.ToGRPCError(apperror.New(apperror.CodeFailedPrecondition, "released").WithReason("BOOKING_HOLD_EXPIRED"))
+	case "captcha":
+		return nil, apperror.ToGRPCError(apperror.New(apperror.CodeFailedPrecondition, "solve it").WithReason("CAPTCHA_REQUIRED"))
 	case "crash":
 		return nil, errDatabasePasswordTest
 	default:
@@ -176,6 +180,8 @@ func TestGateway(t *testing.T) {
 		{name: "validation", method: http.MethodPatch, path: "/api/v1/me", body: `{"fullName":"invalid"}`, wantStatus: 422, wantCode: "VALIDATION_ERROR", wantMsg: "name is required", wantFields: 1},
 		{name: "reasoned invalid argument", method: http.MethodPatch, path: "/api/v1/me", body: `{"fullName":"otp"}`, wantStatus: 422, wantCode: "OTP_INVALID", wantMsg: "bad code"},
 		{name: "plan limit is 402", method: http.MethodPatch, path: "/api/v1/me", body: `{"fullName":"limit"}`, wantStatus: 402, wantCode: "PLAN_LIMIT_REACHED", wantMsg: "upgrade"},
+		{name: "an expired booking hold is 410", method: http.MethodPatch, path: "/api/v1/me", body: `{"fullName":"gone"}`, wantStatus: 410, wantCode: "BOOKING_HOLD_EXPIRED", wantMsg: "released"},
+		{name: "a captcha is 428", method: http.MethodPatch, path: "/api/v1/me", body: `{"fullName":"captcha"}`, wantStatus: 428, wantCode: "CAPTCHA_REQUIRED", wantMsg: "solve it"},
 		{name: "internal errors are hidden", method: http.MethodPatch, path: "/api/v1/me", body: `{"fullName":"crash"}`, wantStatus: 500, wantCode: "INTERNAL", wantMsg: "internal error"},
 		{name: "plain status", method: http.MethodPatch, path: "/api/v1/me", body: `{"fullName":"x"}`, wantStatus: 403, wantCode: "PERMISSION_DENIED", wantMsg: "no"},
 		{name: "malformed JSON is 400", method: http.MethodPatch, path: "/api/v1/me", body: `{`, wantStatus: 400, wantCode: "BAD_REQUEST"},

@@ -54,10 +54,10 @@ func (r *PostgresRepository) GetSettings(ctx context.Context, garageID string) (
 
 	err := r.q(ctx).QueryRow(ctx, `
 		SELECT enabled, slug, working_hours, slot_minutes, capacity_per_slot, min_lead_minutes, max_advance_days,
-			cancel_window_minutes, auto_confirm, manual_after_no_shows
+			cancel_window_minutes, auto_confirm, manual_after_no_shows, show_reference_prices
 		FROM booking_settings WHERE garage_id = $1`, garageID).
 		Scan(&s.Enabled, &slug, &hours, &s.SlotMinutes, &s.CapacityPerSlot, &s.MinLeadMinutes, &s.MaxAdvanceDays,
-			&s.CancelWindowMinutes, &s.AutoConfirm, &s.ManualAfterNoShows)
+			&s.CancelWindowMinutes, &s.AutoConfirm, &s.ManualAfterNoShows, &s.ShowReferencePrices)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.DefaultSettings(garageID), nil
 	}
@@ -91,15 +91,16 @@ func (r *PostgresRepository) SaveSettings(ctx context.Context, s domain.Settings
 
 	_, err = r.q(ctx).Exec(ctx, `
 		INSERT INTO booking_settings (garage_id, enabled, slug, working_hours, slot_minutes, capacity_per_slot,
-			min_lead_minutes, max_advance_days, cancel_window_minutes, auto_confirm, manual_after_no_shows)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+			min_lead_minutes, max_advance_days, cancel_window_minutes, auto_confirm, manual_after_no_shows, show_reference_prices)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		ON CONFLICT (garage_id) DO UPDATE SET enabled = EXCLUDED.enabled, slug = EXCLUDED.slug,
 			working_hours = EXCLUDED.working_hours, slot_minutes = EXCLUDED.slot_minutes,
 			capacity_per_slot = EXCLUDED.capacity_per_slot, min_lead_minutes = EXCLUDED.min_lead_minutes,
 			max_advance_days = EXCLUDED.max_advance_days, cancel_window_minutes = EXCLUDED.cancel_window_minutes,
-			auto_confirm = EXCLUDED.auto_confirm, manual_after_no_shows = EXCLUDED.manual_after_no_shows`,
+			auto_confirm = EXCLUDED.auto_confirm, manual_after_no_shows = EXCLUDED.manual_after_no_shows,
+			show_reference_prices = EXCLUDED.show_reference_prices`,
 		s.GarageID, s.Enabled, slug, hours, s.SlotMinutes, s.CapacityPerSlot, s.MinLeadMinutes, s.MaxAdvanceDays,
-		s.CancelWindowMinutes, s.AutoConfirm, s.ManualAfterNoShows)
+		s.CancelWindowMinutes, s.AutoConfirm, s.ManualAfterNoShows, s.ShowReferencePrices)
 
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == pgUniqueViolation && pgErr.ConstraintName == slugIndex {

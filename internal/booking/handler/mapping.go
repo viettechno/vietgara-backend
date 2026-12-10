@@ -53,7 +53,7 @@ func settingsToProto(s domain.Settings, timezone string) *bookingv1.BookingSetti
 		Enabled: &s.Enabled, Slug: s.Slug, SlotMinutes: toInt32(s.SlotMinutes), CapacityPerSlot: toInt32(s.CapacityPerSlot),
 		MinLeadMinutes: new(toInt32(s.MinLeadMinutes)), MaxAdvanceDays: toInt32(s.MaxAdvanceDays),
 		CancelWindowMinutes: new(toInt32(s.CancelWindowMinutes)), AutoConfirm: &s.AutoConfirm,
-		ManualAfterNoShows: &s.ManualAfterNoShows, Timezone: timezone,
+		ManualAfterNoShows: &s.ManualAfterNoShows, Timezone: timezone, ShowReferencePrices: &s.ShowReferencePrices,
 	}
 
 	for iso := 1; iso <= 7; iso++ {
@@ -175,6 +175,20 @@ func bookingToProto(v usecase.BookingView) *bookingv1.Booking {
 		CancelledBy: derefString(b.CancelledBy), StatusReason: derefString(b.StatusReason),
 		ConvertedToType: derefString(b.ConvertedToType), ConvertedToId: derefString(b.ConvertedToID),
 		OutsideWorkingHours: v.OutsideWorkingHours, ReminderChannel: b.ReminderChannel(),
-		CreatedAt: converter.TimeToProto(b.CreatedAt), UpdatedAt: converter.TimeToProto(b.UpdatedAt),
+		PhoneConflictCustomerId: derefString(b.PhoneConflictCustomerID), CustomerDeactivated: v.CustomerDeactivated,
+		PhotoFileIds: v.PhotoFileIDs,
+		CreatedAt:    converter.TimeToProto(b.CreatedAt), UpdatedAt: converter.TimeToProto(b.UpdatedAt),
 	}
+}
+
+func bookableJobsToProto(jobs []usecase.BookableJob) []*bookingv1.BookableJob {
+	out := make([]*bookingv1.BookableJob, 0, len(jobs))
+
+	for _, j := range jobs {
+		out = append(out, &bookingv1.BookableJob{
+			Id: j.ID, Name: j.Name, Category: j.Category, DurationMinutes: toInt32(j.DurationMinutes), LaborPrice: j.LaborPrice,
+		})
+	}
+
+	return out
 }

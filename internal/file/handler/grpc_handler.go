@@ -57,7 +57,7 @@ func kindToProto(k domain.Kind) filev1.FileKind {
 		return filev1.FileKind_FILE_KIND_LOGO
 	case domain.KindPartImage:
 		return filev1.FileKind_FILE_KIND_PART_IMAGE
-	case domain.KindPaymentEvidence, domain.KindPlatformQR:
+	case domain.KindPaymentEvidence, domain.KindPlatformQR, domain.KindBookingPhoto:
 		return filev1.FileKind_FILE_KIND_UNSPECIFIED
 	default:
 		return filev1.FileKind_FILE_KIND_UNSPECIFIED

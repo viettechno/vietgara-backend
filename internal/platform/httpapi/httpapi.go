@@ -60,6 +60,10 @@ var reasonStatus = map[string]int{
 	"SUBSCRIPTION_SUSPENDED": http.StatusPaymentRequired,
 	"FEATURE_NOT_IN_PLAN":    http.StatusPaymentRequired,
 	"PLAN_LIMIT_REACHED":     http.StatusPaymentRequired,
+	// The public booking page (Release 14.1): a hold that ended is gone, and a
+	// captcha must be solved before the request is tried again.
+	"BOOKING_HOLD_EXPIRED": http.StatusGone,
+	"CAPTCHA_REQUIRED":     http.StatusPreconditionRequired,
 }
 
 // NewMux returns the gateway mux with VietGara's conventions. Handlers are

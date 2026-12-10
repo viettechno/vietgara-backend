@@ -197,6 +197,80 @@ func (_c *MockBookingCustomers_Customer_Call) RunAndReturn(run func(ctx context.
 	return _c
 }
 
+// InactiveIDs provides a mock function for the type MockBookingCustomers
+func (_mock *MockBookingCustomers) InactiveIDs(ctx context.Context, garageID string, customerIDs []string) (map[string]bool, error) {
+	ret := _mock.Called(ctx, garageID, customerIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for InactiveIDs")
+	}
+
+	var r0 map[string]bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) (map[string]bool, error)); ok {
+		return returnFunc(ctx, garageID, customerIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) map[string]bool); ok {
+		r0 = returnFunc(ctx, garageID, customerIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(map[string]bool)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []string) error); ok {
+		r1 = returnFunc(ctx, garageID, customerIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBookingCustomers_InactiveIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InactiveIDs'
+type MockBookingCustomers_InactiveIDs_Call struct {
+	*mock.Call
+}
+
+// InactiveIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - customerIDs []string
+func (_e *MockBookingCustomers_Expecter) InactiveIDs(ctx any, garageID any, customerIDs any) *MockBookingCustomers_InactiveIDs_Call {
+	return &MockBookingCustomers_InactiveIDs_Call{Call: _e.mock.On("InactiveIDs", ctx, garageID, customerIDs)}
+}
+
+func (_c *MockBookingCustomers_InactiveIDs_Call) Run(run func(ctx context.Context, garageID string, customerIDs []string)) *MockBookingCustomers_InactiveIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		if args[2] != nil {
+			arg2 = args[2].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingCustomers_InactiveIDs_Call) Return(stringToBool map[string]bool, err error) *MockBookingCustomers_InactiveIDs_Call {
+	_c.Call.Return(stringToBool, err)
+	return _c
+}
+
+func (_c *MockBookingCustomers_InactiveIDs_Call) RunAndReturn(run func(ctx context.Context, garageID string, customerIDs []string) (map[string]bool, error)) *MockBookingCustomers_InactiveIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Vehicle provides a mock function for the type MockBookingCustomers
 func (_mock *MockBookingCustomers) Vehicle(ctx context.Context, garageID string, vehicleID string) (usecase.VehicleView, error) {
 	ret := _mock.Called(ctx, garageID, vehicleID)

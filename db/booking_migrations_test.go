@@ -41,7 +41,7 @@ func TestCustomerEmailMigrationRefusesDuplicates(t *testing.T) {
 	}
 
 	// The release before the rule: no index, so two customers can share an e-mail
-	// (114 down, then 113 down).
+	// (every later migration down, then 113 down).
 	const emailMigration = 113
 
 	for range MIGRATION_CURRENT_VERSION - emailMigration + 1 {
@@ -103,7 +103,7 @@ func TestBookingPermissionsReachTheExistingDefaultRoles(t *testing.T) {
 
 	// Back to the release before the permissions: 108 down, then the enum values
 	// stay (Postgres cannot drop them).
-	for range 7 {
+	for range MIGRATION_CURRENT_VERSION - 107 {
 		require.NoError(t, db.RollbackLastMigration(pg.SuperDSN(), MIGRATIONS_PATH))
 	}
 
@@ -151,7 +151,7 @@ func TestBookingPermissionsReachTheExistingDefaultRoles(t *testing.T) {
 	assert.Empty(t, permissions(roles[""]), "a custom role is not changed")
 
 	// Rolling the release back takes the grants away again.
-	for range 7 {
+	for range MIGRATION_CURRENT_VERSION - 107 {
 		require.NoError(t, db.RollbackLastMigration(pg.SuperDSN(), MIGRATIONS_PATH))
 	}
 

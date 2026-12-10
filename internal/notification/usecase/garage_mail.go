@@ -59,8 +59,13 @@ func (uc *NotificationUseCase) settingsOf(ctx context.Context, garageID string) 
 // others are core. (The purchase order e-mail is sent by the gated
 // SendPurchaseOrder call, so it needs no entry.)
 var typeFeature = map[domain.Type]feature.Feature{
-	domain.TypeLowStock:        feature.Inventory,
-	domain.TypePaymentReminder: feature.Receivables,
+	domain.TypeLowStock:         feature.Inventory,
+	domain.TypePaymentReminder:  feature.Receivables,
+	domain.TypeBookingCode:      feature.Booking,
+	domain.TypeBookingReceived:  feature.Booking,
+	domain.TypeBookingConfirmed: feature.Booking,
+	domain.TypeBookingRejected:  feature.Booking,
+	domain.TypeBookingNewStaff:  feature.Booking,
 }
 
 // planExcludes reports whether the garage's plan excludes the feature of typ.
@@ -269,10 +274,10 @@ func (uc *NotificationUseCase) quoteReady(ctx context.Context, req QuoteReadyReq
 	})
 }
 
-// isGone reports an error that a retry cannot cure: the customer or the
-// garage the event concerns no longer exists.
+// isGone reports an error that a retry cannot cure: the customer, the booking or
+// the garage the event concerns no longer exists.
 func isGone(err error) bool {
-	return errors.Is(err, ErrCustomerNotFound) || errors.Is(err, ErrGarageNotFound)
+	return errors.Is(err, ErrCustomerNotFound) || errors.Is(err, ErrGarageNotFound) || errors.Is(err, ErrBookingNotFound)
 }
 
 // maxFailureReason is how much of an error the garage sees in its log.

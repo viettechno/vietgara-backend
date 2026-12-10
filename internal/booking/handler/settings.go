@@ -86,6 +86,7 @@ func (s *SettingsServer) UpdateBookingSettings(ctx context.Context, req *booking
 			GarageID: req.GetGarageId(), ActorID: actorID, Slug: in.GetSlug(), WorkingHours: hours,
 			SlotMinutes: int(in.GetSlotMinutes()), CapacityPerSlot: int(in.GetCapacityPerSlot()), MaxAdvanceDays: int(in.GetMaxAdvanceDays()),
 			Enabled: in.Enabled, AutoConfirm: in.AutoConfirm, ManualAfterNoShows: in.ManualAfterNoShows,
+			ShowReferencePrices: in.ShowReferencePrices,
 		}
 
 		if in.MinLeadMinutes != nil {

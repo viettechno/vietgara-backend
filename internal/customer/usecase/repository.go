@@ -46,6 +46,20 @@ type CustomerRepository interface {
 	// of its tax profiles, and ends its link to a user; it returns what it
 	// changed, or domain.ErrCustomerNotFound.
 	Anonymize(ctx context.Context, garageID, customerID, actorID string) (domain.AnonymizedCounts, error)
+	// FindByEmail returns the live customer of the garage, active or not, whose
+	// e-mail is email (compared without case), or domain.ErrCustomerNotFound.
+	FindByEmail(ctx context.Context, garageID, email string) (*domain.Customer, error)
+	// FindByPhone returns the live customer of the garage with the phone, or
+	// domain.ErrCustomerNotFound.
+	FindByPhone(ctx context.Context, garageID, phone string) (*domain.Customer, error)
+	// InsertIfEmailFree inserts c unless another live customer of the garage has
+	// its e-mail (ON CONFLICT DO NOTHING), and says whether it did. A phone that
+	// another customer has returns domain.ErrPhoneTaken, with the transaction
+	// still usable: the insert runs in a savepoint that is rolled back.
+	InsertIfEmailFree(ctx context.Context, c *domain.Customer) (bool, error)
+	// InactiveIDs returns the ids among customerIDs of the garage's live
+	// customers that are deactivated.
+	InactiveIDs(ctx context.Context, garageID string, customerIDs []string) ([]string, error)
 }
 
 // VehicleRepository defines the persistence contract for vehicles. Every
@@ -69,6 +83,13 @@ type VehicleRepository interface {
 	SetActive(ctx context.Context, garageID, vehicleID string, active bool, updatedBy string) error
 	// IDsByCustomer returns the ids of a customer's live vehicles.
 	IDsByCustomer(ctx context.Context, garageID, customerID string) ([]string, error)
+	// FindByPlateKey returns the live vehicle of the garage, of any customer,
+	// whose plate has the key (domain.LicensePlateKey), or
+	// domain.ErrVehicleNotFound.
+	FindByPlateKey(ctx context.Context, garageID, key string) (*domain.Vehicle, error)
+	// InsertIfPlateFree inserts v unless a live vehicle of the garage has its
+	// plate (ON CONFLICT DO NOTHING), and says whether it did.
+	InsertIfPlateFree(ctx context.Context, v *domain.Vehicle) (bool, error)
 }
 
 // UsageChecker tells whether other modules' live documents (quotes, repair

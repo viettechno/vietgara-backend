@@ -21,12 +21,26 @@ const (
 	// 11.0, FR-INV-16). It is logged but never a setting: it is not in
 	// AllTypes, and the garage cannot switch it off.
 	TypePurchaseOrder Type = "purchase_order"
+	// TypeBookingCode is the verification code of a public booking, sent in
+	// process (Release 14.1, FR-BKG-04). Logged but never a setting: it is not in
+	// AllTypes, and a garage cannot switch it off, since the customer cannot
+	// book without it.
+	TypeBookingCode Type = "booking_code"
+	// TypeBookingReceived, TypeBookingConfirmed and TypeBookingRejected tell the
+	// customer how their booking went (FR-BKG-06); TypeBookingNewStaff tells staff
+	// with booking.write, and the owner, of a new request or of a public booking
+	// that confirmed itself (LLD 12.8).
+	TypeBookingReceived  Type = "booking_received"
+	TypeBookingConfirmed Type = "booking_confirmed"
+	TypeBookingRejected  Type = "booking_rejected"
+	TypeBookingNewStaff  Type = "booking_new_staff"
 )
 
 // AllTypes lists the types in the order the settings show them.
 var AllTypes = []Type{
 	TypeQuoteReady, TypeQuoteDecided, TypeVehicleReady, TypePaymentReceived,
 	TypeSettlementReceipt, TypeSettlementPaid, TypeLowStock, TypePaymentReminder,
+	TypeBookingReceived, TypeBookingConfirmed, TypeBookingRejected, TypeBookingNewStaff,
 }
 
 // Audience is who an e-mail is for.
@@ -43,7 +57,10 @@ func (t Type) Valid() bool { return slices.Contains(AllTypes, t) }
 
 // Audience is who receives the type.
 func (t Type) Audience() Audience {
-	if slices.Contains([]Type{TypeQuoteReady, TypeVehicleReady, TypePaymentReceived, TypeSettlementReceipt, TypePaymentReminder}, t) {
+	if slices.Contains([]Type{
+		TypeQuoteReady, TypeVehicleReady, TypePaymentReceived, TypeSettlementReceipt, TypePaymentReminder,
+		TypeBookingCode, TypeBookingReceived, TypeBookingConfirmed, TypeBookingRejected,
+	}, t) {
 		return AudienceCustomer
 	}
 
@@ -51,10 +68,12 @@ func (t Type) Audience() Audience {
 }
 
 // Essential e-mails carry what the customer needs to act (the approval
-// link, the receipt) and ignore a customer's opt-out. A garage can still
-// switch them off.
+// link, the receipt, the booking they asked for) and ignore a customer's
+// opt-out. A garage can still switch them off, except the booking code.
 func (t Type) Essential() bool {
-	return t == TypeQuoteReady || t == TypeSettlementReceipt
+	return slices.Contains([]Type{
+		TypeQuoteReady, TypeSettlementReceipt, TypeBookingCode, TypeBookingReceived, TypeBookingConfirmed, TypeBookingRejected,
+	}, t)
 }
 
 // MaxSenderNameLength is the longest sender name a garage may set.

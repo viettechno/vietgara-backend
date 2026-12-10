@@ -179,6 +179,80 @@ func (_c *MockVehicleRepository_FindByID_Call) RunAndReturn(run func(ctx context
 	return _c
 }
 
+// FindByPlateKey provides a mock function for the type MockVehicleRepository
+func (_mock *MockVehicleRepository) FindByPlateKey(ctx context.Context, garageID string, key string) (*domain.Vehicle, error) {
+	ret := _mock.Called(ctx, garageID, key)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FindByPlateKey")
+	}
+
+	var r0 *domain.Vehicle
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*domain.Vehicle, error)); ok {
+		return returnFunc(ctx, garageID, key)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *domain.Vehicle); ok {
+		r0 = returnFunc(ctx, garageID, key)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*domain.Vehicle)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, garageID, key)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockVehicleRepository_FindByPlateKey_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindByPlateKey'
+type MockVehicleRepository_FindByPlateKey_Call struct {
+	*mock.Call
+}
+
+// FindByPlateKey is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - key string
+func (_e *MockVehicleRepository_Expecter) FindByPlateKey(ctx any, garageID any, key any) *MockVehicleRepository_FindByPlateKey_Call {
+	return &MockVehicleRepository_FindByPlateKey_Call{Call: _e.mock.On("FindByPlateKey", ctx, garageID, key)}
+}
+
+func (_c *MockVehicleRepository_FindByPlateKey_Call) Run(run func(ctx context.Context, garageID string, key string)) *MockVehicleRepository_FindByPlateKey_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockVehicleRepository_FindByPlateKey_Call) Return(vehicle *domain.Vehicle, err error) *MockVehicleRepository_FindByPlateKey_Call {
+	_c.Call.Return(vehicle, err)
+	return _c
+}
+
+func (_c *MockVehicleRepository_FindByPlateKey_Call) RunAndReturn(run func(ctx context.Context, garageID string, key string) (*domain.Vehicle, error)) *MockVehicleRepository_FindByPlateKey_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // IDsByCustomer provides a mock function for the type MockVehicleRepository
 func (_mock *MockVehicleRepository) IDsByCustomer(ctx context.Context, garageID string, customerID string) ([]string, error) {
 	ret := _mock.Called(ctx, garageID, customerID)
@@ -249,6 +323,72 @@ func (_c *MockVehicleRepository_IDsByCustomer_Call) Return(strings []string, err
 }
 
 func (_c *MockVehicleRepository_IDsByCustomer_Call) RunAndReturn(run func(ctx context.Context, garageID string, customerID string) ([]string, error)) *MockVehicleRepository_IDsByCustomer_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// InsertIfPlateFree provides a mock function for the type MockVehicleRepository
+func (_mock *MockVehicleRepository) InsertIfPlateFree(ctx context.Context, v *domain.Vehicle) (bool, error) {
+	ret := _mock.Called(ctx, v)
+
+	if len(ret) == 0 {
+		panic("no return value specified for InsertIfPlateFree")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *domain.Vehicle) (bool, error)); ok {
+		return returnFunc(ctx, v)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *domain.Vehicle) bool); ok {
+		r0 = returnFunc(ctx, v)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *domain.Vehicle) error); ok {
+		r1 = returnFunc(ctx, v)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockVehicleRepository_InsertIfPlateFree_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InsertIfPlateFree'
+type MockVehicleRepository_InsertIfPlateFree_Call struct {
+	*mock.Call
+}
+
+// InsertIfPlateFree is a helper method to define mock.On call
+//   - ctx context.Context
+//   - v *domain.Vehicle
+func (_e *MockVehicleRepository_Expecter) InsertIfPlateFree(ctx any, v any) *MockVehicleRepository_InsertIfPlateFree_Call {
+	return &MockVehicleRepository_InsertIfPlateFree_Call{Call: _e.mock.On("InsertIfPlateFree", ctx, v)}
+}
+
+func (_c *MockVehicleRepository_InsertIfPlateFree_Call) Run(run func(ctx context.Context, v *domain.Vehicle)) *MockVehicleRepository_InsertIfPlateFree_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *domain.Vehicle
+		if args[1] != nil {
+			arg1 = args[1].(*domain.Vehicle)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockVehicleRepository_InsertIfPlateFree_Call) Return(b bool, err error) *MockVehicleRepository_InsertIfPlateFree_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockVehicleRepository_InsertIfPlateFree_Call) RunAndReturn(run func(ctx context.Context, v *domain.Vehicle) (bool, error)) *MockVehicleRepository_InsertIfPlateFree_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -6,6 +6,8 @@
 #   e-mail (Mailjet in staging)  -> Mailpit, read by the suite for OTPs
 #                                   (staging routes only test users there)
 #   Google sign-in               -> google-stub (stubs/google)
+#   Cloudflare Turnstile         -> turnstile-stub (stubs/turnstile): the token
+#                                   "pass" solves the captcha
 #   file storage (GCS)           -> local disk
 #
 # Everything is disposable (no volumes) and uses its own project name and
@@ -80,6 +82,11 @@ services:
     ports:
       - "127.0.0.1:${BLACKBOX_GOOGLE_STUB_PORT:-18090}:8080"
 
+  turnstile-stub:
+    build:
+      context: .
+      dockerfile: stubs/turnstile/Dockerfile
+
   # Kong's kong.yml routes /api to vietgara-backend:8080, hence the name.
   vietgara-backend:
     build:
@@ -91,6 +98,7 @@ services:
       vietgara-kafka: {condition: service_healthy}
       vietgara-mailpit: {condition: service_healthy}
       google-stub: {condition: service_healthy}
+      turnstile-stub: {condition: service_healthy}
     environment:
       RUN_MIGRATIONS: "true"
       MIGRATION_DATABASE_URL: postgres://vietgara:vietgara@vietgara-pgsql:5432/vietgara?sslmode=disable
@@ -132,6 +140,15 @@ services:
       PLATFORM_ADMIN_EMAILS: admin@blackbox.vietgara.test
       # The website's key: the suite sends contact requests as its function would.
       CONTACT_REQUEST_KEY: ${BLACKBOX_CONTACT_KEY:-blackbox-contact-key-0123456789abcdef}
+      # The public booking page (Release 14.1): the manage links are signed with
+      # a key the suite knows, so it can make the token of a booking that is not
+      # verified yet; the captcha is on, against the stub; a new code can be asked
+      # for after 3 seconds, not 30; the cleanup of unverified bookings runs every 2.
+      BOOKING_MANAGE_KEY: ${BLACKBOX_BOOKING_MANAGE_KEY:-blackbox-booking-manage-key-0123456789abcdef}
+      TURNSTILE_SECRET_KEY: blackbox-turnstile-secret
+      TURNSTILE_VERIFY_URL: http://turnstile-stub:8080/siteverify
+      BOOKING_CODE_RESEND_COOLDOWN: 3s
+      BOOKING_PURGE_JOB_INTERVAL: 2s
       MAIL_PROVIDER: smtp
       MAIL_FROM_ADDRESS: blackbox@vietgara.test
       MAIL_FROM_NAME: VietGara

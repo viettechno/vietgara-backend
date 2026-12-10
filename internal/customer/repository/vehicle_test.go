@@ -199,3 +199,48 @@ func TestPostgresVehicleRepository_IDsByCustomer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, ids)
 }
+
+func TestPostgresVehicleRepository_ByPlateKey(t *testing.T) {
+	t.Parallel()
+
+	conn, pool := newPool(t)
+	repo := repository.NewPostgresVehicleRepository(pool)
+
+	conn.EXPECT().QueryRow(mock.Anything, sqlContaining("v.license_plate_key = $2"), []any{garageID, "51F12345"}).
+		Return(valuesRow(t, vehicleValues()...)).Once()
+	conn.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything).Return(errRow(t, pgx.ErrNoRows)).Once()
+
+	v, err := repo.FindByPlateKey(t.Context(), garageID, "51F12345")
+	require.NoError(t, err)
+	assert.Equal(t, customerID, v.CustomerID)
+
+	_, err = repo.FindByPlateKey(t.Context(), garageID, "29B13013")
+	require.ErrorIs(t, err, domain.ErrVehicleNotFound)
+}
+
+func TestPostgresVehicleRepository_InsertIfPlateFree(t *testing.T) {
+	t.Parallel()
+
+	conn, pool := newPool(t)
+	repo := repository.NewPostgresVehicleRepository(pool)
+
+	conn.EXPECT().QueryRow(mock.Anything, sqlContaining("ON CONFLICT (garage_id, license_plate_key) WHERE deleted_at IS NULL DO NOTHING"), mock.Anything).
+		Return(valuesRow(t, testTime, testTime)).Once()
+	conn.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything).Return(errRow(t, pgx.ErrNoRows)).Once()
+	conn.EXPECT().QueryRow(mock.Anything, mock.Anything, mock.Anything).Return(errRow(t, errBoom)).Once()
+
+	v := testVehicle()
+
+	inserted, err := repo.InsertIfPlateFree(t.Context(), v)
+	require.NoError(t, err)
+	assert.True(t, inserted)
+	assert.True(t, v.IsActive)
+	assert.Equal(t, testTime, v.CreatedAt)
+
+	inserted, err = repo.InsertIfPlateFree(t.Context(), testVehicle())
+	require.NoError(t, err)
+	assert.False(t, inserted, "a plate someone has")
+
+	_, err = repo.InsertIfPlateFree(t.Context(), testVehicle())
+	require.ErrorIs(t, err, errBoom)
+}

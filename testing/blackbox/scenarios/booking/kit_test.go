@@ -1,8 +1,10 @@
-// Package booking_test runs the staff side of booking (Release 14.0, FR-BKG-01,
-// 02, 05): the settings, the slots computed from them, manual bookings under
-// the lock of the day, the lifecycle actions staff have, the calendar, the plan
-// feature and the permissions. The public page and the reminders come with
-// Releases 14.1 and 14.2.
+// Package booking_test runs booking: the staff side (Release 14.0, FR-BKG-01,
+// 02, 05: the settings, the slots computed from them, manual bookings under the
+// lock of the day, the lifecycle actions staff have, the calendar, the plan
+// feature and the permissions) and the public page (Release 14.1, FR-BKG-04, 08,
+// 10, 11: the booking by a visitor, its code, the limits, the captcha, the
+// matching of the customer, the manage page, the photos and the owner's chain
+// page). The reminders and the visitor's changes come with Release 14.2.
 package booking_test
 
 import (
@@ -85,6 +87,8 @@ type kit struct {
 	*fixture.Business
 
 	JobID string
+	// Slug is the address of the garage's public page.
+	Slug string
 }
 
 // newKit builds the garage, its customer and vehicle, one job, and saves the
@@ -97,8 +101,8 @@ func newKit(t *testing.T, label string) *kit {
 	job, err := b.Owner.API.CreateJob(t.Context(), b.GarageID, &cataloguev1.Job{Name: "QA Wheel alignment " + label, LaborPrice: 200000, DurationMinutes: 60})
 	require.NoError(t, err)
 
-	k := &kit{Business: b, JobID: job.GetId()}
-	k.saveSettings(t, shopSettings("qa-"+uuid.NewString()[:13]))
+	k := &kit{Business: b, JobID: job.GetId(), Slug: "qa-" + uuid.NewString()[:13]}
+	k.saveSettings(t, shopSettings(k.Slug))
 
 	return k
 }

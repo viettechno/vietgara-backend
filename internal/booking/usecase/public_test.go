@@ -353,9 +353,7 @@ func TestPublicCreateRefusals(t *testing.T) {
 		e.Repo.EXPECT().CountOpen(mock.Anything, garageID, mock.Anything, "", is(now)).Return(0, nil)
 		e.Repo.EXPECT().CountOpenPlatform(mock.Anything, mock.Anything, "", is(now)).Return(0, nil)
 		e.Repo.EXPECT().CreateBooking(mock.Anything, mock.Anything).Return(nil)
-		e.OTPs.EXPECT().Put(mock.Anything, mock.Anything, mock.Anything).Return(nil)
-		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(errBoom)
-		e.OTPs.EXPECT().Delete(mock.Anything, mock.Anything).Return(nil)
+		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(errBoom) // nothing is stored for a code that did not go
 
 		_, err := public.Create(t.Context(), visitor())
 		requireApp(t, err, apperror.CodeInternal, "")
@@ -372,6 +370,7 @@ func TestPublicCreateRefusals(t *testing.T) {
 		e.Repo.EXPECT().CountOpen(mock.Anything, garageID, mock.Anything, "", is(now)).Return(0, nil)
 		e.Repo.EXPECT().CountOpenPlatform(mock.Anything, mock.Anything, "", is(now)).Return(0, nil)
 		e.Repo.EXPECT().CreateBooking(mock.Anything, mock.Anything).Return(nil)
+		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(nil)
 		e.OTPs.EXPECT().Put(mock.Anything, mock.Anything, mock.Anything).Return(errBoom)
 
 		_, err := public.Create(t.Context(), visitor())

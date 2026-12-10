@@ -93,7 +93,7 @@ func buildBooking(d bookingDeps) *bookingModule {
 		OTPs:     bookingOTPs{store: d.otps},
 		Mailer:   bookingMailer{uc: d.notification},
 		Captcha:  turnstile.New(envOr("TURNSTILE_SECRET_KEY", ""), envOr("TURNSTILE_VERIFY_URL", "")),
-		Bursts:   bursts, OTPSecret: d.signingKey,
+		Bursts:   bursts, OTPSecret: deriveKey(d.signingKey, "vietgara/booking-otp/v1"),
 		// The wait before a new code (30 seconds); the blackbox stack shortens it.
 		ResendCooldown: envDuration("BOOKING_CODE_RESEND_COOLDOWN", bookingDomain.OTPResendCooldown),
 		ContactKey:     deriveKey(d.signingKey, "vietgara/booking-contact/v1"),
@@ -462,9 +462,14 @@ type bookingMailer struct {
 }
 
 func (a bookingMailer) SendCode(ctx context.Context, m bookingUsecase.CodeMail) error {
-	return a.uc.SendBookingCode(ctx, notificationUsecase.BookingCodeRequest{
+	err := a.uc.SendBookingCode(ctx, notificationUsecase.BookingCodeRequest{
 		GarageID: m.GarageID, BookingID: m.BookingID, Name: m.Name, Email: m.Email, Locale: m.Locale, Code: m.Code, Minutes: m.Minutes,
 	})
+	if errors.Is(err, notificationUsecase.ErrNotDelivered) {
+		return &bookingDomain.FieldError{Field: "contact.email", Issue: "undeliverable", Message: "contact.email cannot receive e-mail"}
+	}
+
+	return err
 }
 
 // bookingNotices lets Notification read the booking an e-mail is about, with the

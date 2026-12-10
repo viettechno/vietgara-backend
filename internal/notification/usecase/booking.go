@@ -43,14 +43,26 @@ func (uc *NotificationUseCase) SendBookingCode(ctx context.Context, req BookingC
 		return err
 	}
 
-	_, err = uc.deliver(ctx, settings, garage, note{
+	sent, err := uc.deliver(ctx, settings, garage, note{
 		typ: domain.TypeBookingCode, garageID: req.GarageID, entityType: "booking", entityID: req.BookingID,
 		template: mail.TemplateBookingCode,
 		data:     map[string]any{keyName: req.Name, "Code": req.Code, "Minutes": req.Minutes, "GarageName": garage.Name},
 	}, recipient{name: req.Name, email: req.Email, locale: req.Locale}, nil)
+	if err != nil {
+		return err
+	}
 
-	return err
+	if !sent {
+		return ErrNotDelivered
+	}
+
+	return nil
 }
+
+// ErrNotDelivered is returned by SendBookingCode when the address cannot receive
+// e-mail (it bounced for good or complained): the visitor must be told, not left
+// waiting for a code.
+var ErrNotDelivered = errors.New("the address cannot receive e-mail")
 
 type bookingPayload struct {
 	BookingID string `json:"booking_id"`

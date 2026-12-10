@@ -79,6 +79,17 @@ func TestSendBookingCode(t *testing.T) {
 		assert.Equal(t, "Mã xác nhận lịch hẹn: 123456", msg.Subject)
 	})
 
+	t.Run("an address that cannot receive e-mail is an error, not a silent success", func(t *testing.T) {
+		t.Parallel()
+
+		uc, d := newGarageUseCase(t)
+		d.garageReads(domain.Settings{})
+		d.Suppressions.EXPECT().Suppressed(mock.Anything, "visitor@example.test").Return(true, nil).Once()
+		d.logged()
+
+		require.ErrorIs(t, uc.SendBookingCode(t.Context(), req), usecase.ErrNotDelivered)
+	})
+
 	t.Run("failures are returned, so the booking is not made", func(t *testing.T) {
 		t.Parallel()
 

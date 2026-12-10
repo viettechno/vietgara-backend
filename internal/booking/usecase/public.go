@@ -553,17 +553,17 @@ func (p *PublicUseCase) issueCode(ctx context.Context, b *domain.Booking) (Chall
 	otp := domain.NewOTP(p.otpSecret, b.ID, code, now, p.resendCooldown)
 	key := domain.OTPKey(b.ID)
 
-	if err := p.otps.Put(ctx, key, otp); err != nil {
-		return Challenge{}, err
-	}
-
+	// The e-mail goes first: a failed send leaves the previous code, if any, as it
+	// was, so a resend that fails does not spoil the code the visitor holds.
 	err := p.mailer.SendCode(ctx, CodeMail{
 		GarageID: b.GarageID, BookingID: b.ID, Name: b.ContactName, Email: derefString(b.ContactEmail), Locale: b.Locale,
 		Code: code, Minutes: int(domain.OTPTTL.Minutes()),
 	})
 	if err != nil {
-		_ = p.otps.Delete(context.WithoutCancel(ctx), key)
+		return Challenge{}, err
+	}
 
+	if err := p.otps.Put(ctx, key, otp); err != nil {
 		return Challenge{}, err
 	}
 

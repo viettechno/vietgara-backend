@@ -40,7 +40,7 @@ func (uc *UseCase) ListSlots(ctx context.Context, garageID, from, to string) (*S
 		return nil, toAppError("list booking slots", err)
 	}
 
-	slots, err := uc.slotsWithTaken(ctx, settings, loc, first, end, "")
+	slots, err := uc.slotsWithTaken(ctx, settings, loc, first, end, "", false)
 	if err != nil {
 		return nil, toAppError("list booking slots", err)
 	}
@@ -48,11 +48,12 @@ func (uc *UseCase) ListSlots(ctx context.Context, garageID, from, to string) (*S
 	return &SlotsResult{Slots: slots, Capacity: settings.CapacityPerSlot, Timezone: loc.String()}, nil
 }
 
-// slotsWithTaken computes the staff slots of the local days [first, end) and
-// counts the bookings that hold a place in each, leaving out the booking
-// exclude (empty for none).
+// slotsWithTaken computes the slots of the local days [first, end) and counts
+// the bookings that hold a place in each, leaving out the booking exclude (empty
+// for none). A customer's slots follow the lead time and the maximum advance;
+// staff's do not (D11, D37).
 func (uc *UseCase) slotsWithTaken(
-	ctx context.Context, settings domain.Settings, loc *time.Location, first, end time.Time, exclude string,
+	ctx context.Context, settings domain.Settings, loc *time.Location, first, end time.Time, exclude string, customer bool,
 ) ([]SlotView, error) {
 	now := uc.now()
 
@@ -61,7 +62,7 @@ func (uc *UseCase) slotsWithTaken(
 		return nil, err
 	}
 
-	slots := domain.Slots(domain.SlotQuery{Settings: settings, Location: loc, Blocked: blocked, From: first, To: end, Now: now})
+	slots := domain.Slots(domain.SlotQuery{Settings: settings, Location: loc, Blocked: blocked, From: first, To: end, Now: now, Customer: customer})
 	if len(slots) == 0 {
 		return nil, nil
 	}
@@ -92,12 +93,14 @@ const maxNextFree = 5
 // slotFull is the 409 BOOKING_SLOT_FULL of a slot with no free place; its
 // details list the next free starts after it, RFC 3339 in UTC, without
 // counting the booking exclude that is being moved.
-func (uc *UseCase) slotFull(ctx context.Context, settings domain.Settings, loc *time.Location, after time.Time, exclude string) error {
+func (uc *UseCase) slotFull(
+	ctx context.Context, settings domain.Settings, loc *time.Location, after time.Time, exclude string, customer bool,
+) error {
 	err := apperror.New(apperror.CodeFailedPrecondition, domain.ErrSlotFull.Error()).WithReason(ReasonSlotFull)
 
 	first := domain.LocalDay(after, loc)
 
-	slots, serr := uc.slotsWithTaken(ctx, settings, loc, first, first.AddDate(0, 0, MaxSlotRangeDays), exclude)
+	slots, serr := uc.slotsWithTaken(ctx, settings, loc, first, first.AddDate(0, 0, MaxSlotRangeDays), exclude, customer)
 	if serr != nil {
 		return toAppError("list next free slots", serr)
 	}
@@ -120,7 +123,9 @@ func (uc *UseCase) slotFull(ctx context.Context, settings domain.Settings, loc *
 
 // slotAt returns the slot of the garage that starts at start, so that a booking
 // can only be made on a start of the slot list.
-func (uc *UseCase) slotAt(ctx context.Context, settings domain.Settings, loc *time.Location, start time.Time) (domain.Slot, error) {
+func (uc *UseCase) slotAt(
+	ctx context.Context, settings domain.Settings, loc *time.Location, start time.Time, customer bool,
+) (domain.Slot, error) {
 	day := domain.LocalDay(start, loc)
 
 	blocked, err := uc.repo.BlockedOverlapping(ctx, settings.GarageID, day, day.AddDate(0, 0, 1))
@@ -129,7 +134,7 @@ func (uc *UseCase) slotAt(ctx context.Context, settings domain.Settings, loc *ti
 	}
 
 	slots := domain.Slots(domain.SlotQuery{
-		Settings: settings, Location: loc, Blocked: blocked, From: day, To: day.AddDate(0, 0, 1), Now: uc.now(),
+		Settings: settings, Location: loc, Blocked: blocked, From: day, To: day.AddDate(0, 0, 1), Now: uc.now(), Customer: customer,
 	})
 
 	for _, s := range slots {

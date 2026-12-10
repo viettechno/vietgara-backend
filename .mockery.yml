@@ -556,6 +556,11 @@ packages:
           filename: "notification_usecase_user_reader.go"
           dir: "./internal/mocks"
           structname: "MockNotificationUserReader"
+      BookingReader:
+        config:
+          filename: "notification_usecase_booking_reader.go"
+          dir: "./internal/mocks"
+          structname: "MockNotificationBookingReader"
       Repository:
         config:
           filename: "notification_usecase_repository.go"
@@ -717,3 +722,53 @@ packages:
           filename: "booking_usecase_audit_logger.go"
           dir: "./internal/mocks"
           structname: "MockBookingAuditLogger"
+      EventPublisher:
+        config:
+          filename: "booking_usecase_event_publisher.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingEventPublisher"
+      Photos:
+        config:
+          filename: "booking_usecase_photos.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingPhotos"
+      Owners:
+        config:
+          filename: "booking_usecase_owners.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingOwners"
+      Transactor:
+        config:
+          filename: "booking_usecase_transactor.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingTransactor"
+      Pages:
+        config:
+          filename: "booking_usecase_pages.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingPages"
+      CustomerResolver:
+        config:
+          filename: "booking_usecase_customer_resolver.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingCustomerResolver"
+      OTPStore:
+        config:
+          filename: "booking_usecase_otp_store.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingOTPStore"
+      CodeMailer:
+        config:
+          filename: "booking_usecase_code_mailer.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingCodeMailer"
+      Captcha:
+        config:
+          filename: "booking_usecase_captcha.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingCaptcha"
+      Bursts:
+        config:
+          filename: "booking_usecase_bursts.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingBursts"

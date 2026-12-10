@@ -40,7 +40,7 @@ func onPlan(d *garageDeps, c *planChecker) *usecase.NotificationUseCase {
 	return usecase.NewNotificationUseCase(usecase.Deps{
 		Mailer: d.Mailer, Users: d.Users, Log: d.Log, Settings: d.Settings, Suppressions: d.Suppressions, Customers: d.Customers,
 		Garages: d.Garages, Staff: d.Staff, Receipts: d.Receipts, Tx: d.Tx, OptOutKey: []byte("test-key"), BaseURL: "https://app.example.com/",
-		Features: c,
+		Features: c, Bookings: d.Bookings,
 	})
 }
 

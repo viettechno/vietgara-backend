@@ -101,6 +101,12 @@ func (g garageTransactor) InGarage(ctx context.Context, garageID string, fn func
 	return g.tx.WithTransaction(ctx, platformdb.GarageScope(garageID), fn)
 }
 
+// Run runs fn in a transaction with nothing in scope, for a job that works across
+// garages through definer functions.
+func (g garageTransactor) Run(ctx context.Context, fn func(ctx context.Context) error) error {
+	return g.tx.WithTransaction(ctx, platformdb.Scope{}, fn)
+}
+
 // notificationCustomers lets Notification address a customer: the e-mail, the
 // language (the linked user's, else the customer's own) and the opt-out.
 type notificationCustomers struct {

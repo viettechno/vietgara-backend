@@ -506,6 +506,10 @@ func (f fakeCustomers) Vehicle(_ context.Context, _, id string) (usecase.Vehicle
 	return usecase.VehicleView{ID: id, CustomerID: f.customer.ID, Plate: "51A-111.11", Active: true}, nil
 }
 
+func (f fakeCustomers) InactiveIDs(context.Context, string, []string) (map[string]bool, error) {
+	return nil, nil
+}
+
 func (f fakeCustomers) CreateWalkIn(context.Context, string, string, usecase.Contact) (usecase.CustomerView, error) {
 	return f.customer, nil
 }
@@ -517,6 +521,15 @@ func (f fakeCustomers) VehicleByPlate(context.Context, string, string, string, s
 type fakeJobs struct{}
 
 func (fakeJobs) CheckActive(context.Context, string, []string) error { return nil }
+
+func (fakeJobs) Active(context.Context, string) ([]usecase.JobView, error) { return nil, nil }
+
+func (fakeJobs) Named(context.Context, string, []string) ([]usecase.JobView, error) { return nil, nil }
+
+// fakeEvents drops the events: this suite looks at the rows.
+type fakeEvents struct{}
+
+func (fakeEvents) Publish(context.Context, string, string, string, any) error { return nil }
 
 // TestTwoConcurrentRequestsForTheLastPlace is the Definition of Done of Release
 // 14.0: with a capacity of 2 and one place taken, two requests for the last
@@ -533,7 +546,7 @@ func TestTwoConcurrentRequestsForTheLastPlace(t *testing.T) {
 	audit.EXPECT().Record(mock.Anything, mock.Anything).Return(nil)
 
 	uc := usecase.New(usecase.Deps{
-		Repo: w.repo, Garages: garages, Audit: audit, Jobs: fakeJobs{},
+		Repo: w.repo, Garages: garages, Audit: audit, Jobs: fakeJobs{}, Events: fakeEvents{},
 		Customers: fakeCustomers{customer: usecase.CustomerView{ID: w.customer, Name: "An", Active: true}},
 	})
 

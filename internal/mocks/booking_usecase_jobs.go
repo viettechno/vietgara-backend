@@ -8,6 +8,7 @@ import (
 	"context"
 
 	mock "github.com/stretchr/testify/mock"
+	"github.com/viettechno/vietgara-backend/internal/booking/usecase"
 )
 
 // NewMockBookingJobs creates a new instance of MockBookingJobs. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
@@ -44,6 +45,74 @@ type MockBookingJobs_Expecter struct {
 
 func (_m *MockBookingJobs) EXPECT() *MockBookingJobs_Expecter {
 	return &MockBookingJobs_Expecter{mock: &_m.Mock}
+}
+
+// Active provides a mock function for the type MockBookingJobs
+func (_mock *MockBookingJobs) Active(ctx context.Context, garageID string) ([]usecase.JobView, error) {
+	ret := _mock.Called(ctx, garageID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Active")
+	}
+
+	var r0 []usecase.JobView
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]usecase.JobView, error)); ok {
+		return returnFunc(ctx, garageID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []usecase.JobView); ok {
+		r0 = returnFunc(ctx, garageID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]usecase.JobView)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, garageID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBookingJobs_Active_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Active'
+type MockBookingJobs_Active_Call struct {
+	*mock.Call
+}
+
+// Active is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+func (_e *MockBookingJobs_Expecter) Active(ctx any, garageID any) *MockBookingJobs_Active_Call {
+	return &MockBookingJobs_Active_Call{Call: _e.mock.On("Active", ctx, garageID)}
+}
+
+func (_c *MockBookingJobs_Active_Call) Run(run func(ctx context.Context, garageID string)) *MockBookingJobs_Active_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingJobs_Active_Call) Return(jobViews []usecase.JobView, err error) *MockBookingJobs_Active_Call {
+	_c.Call.Return(jobViews, err)
+	return _c
+}
+
+func (_c *MockBookingJobs_Active_Call) RunAndReturn(run func(ctx context.Context, garageID string) ([]usecase.JobView, error)) *MockBookingJobs_Active_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // CheckActive provides a mock function for the type MockBookingJobs
@@ -105,6 +174,80 @@ func (_c *MockBookingJobs_CheckActive_Call) Return(err error) *MockBookingJobs_C
 }
 
 func (_c *MockBookingJobs_CheckActive_Call) RunAndReturn(run func(ctx context.Context, garageID string, ids []string) error) *MockBookingJobs_CheckActive_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Named provides a mock function for the type MockBookingJobs
+func (_mock *MockBookingJobs) Named(ctx context.Context, garageID string, ids []string) ([]usecase.JobView, error) {
+	ret := _mock.Called(ctx, garageID, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Named")
+	}
+
+	var r0 []usecase.JobView
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) ([]usecase.JobView, error)); ok {
+		return returnFunc(ctx, garageID, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) []usecase.JobView); ok {
+		r0 = returnFunc(ctx, garageID, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]usecase.JobView)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []string) error); ok {
+		r1 = returnFunc(ctx, garageID, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBookingJobs_Named_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Named'
+type MockBookingJobs_Named_Call struct {
+	*mock.Call
+}
+
+// Named is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - ids []string
+func (_e *MockBookingJobs_Expecter) Named(ctx any, garageID any, ids any) *MockBookingJobs_Named_Call {
+	return &MockBookingJobs_Named_Call{Call: _e.mock.On("Named", ctx, garageID, ids)}
+}
+
+func (_c *MockBookingJobs_Named_Call) Run(run func(ctx context.Context, garageID string, ids []string)) *MockBookingJobs_Named_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		if args[2] != nil {
+			arg2 = args[2].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingJobs_Named_Call) Return(jobViews []usecase.JobView, err error) *MockBookingJobs_Named_Call {
+	_c.Call.Return(jobViews, err)
+	return _c
+}
+
+func (_c *MockBookingJobs_Named_Call) RunAndReturn(run func(ctx context.Context, garageID string, ids []string) ([]usecase.JobView, error)) *MockBookingJobs_Named_Call {
 	_c.Call.Return(run)
 	return _c
 }

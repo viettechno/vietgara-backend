@@ -29,6 +29,10 @@ const (
 	// it belongs to the part (EntityPart) and is attached through the
 	// Catalogue's AddPartImage.
 	KindPartImage Kind = "part_image"
+	// KindBookingPhoto is a photo a customer adds to a booking on the public page
+	// (Release 14.1, FR-BKG-10); it belongs to the booking (EntityBooking) and is
+	// attached through the Booking module's public flow (private).
+	KindBookingPhoto Kind = "booking_photo"
 )
 
 // Entity types of a file owned by a user rather than a garage.
@@ -43,6 +47,10 @@ const EntityGarage = "garage"
 
 // EntityPart is the entity type of a part image; its entity id is the part's.
 const EntityPart = "part"
+
+// EntityBooking is the entity type of a booking photo; its entity id is the
+// booking's.
+const EntityBooking = "booking"
 
 // Rule is what one kind of file allows.
 type Rule struct {
@@ -85,6 +93,15 @@ var Rules = map[Kind]Rule{
 		ImageOnly:    true,
 		EntityType:   EntityPart,
 		Write:        access.CatalogueWrite,
+	},
+	KindBookingPhoto: {
+		ContentTypes:     imageTypes(),
+		MaxBytes:         5 << 20,
+		ImageOnly:        true,
+		EntityType:       EntityBooking,
+		Write:            access.BookingWrite,
+		Read:             access.BookingRead,
+		AttachedByModule: true,
 	},
 	KindPaymentEvidence: {
 		ContentTypes:     withPDF(imageTypes()),

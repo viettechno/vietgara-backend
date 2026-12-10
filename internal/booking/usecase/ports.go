@@ -70,6 +70,48 @@ type Repository interface {
 	// local day, waiting for it, so that two requests cannot take the last place
 	// of a day (LLD 12.4).
 	LockDay(ctx context.Context, garageID string, day time.Time) error
+
+	// LockContact takes a transaction-scoped advisory lock on a contact, waiting
+	// for it: it serializes the per-contact limits of one e-mail across every
+	// garage, and is always taken before the lock of a day (LLD 12.4).
+	LockContact(ctx context.Context, contactHash []byte) error
+	// CountOpen counts the garage's verified open bookings of the contact:
+	// requested or confirmed and starting after asOf, leaving out the booking
+	// excludeID (empty for none).
+	CountOpen(ctx context.Context, garageID string, contactHash []byte, excludeID string, asOf time.Time) (int, error)
+	// CountOpenPlatform counts the same bookings across every garage, through a
+	// SECURITY DEFINER function, since the caller sees one garage only.
+	CountOpenPlatform(ctx context.Context, contactHash []byte, excludeID string, asOf time.Time) (int, error)
+	// CountNoShows counts the contact's no-show bookings in the garage (D4).
+	CountNoShows(ctx context.Context, garageID string, contactHash []byte) (int, error)
+	// BookingIDsOfCustomer lists the ids of the customer's bookings.
+	BookingIDsOfCustomer(ctx context.Context, garageID, customerID string) ([]string, error)
+
+	// FindGarageBySlug resolves a public page address to its garage, when its
+	// booking is switched on; otherwise domain.ErrPageNotFound. No tenant is in
+	// scope: it uses a SECURITY DEFINER function.
+	FindGarageBySlug(ctx context.Context, slug string) (string, error)
+	// FindGarageOfBooking resolves a booking id to its garage, or
+	// domain.ErrBookingNotFound (a SECURITY DEFINER function, like the one above).
+	FindGarageOfBooking(ctx context.Context, bookingID string) (string, error)
+	// FindOwnerGarages lists, by name, the garages of the owner whose chain page
+	// has the slug and whose booking is switched on (a SECURITY DEFINER function).
+	FindOwnerGarages(ctx context.Context, slug string) ([]string, error)
+	// TryLockJob takes a transaction-scoped advisory lock on the job's name
+	// without waiting, and says whether it got it: a second instance running the
+	// job at the same time skips it.
+	TryLockJob(ctx context.Context, name string) (bool, error)
+	// DeleteExpiredUnverified deletes the unverified bookings whose hold ended
+	// before cutoff and returns how many (a SECURITY DEFINER function: the job
+	// runs across garages).
+	DeleteExpiredUnverified(ctx context.Context, cutoff time.Time) (int, error)
+
+	// GetOwnerPage returns the owner's chain page slug, empty when none. The
+	// caller's transaction is scoped to the owner.
+	GetOwnerPage(ctx context.Context, ownerUserID string) (string, error)
+	// SaveOwnerPage sets the owner's slug, or removes the page when it is empty;
+	// a slug another owner uses returns domain.ErrOwnerSlugTaken.
+	SaveOwnerPage(ctx context.Context, ownerUserID, slug string) error
 }
 
 // GarageReader gives Booking what it needs of the garage.
@@ -107,6 +149,9 @@ type Contact struct {
 type Customers interface {
 	// Customer returns the garage's live customer, or domain.ErrCustomerNotFound.
 	Customer(ctx context.Context, garageID, customerID string) (CustomerView, error)
+	// InactiveIDs returns the ids among customerIDs of the garage's live
+	// customers that are deactivated.
+	InactiveIDs(ctx context.Context, garageID string, customerIDs []string) (map[string]bool, error)
 	// Vehicle returns the garage's live vehicle, or domain.ErrVehicleNotFound.
 	Vehicle(ctx context.Context, garageID, vehicleID string) (VehicleView, error)
 	// CreateWalkIn creates a customer with no user (FR-CUS-01); an e-mail or a
@@ -117,11 +162,157 @@ type Customers interface {
 	VehicleByPlate(ctx context.Context, garageID, actorID, customerID, plate string) (VehicleView, error)
 }
 
+// JobView is a job as Booking reads it.
+type JobView struct {
+	ID              string
+	Name            string
+	Category        string
+	DurationMinutes int
+	// LaborPrice is the job's labor charge; Booking shows it only when the
+	// garage has switched on reference prices (D12).
+	LaborPrice int64
+}
+
 // Jobs is the port to the job catalogue, implemented in cmd/server.
 type Jobs interface {
 	// CheckActive returns domain.ErrJobNotFound for an id that is no job of the
 	// garage, and domain.ErrJobInactive for a deactivated one.
 	CheckActive(ctx context.Context, garageID string, ids []string) error
+	// Active lists the garage's active jobs by name.
+	Active(ctx context.Context, garageID string) ([]JobView, error)
+	// Named returns the jobs with the ids, active or not, in the order asked; an
+	// id that is no job of the garage is left out.
+	Named(ctx context.Context, garageID string, ids []string) ([]JobView, error)
+}
+
+// EventPublisher writes events to the outbox in the caller's transaction.
+type EventPublisher interface {
+	Publish(ctx context.Context, eventType, garageID, userID string, payload any) error
+}
+
+// Photos is the port to the file registry for the photos of a booking (D6).
+type Photos interface {
+	// Count returns how many photos the booking has.
+	Count(ctx context.Context, garageID, bookingID string) (int, error)
+	// IDs returns the file ids of the booking's photos, oldest first.
+	IDs(ctx context.Context, garageID, bookingID string) ([]string, error)
+	// Add stores a photo of the booking; an unsupported or oversize file returns
+	// domain.ErrPhotoRejected.
+	Add(ctx context.Context, garageID, bookingID string, content []byte, contentType string) error
+	// Delete removes the photos of the bookings (D43), objects included.
+	Delete(ctx context.Context, garageID string, bookingIDs []string) error
+}
+
+// Transactor runs fn in a transaction scoped to a garage, or to a user. The
+// public calls have no session, so they open their own once the garage is known.
+type Transactor interface {
+	InGarage(ctx context.Context, garageID string, fn func(ctx context.Context) error) error
+	// Run runs fn in a transaction with no garage or user in scope, for the job
+	// that works across garages.
+	Run(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+// PageGarage is what the public page says of a garage.
+type PageGarage struct {
+	Name     string
+	Address  string
+	Phone    string
+	LogoURL  string
+	Timezone string
+	// Bookable is set when the garage can take bookings now: it is active, its
+	// licence is not locked and its plan includes the feature booking.
+	Bookable bool
+}
+
+// Pages is the port to the garage for the public page, implemented in
+// cmd/server over Tenant and License. It runs in the garage's transaction.
+type Pages interface {
+	Page(ctx context.Context, garageID string) (PageGarage, error)
+}
+
+// Owners is the port to Tenant for the owner's chain page.
+type Owners interface {
+	// OwnerGarageIDs lists every garage of the owner, active or not.
+	OwnerGarageIDs(ctx context.Context, ownerUserID string) ([]string, error)
+}
+
+// ResolveRequest is a verified public booking to match to a customer.
+type ResolveRequest struct {
+	GarageID string
+	Name     string
+	// Email is verified and normalized; Phone is only typed, normalized, and may
+	// be empty.
+	Email  string
+	Phone  string
+	Locale string
+	// Plate is the vehicle's plate as stored on the booking.
+	Plate string
+}
+
+// Resolved is the customer and vehicle of a public booking (LLD 12.6, D7).
+type Resolved struct {
+	CustomerID string
+	// VehicleID is empty when the plate belongs to a vehicle of another customer:
+	// the booking keeps the plate and no vehicle.
+	VehicleID string
+	// PhoneOwnerID is the customer that owns the typed phone, when it was not
+	// attached (D35).
+	PhoneOwnerID string
+	// Deactivated is set when the customer found by the e-mail is deactivated.
+	Deactivated bool
+}
+
+// CustomerResolver is the port to the Customer module that finds or creates the
+// walk-in customer and vehicle of a verified public booking.
+type CustomerResolver interface {
+	Resolve(ctx context.Context, req ResolveRequest) (Resolved, error)
+}
+
+// OTPStore keeps the verification codes (Redis, or memory without it).
+type OTPStore interface {
+	Get(ctx context.Context, key string) (*domain.OTP, error)
+	// Put stores the code until it expires, replacing any previous one.
+	Put(ctx context.Context, key string, otp *domain.OTP) error
+	// IncrementAttempts counts a wrong code and returns the total.
+	IncrementAttempts(ctx context.Context, key string) (int, error)
+	Delete(ctx context.Context, key string) error
+}
+
+// CodeMail is the verification e-mail of a public booking.
+type CodeMail struct {
+	GarageID  string
+	BookingID string
+	Name      string
+	Email     string
+	Locale    string
+	Code      string
+	// Minutes is how long the code is valid.
+	Minutes int
+}
+
+// CodeMailer sends the verification e-mail in process (D16), implemented over
+// Notification. An error means the e-mail did not go out.
+type CodeMailer interface {
+	SendCode(ctx context.Context, mail CodeMail) error
+}
+
+// Captcha is Cloudflare Turnstile (D22).
+type Captcha interface {
+	// Enabled is false when no secret is configured: the captcha is off.
+	Enabled() bool
+	// Verify reports whether the token solved the challenge for the address.
+	Verify(ctx context.Context, token, remoteIP string) (bool, error)
+}
+
+// Bursts counts creations in Redis, or in memory without it, and remembers where
+// the captcha is on (D22).
+type Bursts interface {
+	// Hit counts one hit under key and returns how many fall in the last window
+	// (a rolling one), including it.
+	Hit(ctx context.Context, key string, window time.Duration) (int, error)
+	// Set turns a flag on for ttl; Has reads it.
+	Set(ctx context.Context, key string, ttl time.Duration) error
+	Has(ctx context.Context, key string) (bool, error)
 }
 
 // AuditLogger records audited changes in the caller's transaction (Security

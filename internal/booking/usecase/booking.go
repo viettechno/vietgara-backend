@@ -20,6 +20,11 @@ type BookingView struct {
 	// OutsideWorkingHours is set when the booking no longer fits the garage's
 	// working hours as they are now (LLD 12.3).
 	OutsideWorkingHours bool
+	// CustomerDeactivated is set while the booking's customer is deactivated:
+	// staff reactivate it before confirming (LLD 12.6, D7).
+	CustomerDeactivated bool
+	// PhotoFileIDs are the photos the customer added; read for one booking only.
+	PhotoFileIDs []string
 }
 
 // ListResult is the answer of List.
@@ -55,22 +60,38 @@ func (uc *UseCase) List(ctx context.Context, garageID, from, to string, status d
 		return nil, toAppError("list bookings", err)
 	}
 
+	inactive, err := uc.inactiveCustomers(ctx, garageID, bookings)
+	if err != nil {
+		return nil, toAppError("list bookings", err)
+	}
+
 	out := make([]BookingView, len(bookings))
+
 	for i, b := range bookings {
 		out[i] = view(b, settings, loc)
+		out[i].CustomerDeactivated = b.CustomerID != nil && inactive[*b.CustomerID]
 	}
 
 	return &ListResult{Bookings: out, Timezone: loc.String()}, nil
 }
 
-// Get returns one booking.
+// Get returns one booking, with the photos its customer added.
 func (uc *UseCase) Get(ctx context.Context, garageID, bookingID string) (BookingView, error) {
 	b, err := uc.find(ctx, garageID, bookingID, false)
 	if err != nil {
 		return BookingView{}, err
 	}
 
-	return uc.viewOf(ctx, garageID, b)
+	v, err := uc.viewOf(ctx, garageID, b)
+	if err != nil {
+		return BookingView{}, err
+	}
+
+	if v.PhotoFileIDs, err = uc.photos.IDs(ctx, garageID, b.ID); err != nil {
+		return BookingView{}, toAppError("read booking photos", err)
+	}
+
+	return v, nil
 }
 
 func (uc *UseCase) viewOf(ctx context.Context, garageID string, b *domain.Booking) (BookingView, error) {
@@ -84,7 +105,32 @@ func (uc *UseCase) viewOf(ctx context.Context, garageID string, b *domain.Bookin
 		return BookingView{}, toAppError("read booking", err)
 	}
 
-	return view(b, settings, loc), nil
+	inactive, err := uc.inactiveCustomers(ctx, garageID, []*domain.Booking{b})
+	if err != nil {
+		return BookingView{}, toAppError("read booking", err)
+	}
+
+	v := view(b, settings, loc)
+	v.CustomerDeactivated = b.CustomerID != nil && inactive[*b.CustomerID]
+
+	return v, nil
+}
+
+// inactiveCustomers marks which customers of the bookings are deactivated.
+func (uc *UseCase) inactiveCustomers(ctx context.Context, garageID string, bookings []*domain.Booking) (map[string]bool, error) {
+	var ids []string
+
+	for _, b := range bookings {
+		if b.CustomerID != nil {
+			ids = append(ids, *b.CustomerID)
+		}
+	}
+
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	return uc.customers.InactiveIDs(ctx, garageID, ids)
 }
 
 // view adds what is computed on read. The warning of a booking outside the
@@ -149,7 +195,7 @@ func (uc *UseCase) Create(ctx context.Context, req CreateRequest) (BookingView, 
 		return BookingView{}, toAppError("create booking", err)
 	}
 
-	slot, err := uc.claimSlot(ctx, settings, loc, start, "", req.Overbook)
+	slot, err := uc.claimSlot(ctx, settings, loc, start, "", req.Overbook, false)
 	if err != nil {
 		return BookingView{}, err
 	}
@@ -166,6 +212,10 @@ func (uc *UseCase) Create(ctx context.Context, req CreateRequest) (BookingView, 
 	}
 
 	if err := uc.record(ctx, req.ActorID, req.GarageID, ActionCreated, entityBooking, b.ID, nil, bookingAudit(b)); err != nil {
+		return BookingView{}, err
+	}
+
+	if err := uc.publish(ctx, EventConfirmed, req.ActorID, OriginStaff, b); err != nil {
 		return BookingView{}, err
 	}
 
@@ -187,13 +237,13 @@ func (uc *UseCase) rules(ctx context.Context, garageID string) (domain.Settings,
 	return settings, loc, nil
 }
 
-// claimSlot checks that start is a start of the slot list and that the slot has
-// a free place (ignoring the booking exclude, which is being moved), unless
-// overbook. The caller holds the lock of the day.
+// claimSlot checks that start is a start of the slot list (a customer's, when
+// customer) and that the slot has a free place (ignoring the booking exclude,
+// which is being moved), unless overbook. The caller holds the lock of the day.
 func (uc *UseCase) claimSlot(
-	ctx context.Context, settings domain.Settings, loc *time.Location, start time.Time, exclude string, overbook bool,
+	ctx context.Context, settings domain.Settings, loc *time.Location, start time.Time, exclude string, overbook, customer bool,
 ) (domain.Slot, error) {
-	slot, err := uc.slotAt(ctx, settings, loc, start)
+	slot, err := uc.slotAt(ctx, settings, loc, start, customer)
 	if err != nil {
 		return domain.Slot{}, err
 	}
@@ -204,27 +254,31 @@ func (uc *UseCase) claimSlot(
 	}
 
 	if taken >= settings.CapacityPerSlot && !overbook {
-		return domain.Slot{}, uc.slotFull(ctx, settings, loc, slot.StartsAt, exclude)
+		return domain.Slot{}, uc.slotFull(ctx, settings, loc, slot.StartsAt, exclude, customer)
 	}
 
 	return slot, nil
 }
 
-func checkBookingInput(req CreateRequest) ([]string, string, error) {
-	// The ids in their canonical form, so that one job in two letter cases is
-	// one job.
-	canonical := make([]string, 0, len(req.JobIDs))
+// canonicalJobIDs reads the ids of a request in their canonical form, so that
+// one job in two letter cases is one job, and checks there are from 1 to 10.
+func canonicalJobIDs(ids []string) ([]string, error) {
+	canonical := make([]string, 0, len(ids))
 
-	for _, id := range req.JobIDs {
+	for _, id := range ids {
 		parsed, err := uuid.Parse(id)
 		if err != nil {
-			return nil, "", &domain.FieldError{Field: "jobIds", Issue: apperror.IssueInvalid, Message: "jobIds are ids"}
+			return nil, &domain.FieldError{Field: "jobIds", Issue: apperror.IssueInvalid, Message: "jobIds are ids"}
 		}
 
 		canonical = append(canonical, parsed.String())
 	}
 
-	jobIDs, err := domain.CheckJobIDs(canonical)
+	return domain.CheckJobIDs(canonical)
+}
+
+func checkBookingInput(req CreateRequest) ([]string, string, error) {
+	jobIDs, err := canonicalJobIDs(req.JobIDs)
 	if err != nil {
 		return nil, "", err
 	}
@@ -240,12 +294,12 @@ func checkBookingInput(req CreateRequest) ([]string, string, error) {
 
 	if req.CustomerID == "" && req.VehicleID == "" && strings.TrimSpace(req.Contact.Name) == "" {
 		return nil, "", &domain.FieldError{
-			Field: "contact.name", Issue: apperror.IssueRequired, Message: "give a customer, a vehicle or a contact with a name",
+			Field: fieldContactName, Issue: apperror.IssueRequired, Message: "give a customer, a vehicle or a contact with a name",
 		}
 	}
 
 	if utf8.RuneCountInString(strings.TrimSpace(req.Contact.Name)) > domain.MaxContactNameLength {
-		return nil, "", &domain.FieldError{Field: "contact.name", Issue: apperror.IssueTooLong, Message: "contact.name is too long"}
+		return nil, "", &domain.FieldError{Field: fieldContactName, Issue: apperror.IssueTooLong, Message: "contact.name is too long"}
 	}
 
 	return jobIDs, description, nil
@@ -366,11 +420,35 @@ func (uc *UseCase) walkIn(ctx context.Context, req CreateRequest) (CustomerView,
 	return customer, nil
 }
 
-// Confirm moves a requested booking to confirmed.
+// Confirm moves a requested booking to confirmed. A booking whose customer is
+// deactivated is refused until staff reactivate the customer (LLD 12.6, D7).
 func (uc *UseCase) Confirm(ctx context.Context, garageID, bookingID, actorID string) (BookingView, error) {
 	return uc.transition(ctx, garageID, bookingID, actorID, ActionConfirmed, func(b *domain.Booking) error {
-		return b.Confirm(uc.now())
-	})
+		if err := b.Confirm(uc.now()); err != nil {
+			return err
+		}
+
+		return uc.requireActiveCustomer(ctx, b)
+	}, func(b *domain.Booking) error { return uc.publish(ctx, EventConfirmed, actorID, OriginStaff, b) })
+}
+
+// requireActiveCustomer returns domain.ErrCustomerInactive while the booking's
+// customer is deactivated.
+func (uc *UseCase) requireActiveCustomer(ctx context.Context, b *domain.Booking) error {
+	if b.CustomerID == nil {
+		return nil
+	}
+
+	customer, err := uc.customers.Customer(ctx, b.GarageID, *b.CustomerID)
+	if err != nil {
+		return err
+	}
+
+	if !customer.Active {
+		return domain.ErrCustomerInactive
+	}
+
+	return nil
 }
 
 // Reject moves a requested booking to rejected, with a reason.
@@ -382,7 +460,7 @@ func (uc *UseCase) Reject(ctx context.Context, garageID, bookingID, actorID, rea
 
 	return uc.transition(ctx, garageID, bookingID, actorID, ActionRejected, func(b *domain.Booking) error {
 		return b.Reject(reason)
-	})
+	}, func(b *domain.Booking) error { return uc.publish(ctx, EventRejected, actorID, "", b) })
 }
 
 // MarkArrived moves a confirmed booking to arrived.
@@ -411,9 +489,10 @@ func (uc *UseCase) Cancel(ctx context.Context, garageID, bookingID, actorID, rea
 	})
 }
 
-// transition runs one status change on the booking row, locked, and records it.
+// transition runs one status change on the booking row, locked, and records it;
+// then runs each hook, which publishes the event of the change.
 func (uc *UseCase) transition(
-	ctx context.Context, garageID, bookingID, actorID, action string, apply func(*domain.Booking) error,
+	ctx context.Context, garageID, bookingID, actorID, action string, apply func(*domain.Booking) error, then ...func(*domain.Booking) error,
 ) (BookingView, error) {
 	b, err := uc.find(ctx, garageID, bookingID, true)
 	if err != nil {
@@ -426,16 +505,24 @@ func (uc *UseCase) transition(
 		return BookingView{}, toAppError(action, err)
 	}
 
-	return uc.save(ctx, garageID, actorID, action, b, before)
+	return uc.save(ctx, garageID, actorID, action, b, before, then...)
 }
 
-func (uc *UseCase) save(ctx context.Context, garageID, actorID, action string, b *domain.Booking, before map[string]any) (BookingView, error) {
+func (uc *UseCase) save(
+	ctx context.Context, garageID, actorID, action string, b *domain.Booking, before map[string]any, then ...func(*domain.Booking) error,
+) (BookingView, error) {
 	if err := uc.repo.SaveBooking(ctx, b); err != nil {
 		return BookingView{}, toAppError(action, err)
 	}
 
 	if err := uc.record(ctx, actorID, garageID, action, entityBooking, b.ID, before, bookingAudit(b)); err != nil {
 		return BookingView{}, err
+	}
+
+	for _, hook := range then {
+		if err := hook(b); err != nil {
+			return BookingView{}, err
+		}
 	}
 
 	return uc.viewOf(ctx, garageID, b)
@@ -500,7 +587,7 @@ func (uc *UseCase) Reschedule(ctx context.Context, req RescheduleRequest) (Booki
 		return BookingView{}, toAppError("reschedule booking", err)
 	}
 
-	slot, err := uc.claimSlot(ctx, settings, loc, start, b.ID, req.Overbook)
+	slot, err := uc.claimSlot(ctx, settings, loc, start, b.ID, req.Overbook, false)
 	if err != nil {
 		return BookingView{}, err
 	}

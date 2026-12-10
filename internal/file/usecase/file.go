@@ -87,6 +87,58 @@ func (uc *UseCase) StoreLogo(ctx context.Context, garageID, actorID string, cont
 	return result.File.Key, nil
 }
 
+// StoreBookingPhoto registers and stores a photo a customer added to a booking
+// on the public page (Release 14.1, FR-BKG-10), for the Booking module, which
+// checks the manage token, the booking's state and the limit of three. The file
+// is private.
+func (uc *UseCase) StoreBookingPhoto(ctx context.Context, garageID, bookingID string, content []byte, contentType string) error {
+	_, err := uc.store(ctx, UploadRequest{
+		GarageID: garageID, Kind: domain.KindBookingPhoto, EntityType: domain.EntityBooking, EntityID: bookingID,
+		Content: content, ContentType: contentType,
+	}, domain.Rules[domain.KindBookingPhoto])
+
+	return err
+}
+
+// BookingPhotoIDs returns the ids of the photos of the booking, oldest first.
+func (uc *UseCase) BookingPhotoIDs(ctx context.Context, garageID, bookingID string) ([]string, error) {
+	files, err := uc.files.ListByEntity(ctx, garageID, domain.KindBookingPhoto, []string{bookingID})
+	if err != nil {
+		return nil, toAppError("list booking photos", err)
+	}
+
+	ids := make([]string, len(files))
+	for i, f := range files {
+		ids[i] = f.ID
+	}
+
+	return ids, nil
+}
+
+// DeleteBookingPhotos deletes the photos of the bookings and, once the change
+// commits, their objects (PD-06: the photos of an anonymized customer's
+// bookings go with it, D43).
+func (uc *UseCase) DeleteBookingPhotos(ctx context.Context, garageID string, bookingIDs []string) error {
+	if len(bookingIDs) == 0 {
+		return nil
+	}
+
+	files, err := uc.files.SoftDeleteByEntity(ctx, garageID, domain.KindBookingPhoto, bookingIDs)
+	if err != nil {
+		return toAppError("delete booking photos", err)
+	}
+
+	platformdb.AfterCommit(ctx, func() {
+		for _, f := range files {
+			if err := uc.storage.Delete(context.WithoutCancel(ctx), f.Key); err != nil {
+				slog.Warn("file: removing the object failed", "key", f.Key, "error", err)
+			}
+		}
+	})
+
+	return nil
+}
+
 // RetireByKey deactivates a file whose owner no longer uses it, by its
 // object key, and keeps the object: documents issued with it still print it
 // (a garage logo is snapshotted on every quote, repair order, settlement and

@@ -9,6 +9,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/viettechno/vietgara-backend/internal/notification/domain"
 	"github.com/viettechno/vietgara-backend/internal/platform/mail"
@@ -155,6 +156,35 @@ type Receipts interface {
 	// PurchaseOrder renders a purchase order; its prices are on it only when
 	// the caller of the request may see costs.
 	PurchaseOrder(ctx context.Context, garageID, orderID string) ([]byte, error)
+}
+
+// BookingInfo is the booking an e-mail is about, as the Booking module gives it
+// (LLD 12.8): the events carry identifiers only.
+type BookingInfo struct {
+	ID         string
+	CustomerID string
+	// ContactName and ContactEmail are who the booking is for; Locale is the
+	// language of the page they booked on.
+	ContactName  string
+	ContactEmail string
+	Locale       string
+	VehiclePlate string
+	StartsAt     time.Time
+	// Timezone is the garage's IANA zone, which the time is written in.
+	Timezone string
+	JobNames []string
+	// ManageToken opens the booking on the manage page (/b/m#<token>).
+	ManageToken string
+}
+
+// ErrBookingNotFound is returned by BookingReader when the booking no longer
+// exists; the event is dropped.
+var ErrBookingNotFound = errors.New("booking not found")
+
+// BookingReader reads a booking; implemented over the Booking module. It runs in
+// the garage's transaction.
+type BookingReader interface {
+	Get(ctx context.Context, garageID, bookingID string) (BookingInfo, error)
 }
 
 // Transactor runs fn in a transaction scoped to a garage.

@@ -1,0 +1,23 @@
+{{define "subject"}}Lịch hẹn tại {{.GarageName}} đã được xác nhận{{end}}
+{{define "text"}}Xin chào {{.CustomerName}},
+
+{{.GarageName}} đã xác nhận lịch hẹn của bạn.
+
+Thời gian: {{.When}}
+Xe: {{.VehiclePlate}}
+Dịch vụ: {{.Jobs}}
+{{if .GaragePhone}}Điện thoại: {{.GaragePhone}}
+{{end}}{{if .GarageAddress}}Địa chỉ: {{.GarageAddress}}
+{{end}}
+Giá cuối cùng theo báo giá do gara lập sau khi kiểm tra xe. Bạn duyệt báo giá trước khi gara bắt đầu làm việc.
+
+Xem hoặc quản lý lịch hẹn: {{.ManageURL}}
+
+VietGara{{end}}
+{{define "html"}}<p>Xin chào {{.CustomerName}},</p>
+<p><strong>{{.GarageName}}</strong> đã xác nhận lịch hẹn của bạn.</p>
+<p>Thời gian: <strong>{{.When}}</strong><br>Xe: {{.VehiclePlate}}<br>Dịch vụ: {{.Jobs}}</p>
+{{if .GaragePhone}}<p>Điện thoại: {{.GaragePhone}}</p>{{end}}{{if .GarageAddress}}<p>Địa chỉ: {{.GarageAddress}}</p>{{end}}
+<p>Giá cuối cùng theo báo giá do gara lập sau khi kiểm tra xe. Bạn duyệt báo giá trước khi gara bắt đầu làm việc.</p>
+<p><a href="{{.ManageURL}}" style="display:inline-block;padding:10px 18px;background:#2E74B5;color:#fff;border-radius:8px;text-decoration:none">Xem lịch hẹn</a></p>
+<p>VietGara</p>{{end}}

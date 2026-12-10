@@ -1,0 +1,13 @@
+{{define "subject"}}Your booking code: {{.Code}}{{end}}
+{{define "text"}}Hello {{.Name}},
+
+Your code to confirm your booking at {{.GarageName}} is: {{.Code}}
+
+The code is valid for {{.Minutes}} minutes. If you did not ask for a booking, ignore this e-mail.
+
+VietGara{{end}}
+{{define "html"}}<p>Hello {{.Name}},</p>
+<p>Your code to confirm your booking at <strong>{{.GarageName}}</strong> is:</p>
+<p style="font-size:28px;font-weight:700;letter-spacing:6px">{{.Code}}</p>
+<p>The code is valid for {{.Minutes}} minutes. If you did not ask for a booking, ignore this e-mail.</p>
+<p>VietGara</p>{{end}}

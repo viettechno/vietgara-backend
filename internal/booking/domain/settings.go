@@ -62,7 +62,14 @@ type Settings struct {
 	CancelWindowMinutes int
 	AutoConfirm         bool
 	ManualAfterNoShows  bool
+	// ShowReferencePrices shows each job's labor price on the public page, as a
+	// reference (Release 14.1, D12); off by default.
+	ShowReferencePrices bool
 }
+
+// ValidSlug reports whether s is a valid page address: 3 to 60 characters of a-z,
+// 0-9 and "-", lower case.
+func ValidSlug(s string) bool { return slugPattern.MatchString(s) }
 
 // DefaultSettings are the rules of a garage that never saved any: booking off,
 // no working hours.

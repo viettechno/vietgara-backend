@@ -19,6 +19,23 @@ var (
 	ErrVehicleInactive    = errors.New("the vehicle is deactivated")
 	ErrJobNotFound        = errors.New("job not found")
 	ErrJobInactive        = errors.New("job is deactivated")
+
+	// The public flow (Release 14.1).
+	ErrPageNotFound     = errors.New("this booking page is not available")
+	ErrHoldExpired      = errors.New("the slot was released: choose a time again")
+	ErrLimitGarage      = errors.New("you already have two open bookings at this garage")
+	ErrLimitPlatform    = errors.New("you have too many open bookings")
+	ErrCaptchaRequired  = errors.New("complete the captcha to continue")
+	ErrPhotoRejected    = errors.New("the photo is empty, over 5 MB or not a JPEG, PNG or WebP image")
+	ErrPhotoLimit       = errors.New("a booking has at most three photos")
+	ErrPhotoNotAllowed  = errors.New("a photo can be added only while the booking is requested or confirmed and has not started")
+	ErrOwnerOnly        = errors.New("only a garage owner has a chain page")
+	ErrOwnerSlugTaken   = errors.New("another owner already uses this chain page address")
+	ErrOTPInvalid       = errors.New("the code is wrong")
+	ErrOTPExpired       = errors.New("the code has expired")
+	ErrOTPTooManyTries  = errors.New("too many wrong codes: ask for a new one")
+	ErrOTPResendTooSoon = errors.New("wait before asking for another code")
+	ErrCodeLimit        = errors.New("too many codes were sent: start the booking again")
 )
 
 // FieldError is a request value the rules refuse, with the JSON name of its

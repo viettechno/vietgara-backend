@@ -103,3 +103,35 @@ func TestPostgresRepository_SoftDeleteAndSetActive(t *testing.T) {
 	require.ErrorIs(t, repo.SetActive(ctx, garageID, fileID, true, actorID), domain.ErrFileNotFound)
 	require.ErrorIs(t, repo.SetActive(ctx, garageID, "nope", true, actorID), domain.ErrFileNotFound)
 }
+
+func TestPostgresRepository_ByEntity(t *testing.T) {
+	t.Parallel()
+
+	repo := repository.NewPostgresRepository(nil)
+	ids := []string{fileID}
+
+	tx := dbtest.New(t).
+		ExpectQuery("AND kind = $2 AND entity_id = ANY($3::uuid[])", dbtest.NewRows(fileRow(), fileRow()), nil).
+		ExpectQuery("AND kind = $2 AND entity_id = ANY($3::uuid[])", nil, errBoom).
+		ExpectQuery("AND kind = $2 AND entity_id = ANY($3::uuid[])", dbtest.NewRows([]any{"x"}).WithScanError(errBoom), nil).
+		ExpectQuery("UPDATE files SET deleted_at = now()", dbtest.NewRows(fileRow()), nil).
+		ExpectQuery("UPDATE files SET deleted_at = now()", nil, errBoom)
+	ctx := tx.Context(t.Context())
+
+	files, err := repo.ListByEntity(ctx, garageID, domain.KindBookingPhoto, ids)
+	require.NoError(t, err)
+	assert.Len(t, files, 2)
+
+	_, err = repo.ListByEntity(ctx, garageID, domain.KindBookingPhoto, ids)
+	require.ErrorIs(t, err, errBoom)
+
+	_, err = repo.ListByEntity(ctx, garageID, domain.KindBookingPhoto, ids)
+	require.ErrorIs(t, err, errBoom)
+
+	files, err = repo.SoftDeleteByEntity(ctx, garageID, domain.KindBookingPhoto, ids)
+	require.NoError(t, err)
+	assert.Len(t, files, 1)
+
+	_, err = repo.SoftDeleteByEntity(ctx, garageID, domain.KindBookingPhoto, ids)
+	require.ErrorIs(t, err, errBoom)
+}

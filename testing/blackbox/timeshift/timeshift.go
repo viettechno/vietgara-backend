@@ -201,3 +201,48 @@ func BookingsInDatabase(tb testing.TB, garageID string) int {
 
 	return n
 }
+
+// BookingHoldEnded is the clock helper BH1: the hold of an unverified booking
+// ended minutes ago, so it no longer holds its slot.
+func BookingHoldEnded(tb testing.TB, bookingID string) {
+	tb.Helper()
+
+	exec(tb, `UPDATE bookings SET hold_expires_at = now() - interval '1 minute' WHERE id = $1::uuid AND status = 'pending_verification'`, bookingID)
+}
+
+// BookingHoldEndedAgo moves the end of the hold of an unverified booking
+// to the given number of hours ago: the cleanup job deletes it once an hour
+// has passed.
+func BookingHoldEndedAgo(tb testing.TB, bookingID string, hours int) {
+	tb.Helper()
+
+	exec(tb, `UPDATE bookings SET hold_expires_at = now() - ($2::int * interval '1 hour')
+		WHERE id = $1::uuid AND status = 'pending_verification'`, bookingID, hours)
+}
+
+// BookingExists reports whether the booking is still in the database: the
+// cleanup of unverified bookings has no API to read.
+func BookingExists(tb testing.TB, bookingID string) bool {
+	tb.Helper()
+
+	cfg := env.Get(tb)
+	if cfg.DatabaseURL == "" {
+		tb.Skipf("needs direct database access (stubbed target only); running against %s", cfg.Target)
+	}
+
+	ctx := context.Background()
+
+	conn, err := pgx.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		tb.Fatalf("connect to the stubbed database (BLACKBOX_DATABASE_URL): %v", err)
+	}
+
+	defer func() { _ = conn.Close(ctx) }()
+
+	var n int
+	if err := conn.QueryRow(ctx, `SELECT count(*) FROM bookings WHERE id = $1::uuid`, bookingID).Scan(&n); err != nil {
+		tb.Fatalf("look for booking %s: %v", bookingID, err)
+	}
+
+	return n > 0
+}

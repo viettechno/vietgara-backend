@@ -44,19 +44,20 @@ func TestGetSettings(t *testing.T) {
 		t.Parallel()
 
 		hours := []byte(`{"1":[{"start":"08:00","end":"12:00"}]}`)
-		tx := dbtest.New(t).ExpectQueryRow("FROM booking_settings", dbtest.Row(true, new("qa-gara"), hours, 90, 3, 30, 60, 15, true, true))
+		tx := dbtest.New(t).ExpectQueryRow("FROM booking_settings", dbtest.Row(true, new("qa-gara"), hours, 90, 3, 30, 60, 15, true, true, true))
 		s, err := repo().GetSettings(tx.Context(t.Context()), garageID)
 		require.NoError(t, err)
 		require.Equal(t, domain.Settings{
 			GarageID: garageID, Enabled: true, Slug: "qa-gara", WorkingHours: domain.WorkingHours{time.Monday: {{Start: 480, End: 720}}},
 			SlotMinutes: 90, CapacityPerSlot: 3, MinLeadMinutes: 30, MaxAdvanceDays: 60, CancelWindowMinutes: 15, AutoConfirm: true, ManualAfterNoShows: true,
+			ShowReferencePrices: true,
 		}, s)
 	})
 
 	t.Run("no slug is none", func(t *testing.T) {
 		t.Parallel()
 
-		tx := dbtest.New(t).ExpectQueryRow("FROM booking_settings", dbtest.Row(false, nil, []byte(`{}`), 60, 2, 120, 30, 120, false, false))
+		tx := dbtest.New(t).ExpectQueryRow("FROM booking_settings", dbtest.Row(false, nil, []byte(`{}`), 60, 2, 120, 30, 120, false, false, false))
 		s, err := repo().GetSettings(tx.Context(t.Context()), garageID)
 		require.NoError(t, err)
 		require.Empty(t, s.Slug)
@@ -69,7 +70,7 @@ func TestGetSettings(t *testing.T) {
 		_, err := repo().GetSettings(tx.Context(t.Context()), garageID)
 		require.ErrorIs(t, err, errBoom)
 
-		tx = dbtest.New(t).ExpectQueryRow("FROM booking_settings", dbtest.Row(false, nil, []byte(`[`), 60, 2, 120, 30, 120, false, false))
+		tx = dbtest.New(t).ExpectQueryRow("FROM booking_settings", dbtest.Row(false, nil, []byte(`[`), 60, 2, 120, 30, 120, false, false, false))
 		_, err = repo().GetSettings(tx.Context(t.Context()), garageID)
 		require.Error(t, err)
 	})
@@ -212,7 +213,7 @@ func bookingRow() []any {
 	return []any{
 		bookingID, garageID, "confirmed", "staff", start, start.Add(time.Hour), new("c-1"), new("v-1"), "An", &email, nil, nil, "51A-111.11",
 		[]string{"j-1", "j-2"},
-		"Brake noise", nil, "vi", &now, nil, nil, nil, nil, nil, nil, nil, now, now,
+		"Brake noise", nil, "vi", &now, nil, nil, nil, nil, nil, nil, nil, new("c-2"), now, now,
 	}
 }
 
@@ -252,7 +253,7 @@ func TestBookings(t *testing.T) {
 		b.CustomerID, b.JobIDs = new("c-1"), []string{"j-1"}
 
 		tx := dbtest.New(t).ExpectQueryRow("INSERT INTO bookings", dbtest.Row(now, now)).WithArgs(func(args []any) {
-			require.Len(t, args, 25)
+			require.Len(t, args, 26)
 			require.Equal(t, domain.StatusConfirmed, args[2])
 		})
 		require.NoError(t, repo().CreateBooking(tx.Context(t.Context()), b))
@@ -268,7 +269,7 @@ func TestBookings(t *testing.T) {
 		b := domain.NewStaffBooking(bookingID, garageID, start, start.Add(time.Hour), now)
 
 		tx := dbtest.New(t).ExpectQueryRow("UPDATE bookings SET", dbtest.Row(now)).WithArgs(func(args []any) {
-			require.Len(t, args, 24, "the keys and the 22 mutable columns")
+			require.Len(t, args, 25, "the keys and the 23 mutable columns")
 		})
 		require.NoError(t, repo().SaveBooking(tx.Context(t.Context()), b))
 

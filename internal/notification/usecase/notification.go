@@ -35,6 +35,7 @@ type Deps struct {
 	Customers    CustomerReader
 	Garages      GarageReader
 	Staff        StaffReader
+	Bookings     BookingReader
 	Receipts     Receipts
 	Tx           Transactor
 	// Features says whether a garage's plan includes a feature; the e-mails of

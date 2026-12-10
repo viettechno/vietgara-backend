@@ -84,18 +84,16 @@ MANUAL_ONLY = {
     "E2E-PO-008": "the purchase order screens: a browser test of vietgara-e2e",
     "E2E-RPT-007": "the report screens: a browser test of vietgara-e2e",
     "E2E-DSR-010": "the request page and the customer's data requests: a browser test of vietgara-e2e",
+    "E2E-BKG-027": "the booking link and the QR code in the settings page of the web console: a browser test of vietgara-e2e",
     "E2E-BKG-046": "anonymising a customer through a data request and reading its bookings: no blackbox test yet, documented as manual only",
     "E2E-BKG-047": "the booking settings page prefilling from the opening hours: a browser test of vietgara-e2e",
     "E2E-BKG-048": "the owner app on a phone set to another time zone",
-    "E2E-BKG-049": "the public booking page, the settings switch and the confirmation e-mail: no blackbox test yet, documented as manual only",
-    "E2E-BKG-050": "a custom role without quote.read creating a booking in the owner web: no blackbox test yet, documented as manual only",
     "E2E-BKG-009": "the migration that adds the customer e-mail rule refuses to run over duplicates: tested in db/booking_migrations_test.go on a database that was migrated back",
 }
 # Documented scenarios of a release that is not built yet. They are reported,
 # never counted as missing; the release that builds them removes them here.
 NOT_BUILT_YET = {
-    **{f"E2E-BKG-{n:03d}": "Release 14.1" for n in [*range(13, 28), 44]},
-    **{f"E2E-BKG-{n:03d}": "Release 14.2" for n in range(28, 40)},
+    **{f"E2E-BKG-{n:03d}": "Release 14.2" for n in range(28, 39)},
     **{f"E2E-BKG-{n:03d}": "Release 14.3" for n in range(40, 44)},
 }
 # Test-harness packages whose calls execute as part of a test run. seed/

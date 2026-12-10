@@ -137,3 +137,47 @@ func (r *PostgresRepository) KeyByID(ctx context.Context, fileID string) (key, c
 
 	return key, contentType, err
 }
+
+// ListByEntity returns the live files of the kind of the entities, oldest first.
+func (r *PostgresRepository) ListByEntity(ctx context.Context, garageID string, kind domain.Kind, entityIDs []string) ([]*domain.File, error) {
+	rows, err := platformdb.QuerierFromContext(ctx, r.pool).Query(ctx,
+		`SELECT `+fileColumns+` FROM files
+		 WHERE garage_id = $1 AND kind = $2 AND entity_id = ANY($3::uuid[]) AND deleted_at IS NULL
+		 ORDER BY created_at, id`, garageID, string(kind), entityIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	return collectFiles(rows)
+}
+
+// SoftDeleteByEntity marks the live files of the kind of the entities deleted and
+// returns them.
+func (r *PostgresRepository) SoftDeleteByEntity(ctx context.Context, garageID string, kind domain.Kind, entityIDs []string) ([]*domain.File, error) {
+	rows, err := platformdb.QuerierFromContext(ctx, r.pool).Query(ctx,
+		`UPDATE files SET deleted_at = now()
+		 WHERE garage_id = $1 AND kind = $2 AND entity_id = ANY($3::uuid[]) AND deleted_at IS NULL
+		 RETURNING `+fileColumns, garageID, string(kind), entityIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	return collectFiles(rows)
+}
+
+func collectFiles(rows pgx.Rows) ([]*domain.File, error) {
+	defer rows.Close()
+
+	var files []*domain.File
+
+	for rows.Next() {
+		f, err := scanFile(rows)
+		if err != nil {
+			return nil, err
+		}
+
+		files = append(files, f)
+	}
+
+	return files, rows.Err()
+}

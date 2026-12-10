@@ -48,6 +48,7 @@ that we run ourselves** and **stubs for every third party**:
 | Postgres, Redis, Kafka | Cloud SQL, Memorystore, Kafka | the same software in containers (Postgres matches `docker-compose.yml`) |
 | E-mail | Mailjet | Mailpit; the suite reads OTPs from its API |
 | Google sign-in | Google | `stubs/google`: publishes a JWKS (`GOOGLE_CERTS_URL`) and mints ID tokens on request |
+| Cloudflare Turnstile | Cloudflare | `stubs/turnstile`: success for the token `pass` (`TURNSTILE_VERIFY_URL`) |
 | File storage | GCS | local disk |
 
 The stack uses its own Compose project name and host ports, so it runs next

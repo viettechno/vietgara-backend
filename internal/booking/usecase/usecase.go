@@ -41,6 +41,11 @@ type Deps struct {
 	Customers Customers
 	Jobs      Jobs
 	Audit     AuditLogger
+	Events    EventPublisher
+	Photos    Photos
+	Owners    Owners
+	// ManageKey signs the manage tokens (BOOKING_MANAGE_KEY, D5).
+	ManageKey []byte
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
 }
@@ -52,6 +57,10 @@ type UseCase struct {
 	customers Customers
 	jobs      Jobs
 	audit     AuditLogger
+	events    EventPublisher
+	photos    Photos
+	owners    Owners
+	manageKey []byte
 	now       clock
 }
 
@@ -62,7 +71,10 @@ func New(d Deps) *UseCase {
 		now = time.Now
 	}
 
-	return &UseCase{repo: d.Repo, garages: d.Garages, customers: d.Customers, jobs: d.Jobs, audit: d.Audit, now: now}
+	return &UseCase{
+		repo: d.Repo, garages: d.Garages, customers: d.Customers, jobs: d.Jobs, audit: d.Audit, events: d.Events,
+		photos: d.Photos, owners: d.Owners, manageKey: d.ManageKey, now: now,
+	}
 }
 
 // location returns the garage's time zone, UTC when its name is unknown.

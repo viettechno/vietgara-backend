@@ -1,0 +1,14 @@
+{{define "subject"}}{{.GarageName}} không thể nhận lịch hẹn của bạn{{end}}
+{{define "text"}}Xin chào {{.CustomerName}},
+
+Rất tiếc, {{.GarageName}} không thể nhận lịch hẹn của bạn vào {{.When}} (xe {{.VehiclePlate}}).
+{{if .GaragePhone}}Bạn có thể gọi gara để chọn thời gian khác: {{.GaragePhone}}
+{{end}}
+Xem lịch hẹn: {{.ManageURL}}
+
+VietGara{{end}}
+{{define "html"}}<p>Xin chào {{.CustomerName}},</p>
+<p>Rất tiếc, <strong>{{.GarageName}}</strong> không thể nhận lịch hẹn của bạn vào <strong>{{.When}}</strong> (xe {{.VehiclePlate}}).</p>
+{{if .GaragePhone}}<p>Bạn có thể gọi gara để chọn thời gian khác: {{.GaragePhone}}</p>{{end}}
+<p><a href="{{.ManageURL}}">Xem lịch hẹn</a></p>
+<p>VietGara</p>{{end}}

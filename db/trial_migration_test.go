@@ -38,12 +38,16 @@ func TestUnusedTrialsAreDeleted(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// The release before the migration.
-	require.NoError(t, db.RollbackLastMigration(pg.SuperDSN(), MIGRATIONS_PATH))
+	// The release before the migration: every later migration down, then its own.
+	const trialMigration = 114
+
+	for range MIGRATION_CURRENT_VERSION - trialMigration + 1 {
+		require.NoError(t, db.RollbackLastMigration(pg.SuperDSN(), MIGRATIONS_PATH))
+	}
 
 	version, _, err := db.GetMigrationVersion(pg.SuperDSN(), MIGRATIONS_PATH)
 	require.NoError(t, err)
-	require.Equal(t, uint(MIGRATION_CURRENT_VERSION-1), version)
+	require.Equal(t, uint(trialMigration-1), version)
 
 	newUser := func(name string) string {
 		id := uuid.NewString()

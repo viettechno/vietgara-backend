@@ -26,6 +26,8 @@ const (
 	zoneName   = "Asia/Ho_Chi_Minh"
 )
 
+var manageKey = []byte("0123456789abcdef0123456789abcdef")
+
 var (
 	errBoom = errors.New("boom")
 	hcm     = time.FixedZone("ICT", 7*3600)
@@ -44,6 +46,8 @@ type deps struct {
 	Customers *mocks.MockBookingCustomers
 	Jobs      *mocks.MockBookingJobs
 	Audit     *mocks.MockBookingAuditLogger
+	Events    *mocks.MockBookingEventPublisher
+	Photos    *mocks.MockBookingPhotos
 }
 
 func newUseCase(t *testing.T) (*usecase.UseCase, *deps) {
@@ -52,11 +56,18 @@ func newUseCase(t *testing.T) (*usecase.UseCase, *deps) {
 	d := &deps{
 		Repo: mocks.NewMockBookingRepository(t), Garages: mocks.NewMockBookingGarageReader(t),
 		Customers: mocks.NewMockBookingCustomers(t), Jobs: mocks.NewMockBookingJobs(t), Audit: mocks.NewMockBookingAuditLogger(t),
+		Events: mocks.NewMockBookingEventPublisher(t), Photos: mocks.NewMockBookingPhotos(t),
 	}
 
+	// Reading a booking looks up its customer's state, and a change publishes an
+	// event: most tests do not care.
+	d.Customers.EXPECT().InactiveIDs(mock.Anything, garageID, mock.Anything).Return(map[string]bool{}, nil).Maybe()
+	d.Events.EXPECT().Publish(mock.Anything, mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil).Maybe()
+	d.Photos.EXPECT().IDs(mock.Anything, garageID, mock.Anything).Return(nil, nil).Maybe()
+
 	uc := usecase.New(usecase.Deps{
-		Repo: d.Repo, Garages: d.Garages, Customers: d.Customers, Jobs: d.Jobs, Audit: d.Audit,
-		Now: func() time.Time { return now },
+		Repo: d.Repo, Garages: d.Garages, Customers: d.Customers, Jobs: d.Jobs, Audit: d.Audit, Events: d.Events, Photos: d.Photos,
+		ManageKey: manageKey, Now: func() time.Time { return now },
 	})
 
 	return uc, d

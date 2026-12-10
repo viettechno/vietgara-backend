@@ -1,0 +1,18 @@
+{{define "subject"}}{{if .Confirmed}}Lịch hẹn mới đã được xác nhận{{else}}Yêu cầu đặt lịch mới{{end}}: {{.ContactName}}{{end}}
+{{define "text"}}Xin chào {{.Name}},
+
+{{if .Confirmed}}Một lịch hẹn mới đã được xác nhận tự động{{else}}Có một yêu cầu đặt lịch mới đang chờ xác nhận{{end}} tại {{.GarageName}}.
+
+Khách hàng: {{.ContactName}}
+Thời gian: {{.When}}
+Xe: {{.VehiclePlate}}
+Dịch vụ: {{.Jobs}}
+
+Mở lịch hẹn: {{.BookingsURL}}
+
+VietGara{{end}}
+{{define "html"}}<p>Xin chào {{.Name}},</p>
+<p>{{if .Confirmed}}Một lịch hẹn mới đã được xác nhận tự động{{else}}Có một yêu cầu đặt lịch mới đang chờ xác nhận{{end}} tại <strong>{{.GarageName}}</strong>.</p>
+<p>Khách hàng: <strong>{{.ContactName}}</strong><br>Thời gian: {{.When}}<br>Xe: {{.VehiclePlate}}<br>Dịch vụ: {{.Jobs}}</p>
+<p><a href="{{.BookingsURL}}" style="display:inline-block;padding:10px 18px;background:#2E74B5;color:#fff;border-radius:8px;text-decoration:none">Mở lịch hẹn</a></p>
+<p>VietGara</p>{{end}}

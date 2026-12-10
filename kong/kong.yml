@@ -62,6 +62,26 @@ _ignore:
       minute: 20
       hour: 100
       error_message: RATE_LIMITED
+  # The public booking pages (Release 14.1, Security Architecture 6.3): reads
+  # (the page, its slots, the owner page, the manage view) at the rate of the
+  # other public routes; writes (create, verify, resend-code, add-photo, and
+  # from Release 14.2 reschedule and cancel) send a code or change a booking,
+  # so they get the strict profile. The backend adds its burst rule and the
+  # Turnstile captcha on top (LLD 12.6).
+  - &public_booking_read_limit
+    name: rate-limiting
+    config:
+      limit_by: ip
+      policy: local
+      minute: 30
+      error_message: RATE_LIMITED
+  - &public_booking_limit
+    name: rate-limiting
+    config:
+      limit_by: ip
+      policy: local
+      minute: 20
+      error_message: RATE_LIMITED
   - &default_limit
     name: rate-limiting
     config:
@@ -172,6 +192,44 @@ services:
           - https
         plugins:
           - *data_request_limit
+      # Reads and writes share paths, so these routes match on the method too.
+      # A route with methods outranks one without, and among routes with
+      # methods the longest path wins: POST /bookings:get is a read, every
+      # other POST under booking-pages and bookings is a write (one counter).
+      # add-photo is multipart of at most 5 MB, inside the gateway's body limit
+      # (KONG_NGINX_HTTP_CLIENT_MAX_BODY_SIZE).
+      - name: public-booking-read-route
+        paths:
+          - /api/v1/public/booking-pages
+          - /api/v1/public/booking-owners
+        methods: [GET]
+        strip_path: false
+        protocols:
+          - http
+          - https
+        plugins:
+          - *public_booking_read_limit
+      - name: public-booking-view-route
+        paths:
+          - /api/v1/public/bookings:get
+        methods: [POST]
+        strip_path: false
+        protocols:
+          - http
+          - https
+        plugins:
+          - *public_booking_read_limit
+      - name: public-booking-write-route
+        paths:
+          - /api/v1/public/booking-pages
+          - /api/v1/public/bookings
+        methods: [POST]
+        strip_path: false
+        protocols:
+          - http
+          - https
+        plugins:
+          - *public_booking_limit
       # The customer's quote link: no sign-in, the token is the credential.
       - name: public-quote-route
         paths:

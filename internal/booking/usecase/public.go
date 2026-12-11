@@ -582,15 +582,11 @@ func (c pendingCode) challenge() Challenge {
 }
 
 // prepareCode makes a new code for the booking without sending it. It first
-// spends the caps against e-mail bombing (see spendCode), so a refused code sends
-// nothing, then refuses an address that cannot receive e-mail, so that the visitor
-// is told in the answer and not left waiting; it runs in the transaction, the
-// send (sendCode) after it.
+// refuses an address that cannot receive e-mail, so that the visitor is told in
+// the answer and not left waiting, and the refusal costs no cap, then spends the
+// caps against e-mail bombing (see spendCode), so a refused code sends nothing;
+// it runs in the transaction, the send (sendCode) after it.
 func (p *PublicUseCase) prepareCode(ctx context.Context, b *domain.Booking) (pendingCode, error) {
-	if err := p.spendCode(ctx, b); err != nil {
-		return pendingCode{}, err
-	}
-
 	addr := derefString(b.ContactEmail)
 
 	ok, err := p.mailer.Deliverable(ctx, addr)
@@ -600,6 +596,10 @@ func (p *PublicUseCase) prepareCode(ctx context.Context, b *domain.Booking) (pen
 
 	if !ok {
 		return pendingCode{}, &domain.FieldError{Field: "contact.email", Issue: "undeliverable", Message: "contact.email cannot receive e-mail"}
+	}
+
+	if err := p.spendCode(ctx, b); err != nil {
+		return pendingCode{}, err
 	}
 
 	now := p.uc.now().UTC()
@@ -1238,6 +1238,10 @@ func (p *PublicUseCase) UpdateOwnerPage(ctx context.Context, ownerUserID, slug s
 
 	if err := p.uc.repo.SaveOwnerPage(ctx, ownerUserID, slug); err != nil {
 		return OwnerPage{}, toAppError("update owner page", err)
+	}
+
+	if before == slug {
+		return p.ownerPage(ctx, slug, ids)
 	}
 
 	// The page is the owner's, across garages, so the entry has no garage.

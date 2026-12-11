@@ -1636,6 +1636,17 @@ func TestOwnerPages(t *testing.T) {
 		public, _, e = newPublic(t)
 		e.Owners.EXPECT().OwnerGarageIDs(mock.Anything, ownerID).Return([]string{garageID}, nil)
 		e.Repo.EXPECT().GetOwnerPage(mock.Anything, ownerID).Return("owner1-qa", nil)
+		e.Repo.EXPECT().SaveOwnerPage(mock.Anything, ownerID, "owner1-qa").Return(nil)
+		e.pageOpen(openSettings())
+		e.Audit.ExpectedCalls = nil // and no Record is expected: nothing changed
+
+		got, err = public.UpdateOwnerPage(t.Context(), ownerID, "owner1-qa")
+		require.NoError(t, err)
+		assert.Equal(t, "owner1-qa", got.Slug)
+
+		public, _, e = newPublic(t)
+		e.Owners.EXPECT().OwnerGarageIDs(mock.Anything, ownerID).Return([]string{garageID}, nil)
+		e.Repo.EXPECT().GetOwnerPage(mock.Anything, ownerID).Return("owner1-qa", nil)
 		e.Repo.EXPECT().SaveOwnerPage(mock.Anything, ownerID, "").Return(nil)
 
 		got, err = public.UpdateOwnerPage(t.Context(), ownerID, "")

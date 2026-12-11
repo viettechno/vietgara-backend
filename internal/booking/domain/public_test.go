@@ -101,31 +101,6 @@ func TestContactHash(t *testing.T) {
 	assert.NotEqual(t, a, domain.ContactHash([]byte("other key"), "an@example.test"))
 }
 
-func TestNormalizePlate(t *testing.T) {
-	t.Parallel()
-
-	got, err := domain.NormalizePlate("  51f-123.45 ")
-	require.NoError(t, err)
-	assert.Equal(t, "51F-123.45", got)
-
-	for name, bad := range map[string]string{
-		"empty":     "  ",
-		"too short": "5-1",
-		"too long":  "51F-123.45678901234",
-		"no key":    "---.---",
-	} {
-		_, err := domain.NormalizePlate(bad)
-		require.Error(t, err, name)
-	}
-
-	_, err = domain.NormalizePlate("")
-
-	var field *domain.FieldError
-
-	require.ErrorAs(t, err, &field)
-	assert.Equal(t, "vehiclePlate", field.Field)
-}
-
 func TestNormalizeLocaleAndSlug(t *testing.T) {
 	t.Parallel()
 

@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,6 +60,7 @@ func newPublicEnv(t *testing.T) *publicEnv {
 		RunAndReturn(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }).Maybe()
 	e.captcha.EXPECT().Enabled().Return(false).Maybe()
 	e.bursts.EXPECT().Hit(mock.Anything, mock.Anything, mock.Anything).Return(1, nil).Maybe()
+	e.mailer.EXPECT().Deliverable(mock.Anything, mock.Anything).Return(true, nil).Maybe()
 
 	staff := usecase.New(usecase.Deps{
 		Repo: e.repo, Garages: e.garages, Customers: e.custs, Jobs: e.jobs, Audit: e.audit, Events: e.events, Photos: e.photos,
@@ -68,6 +70,7 @@ func newPublicEnv(t *testing.T) *publicEnv {
 	public := usecase.NewPublic(usecase.PublicDeps{
 		UseCase: staff, Tx: e.tx, Pages: e.pages, Resolver: e.resolver, OTPs: e.otps, Mailer: e.mailer, Captcha: e.captcha, Bursts: e.bursts,
 		OTPSecret: []byte("otp"), ContactKey: []byte("contact"), IPKey: []byte("ip"),
+		NormalizePlate: func(plate string) (string, error) { return strings.ToUpper(strings.TrimSpace(plate)), nil },
 	})
 	e.public, e.owner = handler.NewPublicServer(public), handler.NewOwnerServer(public)
 
@@ -241,6 +244,7 @@ func TestPublicOwnerPageAndStaffOwnerPage(t *testing.T) {
 
 	e = newPublicEnv(t)
 	e.owners.EXPECT().OwnerGarageIDs(mock.Anything, actorID).Return([]string{garageID}, nil)
+	e.repo.EXPECT().GetOwnerPage(mock.Anything, actorID).Return("", nil)
 	e.repo.EXPECT().SaveOwnerPage(mock.Anything, actorID, "owner1-qa").Return(nil)
 	e.pages.EXPECT().Page(mock.Anything, garageID).Return(card(), nil)
 	e.repo.EXPECT().GetSettings(mock.Anything, garageID).Return(openShop(), nil)
@@ -266,6 +270,7 @@ func TestPublicOwnerPageAndStaffOwnerPage(t *testing.T) {
 
 	e = newPublicEnv(t)
 	e.owners.EXPECT().OwnerGarageIDs(mock.Anything, actorID).Return([]string{garageID}, nil)
+	e.repo.EXPECT().GetOwnerPage(mock.Anything, actorID).Return("", nil)
 	e.repo.EXPECT().SaveOwnerPage(mock.Anything, actorID, "taken-slug").Return(domain.ErrOwnerSlugTaken)
 
 	_, err = e.owner.UpdateBookingOwnerPage(signedIn(t), &bookingv1.UpdateBookingOwnerPageRequest{Slug: "taken-slug"})

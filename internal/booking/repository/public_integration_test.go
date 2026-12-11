@@ -17,6 +17,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/booking/domain"
 	"github.com/viettechno/vietgara-backend/internal/booking/repository"
 	"github.com/viettechno/vietgara-backend/internal/booking/usecase"
+	customerDomain "github.com/viettechno/vietgara-backend/internal/customer/domain"
 	customerRepository "github.com/viettechno/vietgara-backend/internal/customer/repository"
 	customerUsecase "github.com/viettechno/vietgara-backend/internal/customer/usecase"
 	"github.com/viettechno/vietgara-backend/internal/mocks"
@@ -356,6 +357,8 @@ func newCodeBox() *codeBox {
 	return &codeBox{codes: map[string]string{}, otps: map[string]*domain.OTP{}}
 }
 
+func (c *codeBox) Deliverable(context.Context, string) (bool, error) { return true, nil }
+
 func (c *codeBox) SendCode(_ context.Context, m usecase.CodeMail) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -448,6 +451,7 @@ func newPublicWorld(t *testing.T) *publicWorld {
 		UseCase: staff, Tx: realTx{tx: w.tx}, Pages: openPages{}, Resolver: resolver{customers: customers, vehicles: vehicles},
 		OTPs: codes, Mailer: codes, Captcha: captcha, Bursts: repository.NewMemoryBursts(nil),
 		OTPSecret: []byte("otp-secret"), ContactKey: []byte("contact-key"), IPKey: []byte("ip-key"),
+		NormalizePlate: customerDomain.NormalizeLicensePlate,
 	})
 
 	pw := &publicWorld{world: w, public: public, customers: customers, vehicles: vehicles, codes: codes}
@@ -539,6 +543,43 @@ func TestThePublicFlowEndToEnd(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, *first.VehicleID, *b.VehicleID, "and the plate finds the vehicle")
 	})
+}
+
+// TestADeactivatedVehicleIsNotLinkedByAVerifiedBooking: the plate of a vehicle the
+// garage deactivated stays on the booking, with no vehicle linked or reactivated,
+// as when the plate is another customer's.
+func TestADeactivatedVehicleIsNotLinkedByAVerifiedBooking(t *testing.T) {
+	t.Parallel()
+
+	p := newPublicWorld(t)
+
+	first, err := p.create(t, "visitor@example.test", "29B-130.13", inDays(2))
+	require.NoError(t, err)
+
+	_, err = p.public.Verify(t.Context(), first.BookingID, p.codes.codeOf(first.BookingID))
+	require.NoError(t, err)
+
+	_, err = p.pg.Admin.ExecContext(t.Context(), `UPDATE vehicles SET is_active = false WHERE garage_id = $1 AND license_plate_key = '29B13013'`, p.garageA)
+	require.NoError(t, err)
+
+	second, err := p.create(t, "visitor@example.test", "29b 130 13", inDays(3))
+	require.NoError(t, err)
+
+	_, err = p.public.Verify(t.Context(), second.BookingID, p.codes.codeOf(second.BookingID))
+	require.NoError(t, err)
+
+	p.in(t, p.garageA, func(ctx context.Context) {
+		b, err := p.repo.FindBooking(ctx, p.garageA, second.BookingID, false)
+		require.NoError(t, err)
+		require.NotNil(t, b.CustomerID)
+		assert.Nil(t, b.VehicleID, "the deactivated vehicle is not linked")
+		assert.Equal(t, "29B 130 13", b.VehiclePlate, "the plate stays as typed")
+	})
+
+	var active bool
+
+	require.NoError(t, p.pg.Admin.QueryRowContext(t.Context(), `SELECT is_active FROM vehicles WHERE garage_id = $1 AND license_plate_key = '29B13013'`, p.garageA).Scan(&active))
+	assert.False(t, active, "and it is not reactivated")
 }
 
 // TestTheContactLockSerializesTheLimitChecks is the race the lock order exists

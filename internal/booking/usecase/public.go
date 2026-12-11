@@ -28,7 +28,18 @@ const (
 	ActionPublicCreated = "booking.public_created"
 	ActionVerified      = "booking.verified"
 	ActionPhotoAdded    = "booking.photo_added"
+	// ActionOwnerPageUpdated is the owner's chain page address being set, changed
+	// or removed.
+	ActionOwnerPageUpdated = "booking.owner_page_updated"
 )
+
+// ownerPageAudit is what the audit entry of a chain page keeps of it.
+type ownerPageAudit struct {
+	Slug string `json:"slug"`
+}
+
+// entityOwnerPage is the audited entity of a chain page, whose id is the owner's.
+const entityOwnerPage = "booking_owner_page"
 
 // The burst rules (LLD 12.6, D22): the creations of one garage in 10 minutes, and
 // of one address in an hour, turn the captcha on for an hour.
@@ -56,6 +67,10 @@ type PublicDeps struct {
 	OTPSecret  []byte
 	ContactKey []byte
 	IPKey      []byte
+	// NormalizePlate is the Customer module's plate normalizer, so that a plate
+	// accepted at creation is accepted again when the vehicle is made at
+	// verification. It returns a *domain.FieldError for a plate it refuses.
+	NormalizePlate func(plate string) (string, error)
 	// ResendCooldown is the wait before a new code can be asked for; 30 seconds
 	// when zero (FR-BKG-04).
 	ResendCooldown time.Duration
@@ -76,6 +91,7 @@ type PublicUseCase struct {
 	bursts   Bursts
 
 	otpSecret, contactKey, ipKey []byte
+	normalizePlate               func(string) (string, error)
 	resendCooldown               time.Duration
 }
 
@@ -88,7 +104,8 @@ func NewPublic(d PublicDeps) *PublicUseCase {
 
 	return &PublicUseCase{
 		uc: d.UseCase, tx: d.Tx, pages: d.Pages, resolver: d.Resolver, otps: d.OTPs, mailer: d.Mailer, captcha: d.Captcha,
-		bursts: d.Bursts, otpSecret: d.OTPSecret, contactKey: d.ContactKey, ipKey: d.IPKey, resendCooldown: cooldown,
+		bursts: d.Bursts, otpSecret: d.OTPSecret, contactKey: d.ContactKey, ipKey: d.IPKey, normalizePlate: d.NormalizePlate,
+		resendCooldown: cooldown,
 	}
 }
 
@@ -257,7 +274,7 @@ type publicInput struct {
 	jobIDs                                         []string
 }
 
-func checkPublicInput(req PublicCreateRequest) (publicInput, error) {
+func (p *PublicUseCase) checkPublicInput(req PublicCreateRequest) (publicInput, error) {
 	var in publicInput
 
 	in.name = strings.TrimSpace(req.Contact.Name)
@@ -286,7 +303,7 @@ func checkPublicInput(req PublicCreateRequest) (publicInput, error) {
 		}
 	}
 
-	if in.plate, err = domain.NormalizePlate(req.VehiclePlate); err != nil {
+	if in.plate, err = p.normalizePlate(req.VehiclePlate); err != nil {
 		return in, err
 	}
 
@@ -309,9 +326,13 @@ func checkPublicInput(req PublicCreateRequest) (publicInput, error) {
 
 // Create holds a slot for the visitor as an unverified booking and e-mails the
 // code that verifies the address (LLD 12.4, 12.6). The locks come in one order:
-// the contact first, then the garage and the day.
+// the contact first, then the garage and the day. The e-mail goes out once the
+// booking has committed, so that no lock waits on the mail server and no code
+// reaches a visitor whose booking was not kept. If that send fails the booking
+// stands without a code: the answer is still a success, and the visitor asks for
+// another once the wait is over (ResendCode).
 func (p *PublicUseCase) Create(ctx context.Context, req PublicCreateRequest) (*CreateResult, error) {
-	in, err := checkPublicInput(req)
+	in, err := p.checkPublicInput(req)
 	if err != nil {
 		return nil, toAppError("create public booking", err)
 	}
@@ -325,12 +346,15 @@ func (p *PublicUseCase) Create(ctx context.Context, req PublicCreateRequest) (*C
 		return nil, toAppError("create public booking", err)
 	}
 
-	var out CreateResult
+	var (
+		out  CreateResult
+		code pendingCode
+	)
 
 	err = p.tx.InGarage(ctx, garageID, func(ctx context.Context) error {
 		var err error
 
-		out, err = p.hold(ctx, garageID, req.StartsAt, in)
+		out, code, err = p.hold(ctx, garageID, req.StartsAt, in)
 
 		return err
 	})
@@ -338,31 +362,37 @@ func (p *PublicUseCase) Create(ctx context.Context, req PublicCreateRequest) (*C
 		return nil, toAppError("create public booking", err)
 	}
 
+	if err := p.sendCode(context.WithoutCancel(ctx), code); err != nil {
+		slog.ErrorContext(ctx, "booking: the verification code of a new booking was not sent, the visitor can ask for another",
+			"booking_id", out.BookingID, "garage_id", garageID, "error", err)
+	}
+
 	return &out, nil
 }
 
 // hold claims the slot, checks the limits, inserts the unverified booking and
-// sends its code, in the garage's transaction.
-func (p *PublicUseCase) hold(ctx context.Context, garageID string, startsAt time.Time, in publicInput) (CreateResult, error) {
+// prepares its code, in the garage's transaction. The code is sent after the
+// transaction commits.
+func (p *PublicUseCase) hold(ctx context.Context, garageID string, startsAt time.Time, in publicInput) (CreateResult, pendingCode, error) {
 	_, settings, err := p.bookable(ctx, garageID)
 	if err != nil {
-		return CreateResult{}, err
+		return CreateResult{}, pendingCode{}, err
 	}
 
 	if err := p.checkJobs(ctx, garageID, in.jobIDs); err != nil {
-		return CreateResult{}, err
+		return CreateResult{}, pendingCode{}, err
 	}
 
 	hash := domain.ContactHash(p.contactKey, in.email)
 
 	slot, err := p.lockAndClaim(ctx, settings, hash, startsAt.UTC())
 	if err != nil {
-		return CreateResult{}, err
+		return CreateResult{}, pendingCode{}, err
 	}
 
 	// An early refusal: the check at verification is the authoritative one.
 	if err := p.checkLimits(ctx, garageID, hash, ""); err != nil {
-		return CreateResult{}, err
+		return CreateResult{}, pendingCode{}, err
 	}
 
 	b := domain.NewPublicBooking(uuid.NewString(), garageID, slot.StartsAt, slot.EndsAt, p.uc.now())
@@ -374,19 +404,19 @@ func (p *PublicUseCase) hold(ctx context.Context, garageID string, startsAt time
 	}
 
 	if err := p.uc.repo.CreateBooking(ctx, b); err != nil {
-		return CreateResult{}, err
+		return CreateResult{}, pendingCode{}, err
 	}
 
 	if err := p.uc.record(ctx, "", garageID, ActionPublicCreated, entityBooking, b.ID, nil, bookingAudit(b)); err != nil {
-		return CreateResult{}, err
+		return CreateResult{}, pendingCode{}, err
 	}
 
-	challenge, err := p.issueCode(ctx, b)
+	code, err := p.prepareCode(ctx, b)
 	if err != nil {
-		return CreateResult{}, err
+		return CreateResult{}, pendingCode{}, err
 	}
 
-	return CreateResult{BookingID: b.ID, HoldExpiresAt: *b.HoldExpiresAt, Challenge: challenge}, nil
+	return CreateResult{BookingID: b.ID, HoldExpiresAt: *b.HoldExpiresAt, Challenge: code.challenge()}, code, nil
 }
 
 // lockAndClaim takes the locks in their order, the contact's and then the garage
@@ -540,34 +570,64 @@ func (p *PublicUseCase) ipKeyOf(ip string) string {
 	return "ip:" + hashHex(p.ipKey, ip)
 }
 
-// issueCode stores a new code of the booking and e-mails it; a code that was not
-// sent is not kept. It first spends the caps against e-mail bombing (see
-// spendCode), so a refused code sends nothing.
-func (p *PublicUseCase) issueCode(ctx context.Context, b *domain.Booking) (Challenge, error) {
+// pendingCode is a verification code that passed its checks and waits to be sent
+// once the transaction that decided on it has committed.
+type pendingCode struct {
+	mail CodeMail
+	otp  *domain.OTP
+}
+
+func (c pendingCode) challenge() Challenge {
+	return Challenge{ExpiresAt: c.otp.ExpiresAt, ResendAt: c.otp.ResendAt}
+}
+
+// prepareCode makes a new code for the booking without sending it. It first
+// spends the caps against e-mail bombing (see spendCode), so a refused code sends
+// nothing, then refuses an address that cannot receive e-mail, so that the visitor
+// is told in the answer and not left waiting; it runs in the transaction, the
+// send (sendCode) after it.
+func (p *PublicUseCase) prepareCode(ctx context.Context, b *domain.Booking) (pendingCode, error) {
 	if err := p.spendCode(ctx, b); err != nil {
-		return Challenge{}, err
+		return pendingCode{}, err
+	}
+
+	addr := derefString(b.ContactEmail)
+
+	ok, err := p.mailer.Deliverable(ctx, addr)
+	if err != nil {
+		return pendingCode{}, err
+	}
+
+	if !ok {
+		return pendingCode{}, &domain.FieldError{Field: "contact.email", Issue: "undeliverable", Message: "contact.email cannot receive e-mail"}
 	}
 
 	now := p.uc.now().UTC()
 	code := domain.NewOTPCode()
-	otp := domain.NewOTP(p.otpSecret, b.ID, code, now, p.resendCooldown)
-	key := domain.OTPKey(b.ID)
 
-	// The e-mail goes first: a failed send leaves the previous code, if any, as it
-	// was, so a resend that fails does not spoil the code the visitor holds.
-	err := p.mailer.SendCode(ctx, CodeMail{
-		GarageID: b.GarageID, BookingID: b.ID, Name: b.ContactName, Email: derefString(b.ContactEmail), Locale: b.Locale,
-		Code: code, Minutes: int(domain.OTPTTL.Minutes()),
-	})
+	return pendingCode{
+		mail: CodeMail{
+			GarageID: b.GarageID, BookingID: b.ID, Name: b.ContactName, Email: addr, Locale: b.Locale,
+			Code: code, Minutes: int(domain.OTPTTL.Minutes()),
+		},
+		otp: domain.NewOTP(p.otpSecret, b.ID, code, now, p.resendCooldown),
+	}, nil
+}
+
+// sendCode e-mails a prepared code and then stores it, outside the transaction
+// that prepared it: the send reads the garage's settings and logs itself, so it
+// opens a short garage transaction of its own, which holds none of the locks of
+// the booking. The e-mail goes first: a failed send leaves the previous code, if
+// any, as it was, so a resend that fails does not spoil the code the visitor
+// holds. Two resends that pass the wait together each send a code and the later
+// one is kept; the caps bound that.
+func (p *PublicUseCase) sendCode(ctx context.Context, c pendingCode) error {
+	err := p.tx.InGarage(ctx, c.mail.GarageID, func(ctx context.Context) error { return p.mailer.SendCode(ctx, c.mail) })
 	if err != nil {
-		return Challenge{}, err
+		return err
 	}
 
-	if err := p.otps.Put(ctx, key, otp); err != nil {
-		return Challenge{}, err
-	}
-
-	return Challenge{ExpiresAt: otp.ExpiresAt, ResendAt: otp.ResendAt}, nil
+	return p.otps.Put(ctx, domain.OTPKey(c.mail.BookingID), c.otp)
 }
 
 // spendCode counts one more verification e-mail against the two caps: 4 codes per
@@ -615,7 +675,7 @@ func (p *PublicUseCase) ResendCode(ctx context.Context, bookingID string) (Chall
 		return Challenge{}, toAppError("resend booking code", err)
 	}
 
-	var out Challenge
+	var code pendingCode
 
 	err = p.tx.InGarage(ctx, garageID, func(ctx context.Context) error {
 		if _, _, err := p.bookable(ctx, garageID); err != nil {
@@ -646,7 +706,7 @@ func (p *PublicUseCase) ResendCode(ctx context.Context, bookingID string) (Chall
 			return &resendTooSoonError{resendAt: existing.ResendAt}
 		}
 
-		out, err = p.issueCode(ctx, b)
+		code, err = p.prepareCode(ctx, b)
 
 		return err
 	})
@@ -654,7 +714,12 @@ func (p *PublicUseCase) ResendCode(ctx context.Context, bookingID string) (Chall
 		return Challenge{}, toAppError("resend booking code", err)
 	}
 
-	return out, nil
+	// Unlike a creation, nothing else was kept: a send that fails is the answer.
+	if err := p.sendCode(ctx, code); err != nil {
+		return Challenge{}, toAppError("resend booking code", err)
+	}
+
+	return code.challenge(), nil
 }
 
 // resendTooSoonError carries when the next code can be asked for.
@@ -1046,11 +1111,14 @@ func (p *PublicUseCase) AddPhoto(ctx context.Context, token string, content []by
 			return domain.ErrPhotoLimit
 		}
 
-		if err := p.uc.photos.Add(ctx, b.GarageID, b.ID, content, contentType); err != nil {
+		// The audit entry goes first and the photo last: the object is uploaded in
+		// the registration, and a later failure in this transaction would leave it
+		// behind with no file row to find it by.
+		if err := p.uc.record(ctx, "", b.GarageID, ActionPhotoAdded, entityBooking, b.ID, nil, map[string]any{"photos": n + 1}); err != nil {
 			return err
 		}
 
-		return p.uc.record(ctx, "", b.GarageID, ActionPhotoAdded, entityBooking, b.ID, nil, map[string]any{"photos": n + 1})
+		return p.uc.photos.Add(ctx, b.GarageID, b.ID, content, contentType)
 	})
 	if err != nil {
 		return toAppError("add booking photo", err)
@@ -1163,8 +1231,19 @@ func (p *PublicUseCase) UpdateOwnerPage(ctx context.Context, ownerUserID, slug s
 		})
 	}
 
+	before, err := p.uc.repo.GetOwnerPage(ctx, ownerUserID)
+	if err != nil {
+		return OwnerPage{}, toAppError("update owner page", err)
+	}
+
 	if err := p.uc.repo.SaveOwnerPage(ctx, ownerUserID, slug); err != nil {
 		return OwnerPage{}, toAppError("update owner page", err)
+	}
+
+	// The page is the owner's, across garages, so the entry has no garage.
+	if err := p.uc.record(ctx, ownerUserID, "", ActionOwnerPageUpdated, entityOwnerPage, ownerUserID,
+		ownerPageAudit{Slug: before}, ownerPageAudit{Slug: slug}); err != nil {
+		return OwnerPage{}, err
 	}
 
 	return p.ownerPage(ctx, slug, ids)

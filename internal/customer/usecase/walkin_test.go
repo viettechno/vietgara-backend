@@ -197,10 +197,23 @@ func requireCode(t *testing.T, err error, code apperror.Code) {
 	assert.Equal(t, code, appErr.Code)
 }
 
+//nolint:funlen // one table of cases, read top to bottom
 func TestResolveByPlate(t *testing.T) {
 	t.Parallel()
 
-	t.Run("the customer's own vehicle is found, active or not", func(t *testing.T) {
+	t.Run("the customer's own active vehicle is found", func(t *testing.T) {
+		t.Parallel()
+
+		uc, vehicles, _ := newVehicleUseCase(t)
+		v := existingVehicle()
+		vehicles.EXPECT().FindByPlateKey(mock.Anything, garageID, "51F12345").Return(v, nil)
+
+		got, err := uc.ResolveByPlate(t.Context(), garageID, customerID, " 51f-123.45 ")
+		require.NoError(t, err)
+		assert.Same(t, v, got)
+	})
+
+	t.Run("the customer's own deactivated vehicle is not linked", func(t *testing.T) {
 		t.Parallel()
 
 		uc, vehicles, _ := newVehicleUseCase(t)
@@ -208,9 +221,9 @@ func TestResolveByPlate(t *testing.T) {
 		v.IsActive = false
 		vehicles.EXPECT().FindByPlateKey(mock.Anything, garageID, "51F12345").Return(v, nil)
 
-		got, err := uc.ResolveByPlate(t.Context(), garageID, customerID, " 51f-123.45 ")
+		got, err := uc.ResolveByPlate(t.Context(), garageID, customerID, "51F-123.45")
 		require.NoError(t, err)
-		assert.Same(t, v, got)
+		assert.Nil(t, got, "the booking keeps the plate and no vehicle")
 	})
 
 	t.Run("another customer's vehicle is nobody's here", func(t *testing.T) {
@@ -252,6 +265,18 @@ func TestResolveByPlate(t *testing.T) {
 		got, err := uc.ResolveByPlate(t.Context(), garageID, customerID, "29B-130.13")
 		require.NoError(t, err)
 		assert.Same(t, mine, got)
+
+		uc, vehicles, _ = newVehicleUseCase(t)
+		vehicles.EXPECT().FindByPlateKey(mock.Anything, garageID, "29B13013").Return(nil, domain.ErrVehicleNotFound).Once()
+		vehicles.EXPECT().InsertIfPlateFree(mock.Anything, mock.Anything).Return(false, nil)
+
+		inactive := existingVehicle()
+		inactive.IsActive = false
+		vehicles.EXPECT().FindByPlateKey(mock.Anything, garageID, "29B13013").Return(inactive, nil).Once()
+
+		got, err = uc.ResolveByPlate(t.Context(), garageID, customerID, "29B-130.13")
+		require.NoError(t, err)
+		assert.Nil(t, got, "taken in the same instant and deactivated since")
 
 		uc, vehicles, _ = newVehicleUseCase(t)
 		vehicles.EXPECT().FindByPlateKey(mock.Anything, garageID, "29B13013").Return(nil, domain.ErrVehicleNotFound).Once()

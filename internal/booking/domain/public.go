@@ -10,7 +10,6 @@ import (
 	"math/big"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -150,36 +149,6 @@ func ContactHash(key []byte, normalizedEmail string) []byte {
 	_, _ = mac.Write([]byte("contact|" + normalizedEmail))
 
 	return mac.Sum(nil)
-}
-
-// Bounds of a plate, as the vehicles table keeps them: 4 to 12 letters or digits,
-// at most 20 characters.
-const (
-	minPlateKeyLength = 4
-	maxPlateKeyLength = 12
-)
-
-// NormalizePlate upper-cases a plate and collapses inner whitespace, keeping
-// separators such as "-" and "." for display, like vehicles.license_plate.
-func NormalizePlate(plate string) (string, error) {
-	p := strings.ToUpper(strings.Join(strings.Fields(plate), " "))
-	if p == "" {
-		return "", required("vehiclePlate", "vehiclePlate is required")
-	}
-
-	key := 0
-
-	for _, r := range p {
-		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
-			key++
-		}
-	}
-
-	if key < minPlateKeyLength || key > maxPlateKeyLength || utf8.RuneCountInString(p) > MaxVehiclePlateLength {
-		return "", invalid("vehiclePlate", "vehiclePlate is 4 to 12 letters or digits")
-	}
-
-	return p, nil
 }
 
 // NormalizeLocale returns "en" or the default "vi".

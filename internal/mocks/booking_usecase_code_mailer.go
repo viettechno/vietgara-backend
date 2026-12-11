@@ -47,6 +47,72 @@ func (_m *MockBookingCodeMailer) EXPECT() *MockBookingCodeMailer_Expecter {
 	return &MockBookingCodeMailer_Expecter{mock: &_m.Mock}
 }
 
+// Deliverable provides a mock function for the type MockBookingCodeMailer
+func (_mock *MockBookingCodeMailer) Deliverable(ctx context.Context, email string) (bool, error) {
+	ret := _mock.Called(ctx, email)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Deliverable")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (bool, error)); ok {
+		return returnFunc(ctx, email)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) bool); ok {
+		r0 = returnFunc(ctx, email)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, email)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBookingCodeMailer_Deliverable_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Deliverable'
+type MockBookingCodeMailer_Deliverable_Call struct {
+	*mock.Call
+}
+
+// Deliverable is a helper method to define mock.On call
+//   - ctx context.Context
+//   - email string
+func (_e *MockBookingCodeMailer_Expecter) Deliverable(ctx any, email any) *MockBookingCodeMailer_Deliverable_Call {
+	return &MockBookingCodeMailer_Deliverable_Call{Call: _e.mock.On("Deliverable", ctx, email)}
+}
+
+func (_c *MockBookingCodeMailer_Deliverable_Call) Run(run func(ctx context.Context, email string)) *MockBookingCodeMailer_Deliverable_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingCodeMailer_Deliverable_Call) Return(b bool, err error) *MockBookingCodeMailer_Deliverable_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockBookingCodeMailer_Deliverable_Call) RunAndReturn(run func(ctx context.Context, email string) (bool, error)) *MockBookingCodeMailer_Deliverable_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SendCode provides a mock function for the type MockBookingCodeMailer
 func (_mock *MockBookingCodeMailer) SendCode(ctx context.Context, mail usecase.CodeMail) error {
 	ret := _mock.Called(ctx, mail)

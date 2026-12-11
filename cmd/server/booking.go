@@ -66,7 +66,7 @@ type bookingDeps struct {
 }
 
 func buildBooking(d bookingDeps) *bookingModule {
-	manageKey := bookingManageKey(d.signingKey)
+	manageKey, hashRoot := bookingKeys(d.signingKey)
 
 	uc := bookingUsecase.New(bookingUsecase.Deps{
 		Repo:      d.repo,
@@ -94,10 +94,12 @@ func buildBooking(d bookingDeps) *bookingModule {
 		Mailer:   bookingMailer{uc: d.notification},
 		Captcha:  turnstile.New(envOr("TURNSTILE_SECRET_KEY", ""), envOr("TURNSTILE_VERIFY_URL", "")),
 		Bursts:   bursts, OTPSecret: deriveKey(d.signingKey, "vietgara/booking-otp/v1"),
+		// The same plate rules as the vehicle made at verification.
+		NormalizePlate: bookingPlate,
 		// The wait before a new code (30 seconds); the blackbox stack shortens it.
 		ResendCooldown: envDuration("BOOKING_CODE_RESEND_COOLDOWN", bookingDomain.OTPResendCooldown),
-		ContactKey:     deriveKey(d.signingKey, "vietgara/booking-contact/v1"),
-		IPKey:          deriveKey(d.signingKey, "vietgara/booking-ip/v1"),
+		ContactKey:     deriveKey(hashRoot, "vietgara/booking-contact/v1"),
+		IPKey:          deriveKey(hashRoot, "vietgara/booking-ip/v1"),
 	})
 
 	return &bookingModule{
@@ -106,18 +108,43 @@ func buildBooking(d bookingDeps) *bookingModule {
 	}
 }
 
-// bookingManageKey signs the manage tokens, which must keep working for as long as
-// the e-mails that carry them are kept, so it is its own secret
-// (BOOKING_MANAGE_KEY) and not tied to the rotation of the JWT signing key.
-// Without one it derives from the signing key, as the opt-out key does.
-func bookingManageKey(signingKey []byte) []byte {
-	if key := envOr("BOOKING_MANAGE_KEY", ""); len(key) >= minSigningKeyLen {
-		return []byte(key)
-	} else if key != "" {
-		slog.Warn("BOOKING_MANAGE_KEY is too short and is ignored: manage links follow JWT_SIGNING_KEY", "min_length", minSigningKeyLen)
+// bookingKeys returns the key that signs the manage tokens, which must keep
+// working for as long as the e-mails that carry them are kept, and the root the
+// hashes of the contacts and addresses derive from, which the limits and the
+// no-show history are counted by. Both come from their own secret
+// (BOOKING_MANAGE_KEY), not from the JWT signing key, so rotating that key
+// neither breaks the links nor resets the counters. Rotating BOOKING_MANAGE_KEY
+// does both. Without it, or when it is too short, they derive from the signing
+// key, as the opt-out key does, and a warning says so.
+func bookingKeys(signingKey []byte) (manage, hashRoot []byte) {
+	key := envOr("BOOKING_MANAGE_KEY", "")
+	if len(key) >= minSigningKeyLen {
+		return []byte(key), []byte(key)
 	}
 
-	return deriveKey(signingKey, "vietgara/booking-manage/v1")
+	if key != "" {
+		slog.Warn("BOOKING_MANAGE_KEY is too short and is ignored: manage links and booking contact hashes follow JWT_SIGNING_KEY", "min_length", minSigningKeyLen)
+	} else {
+		slog.Warn("BOOKING_MANAGE_KEY is not set: manage links and booking contact hashes follow JWT_SIGNING_KEY, and rotating it breaks the links and resets the counters")
+	}
+
+	return deriveKey(signingKey, "vietgara/booking-manage/v1"), signingKey
+}
+
+// bookingPlate is the Customer module's plate normalizer, so that a plate the
+// booking page accepts is accepted again when verification makes the vehicle; its
+// refusals are the booking's field errors.
+func bookingPlate(plate string) (string, error) {
+	normalized, err := customerDomain.NormalizeLicensePlate(plate)
+
+	switch {
+	case errors.Is(err, customerDomain.ErrLicensePlateRequired):
+		return "", &bookingDomain.FieldError{Field: "vehiclePlate", Issue: apperror.IssueRequired, Message: "vehiclePlate is required"}
+	case errors.Is(err, customerDomain.ErrInvalidLicensePlate):
+		return "", &bookingDomain.FieldError{Field: "vehiclePlate", Issue: apperror.IssueInvalid, Message: "vehiclePlate is 4 to 12 letters or digits"}
+	}
+
+	return normalized, err
 }
 
 // bookingGarages gives Booking the garage's time zone.
@@ -459,6 +486,10 @@ func (a bookingOTPs) Delete(ctx context.Context, key string) error { return a.st
 // bookingMailer e-mails the verification code through Notification.
 type bookingMailer struct {
 	uc *notificationUsecase.NotificationUseCase
+}
+
+func (a bookingMailer) Deliverable(ctx context.Context, email string) (bool, error) {
+	return a.uc.BookingCodeDeliverable(ctx, email)
 }
 
 func (a bookingMailer) SendCode(ctx context.Context, m bookingUsecase.CodeMail) error {

@@ -123,8 +123,10 @@ func (uc *CustomerUseCase) phoneOwner(ctx context.Context, garageID, rawPhone st
 
 // ResolveByPlate finds the vehicle with the plate among the garage's, or creates
 // it for the customer (LLD 12.6). It returns nil when another customer's vehicle
-// has the plate: a plate identifies one vehicle in a garage, and the booking keeps
-// the plate as typed.
+// has the plate, or when the customer's own vehicle was deactivated: a plate
+// identifies one vehicle in a garage, and the booking keeps the plate as typed.
+// A deactivated vehicle is neither linked nor reactivated here, as the staff path
+// refuses it too (ErrVehicleInactive of Booking).
 func (uc *VehicleUseCase) ResolveByPlate(ctx context.Context, garageID, customerID, plate string) (*domain.Vehicle, error) {
 	const op = "resolve vehicle by plate"
 
@@ -134,6 +136,15 @@ func (uc *VehicleUseCase) ResolveByPlate(ctx context.Context, garageID, customer
 	}
 
 	key := domain.LicensePlateKey(normalized)
+
+	// usable is the vehicle when it is the customer's and active, else nil.
+	usable := func(v *domain.Vehicle) *domain.Vehicle {
+		if v.CustomerID != customerID || !v.IsActive {
+			return nil
+		}
+
+		return v
+	}
 
 	own := func() (*domain.Vehicle, error) {
 		v, err := uc.vehicles.FindByPlateKey(ctx, garageID, key)
@@ -145,19 +156,11 @@ func (uc *VehicleUseCase) ResolveByPlate(ctx context.Context, garageID, customer
 			return nil, toAppError(op, err)
 		}
 
-		if v.CustomerID != customerID {
-			return nil, nil //nolint:nilnil // another customer's vehicle: the booking keeps the plate only
-		}
-
-		return v, nil
+		return usable(v), nil
 	}
 
 	if existing, err := uc.vehicles.FindByPlateKey(ctx, garageID, key); err == nil {
-		if existing.CustomerID != customerID {
-			return nil, nil //nolint:nilnil // another customer's vehicle
-		}
-
-		return existing, nil
+		return usable(existing), nil
 	} else if !errors.Is(err, domain.ErrVehicleNotFound) {
 		return nil, toAppError(op, err)
 	}

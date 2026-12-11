@@ -90,7 +90,7 @@ func TestSendBookingCode(t *testing.T) {
 		require.ErrorIs(t, uc.SendBookingCode(t.Context(), req), usecase.ErrNotDelivered)
 	})
 
-	t.Run("failures are returned, so the booking is not made", func(t *testing.T) {
+	t.Run("failures are returned", func(t *testing.T) {
 		t.Parallel()
 
 		uc, d := newGarageUseCase(t)
@@ -104,6 +104,28 @@ func TestSendBookingCode(t *testing.T) {
 		d.Log.EXPECT().Failed(mock.Anything, mock.Anything).Return(nil).Once()
 		require.ErrorIs(t, uc.SendBookingCode(t.Context(), req), errBoom)
 	})
+}
+
+func TestBookingCodeDeliverable(t *testing.T) {
+	t.Parallel()
+
+	uc, d := newGarageUseCase(t)
+	d.notSuppressed("visitor@example.test")
+
+	ok, err := uc.BookingCodeDeliverable(t.Context(), "visitor@example.test")
+	require.NoError(t, err)
+	assert.True(t, ok)
+
+	d.Suppressions.EXPECT().Suppressed(mock.Anything, "bounced@example.test").Return(true, nil).Once()
+
+	ok, err = uc.BookingCodeDeliverable(t.Context(), "bounced@example.test")
+	require.NoError(t, err)
+	assert.False(t, ok, "a bounce or a complaint cannot receive the code, and nothing is sent to find out")
+
+	d.Suppressions.EXPECT().Suppressed(mock.Anything, "x@example.test").Return(false, errBoom).Once()
+
+	_, err = uc.BookingCodeDeliverable(t.Context(), "x@example.test")
+	require.ErrorIs(t, err, errBoom)
 }
 
 //nolint:funlen // one table of cases, read top to bottom

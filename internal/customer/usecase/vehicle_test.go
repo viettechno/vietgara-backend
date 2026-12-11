@@ -24,7 +24,7 @@ func existingVehicle() *domain.Vehicle {
 
 	return &domain.Vehicle{
 		ID: vehicleID, GarageID: garageID, CustomerID: customerID, CustomerName: "Tran Binh",
-		LicensePlate: "51F-123.45", Make: new("Toyota"), Year: &year,
+		LicensePlate: "51F-123.45", Make: new("Toyota"), Year: &year, IsActive: true,
 	}
 }
 

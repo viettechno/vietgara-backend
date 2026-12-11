@@ -15,6 +15,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/booking/domain"
 	"github.com/viettechno/vietgara-backend/internal/booking/usecase"
 	"github.com/viettechno/vietgara-backend/internal/mocks"
+	"github.com/viettechno/vietgara-backend/internal/platform/audit"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -63,6 +64,8 @@ func newPublic(t *testing.T) (*usecase.PublicUseCase, *usecase.UseCase, *publicE
 	e.Bursts.EXPECT().Hit(mock.Anything, mock.MatchedBy(func(k string) bool { return strings.HasPrefix(k, "codes-") }), mock.Anything).
 		Return(1, nil).Maybe()
 	e.Garages.EXPECT().Timezone(mock.Anything, garageID).Return(zoneName, nil).Maybe()
+	// An address can receive e-mail unless a test says otherwise.
+	e.Mailer.EXPECT().Deliverable(mock.Anything, mock.Anything).Return(true, nil).Maybe()
 
 	staff := usecase.New(usecase.Deps{
 		Repo: e.Repo, Garages: e.Garages, Customers: e.Customers, Jobs: e.Jobs, Audit: e.Audit, Events: e.Events, Photos: e.Photos,
@@ -71,10 +74,21 @@ func newPublic(t *testing.T) (*usecase.PublicUseCase, *usecase.UseCase, *publicE
 
 	public := usecase.NewPublic(usecase.PublicDeps{
 		UseCase: staff, Tx: e.Tx, Pages: e.Pages, Resolver: e.Resolver, OTPs: e.OTPs, Mailer: e.Mailer, Captcha: e.Captcha, Bursts: e.Bursts,
-		OTPSecret: otpSecret, ContactKey: contactKey, IPKey: ipKey,
+		OTPSecret: otpSecret, ContactKey: contactKey, IPKey: ipKey, NormalizePlate: normalizePlate,
 	})
 
 	return public, staff, e
+}
+
+// normalizePlate stands for the Customer module's normalizer, which cmd/server
+// wires: upper-case, inner spaces collapsed, at least 4 letters or digits.
+func normalizePlate(plate string) (string, error) {
+	p := strings.ToUpper(strings.Join(strings.Fields(plate), " "))
+	if len(strings.Trim(p, "-. ")) < 4 {
+		return "", &domain.FieldError{Field: "vehiclePlate", Issue: apperror.IssueInvalid, Message: "vehiclePlate is invalid"}
+	}
+
+	return p, nil
 }
 
 func card() usecase.PageGarage {
@@ -263,6 +277,7 @@ func TestEveryPageThatCannotTakeBookingsAnswersTheSame(t *testing.T) {
 	requireApp(t, err, apperror.CodeInternal, "")
 }
 
+//nolint:funlen // one table of cases, read top to bottom
 func TestPublicCreateRefusals(t *testing.T) {
 	t.Parallel()
 
@@ -342,7 +357,7 @@ func TestPublicCreateRefusals(t *testing.T) {
 		requireField(t, err, "startsAt")
 	})
 
-	t.Run("the code could not be sent", func(t *testing.T) {
+	t.Run("the code could not be sent: the booking stands and no code is kept", func(t *testing.T) {
 		t.Parallel()
 
 		public, _, e := newPublic(t)
@@ -353,13 +368,14 @@ func TestPublicCreateRefusals(t *testing.T) {
 		e.Repo.EXPECT().CountOpen(mock.Anything, garageID, mock.Anything, "", is(now)).Return(0, nil)
 		e.Repo.EXPECT().CountOpenPlatform(mock.Anything, mock.Anything, "", is(now)).Return(0, nil)
 		e.Repo.EXPECT().CreateBooking(mock.Anything, mock.Anything).Return(nil)
-		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(errBoom) // nothing is stored for a code that did not go
+		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(errBoom) // and no Put is expected: nothing is stored for a code that did not go
 
-		_, err := public.Create(t.Context(), visitor())
-		requireApp(t, err, apperror.CodeInternal, "")
+		got, err := public.Create(t.Context(), visitor())
+		require.NoError(t, err)
+		assert.NotEmpty(t, got.BookingID)
 	})
 
-	t.Run("a code that cannot be stored", func(t *testing.T) {
+	t.Run("a code that cannot be stored leaves the booking as well", func(t *testing.T) {
 		t.Parallel()
 
 		public, _, e := newPublic(t)
@@ -373,9 +389,111 @@ func TestPublicCreateRefusals(t *testing.T) {
 		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(nil)
 		e.OTPs.EXPECT().Put(mock.Anything, mock.Anything, mock.Anything).Return(errBoom)
 
+		got, err := public.Create(t.Context(), visitor())
+		require.NoError(t, err)
+		assert.NotEmpty(t, got.BookingID)
+	})
+
+	t.Run("an address that cannot receive e-mail is refused before anything commits", func(t *testing.T) {
+		t.Parallel()
+
+		public, _, e := newPublic(t)
+		e.slugKnown()
+		e.captchaOff()
+		e.pageOpen(openSettings())
+		e.expectLocksAndSlot(0)
+		e.Repo.EXPECT().CountOpen(mock.Anything, garageID, mock.Anything, "", is(now)).Return(0, nil)
+		e.Repo.EXPECT().CountOpenPlatform(mock.Anything, mock.Anything, "", is(now)).Return(0, nil)
+		e.Repo.EXPECT().CreateBooking(mock.Anything, mock.Anything).Return(nil)
+		e.Mailer.ExpectedCalls = nil
+		e.Mailer.EXPECT().Deliverable(mock.Anything, "visitor@example.test").Return(false, nil) // and no SendCode is expected
+
+		_, err := public.Create(t.Context(), visitor())
+		requireField(t, err, "contact.email")
+		assert.Equal(t, "undeliverable", asApp(t, err).Details[0].Issue)
+	})
+
+	t.Run("a suppression list that cannot be read fails the creation", func(t *testing.T) {
+		t.Parallel()
+
+		public, _, e := newPublic(t)
+		e.slugKnown()
+		e.captchaOff()
+		e.pageOpen(openSettings())
+		e.expectLocksAndSlot(0)
+		e.Repo.EXPECT().CountOpen(mock.Anything, garageID, mock.Anything, "", is(now)).Return(0, nil)
+		e.Repo.EXPECT().CountOpenPlatform(mock.Anything, mock.Anything, "", is(now)).Return(0, nil)
+		e.Repo.EXPECT().CreateBooking(mock.Anything, mock.Anything).Return(nil)
+		e.Mailer.ExpectedCalls = nil
+		e.Mailer.EXPECT().Deliverable(mock.Anything, mock.Anything).Return(false, errBoom)
+
 		_, err := public.Create(t.Context(), visitor())
 		requireApp(t, err, apperror.CodeInternal, "")
 	})
+}
+
+func TestPublicCreateSendsTheCodeAfterTheTransactionCommits(t *testing.T) {
+	t.Parallel()
+
+	public, _, e := newPublic(t)
+	e.slugKnown()
+	e.captchaOff()
+	e.pageOpen(openSettings())
+	e.expectLocksAndSlot(0)
+	e.Repo.EXPECT().CountOpen(mock.Anything, garageID, mock.Anything, "", is(now)).Return(0, nil)
+	e.Repo.EXPECT().CountOpenPlatform(mock.Anything, mock.Anything, "", is(now)).Return(0, nil)
+
+	var events []string
+
+	e.Tx.ExpectedCalls = nil
+	e.Tx.EXPECT().InGarage(mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, _ string, fn func(context.Context) error) error {
+			events = append(events, "begin")
+			err := fn(ctx)
+
+			events = append(events, "end")
+
+			return err
+		})
+	e.Repo.EXPECT().CreateBooking(mock.Anything, mock.Anything).
+		RunAndReturn(func(context.Context, *domain.Booking) error { events = append(events, "insert"); return nil })
+	e.Mailer.EXPECT().Deliverable(mock.Anything, mock.Anything).Return(true, nil).Maybe()
+	e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).
+		RunAndReturn(func(context.Context, usecase.CodeMail) error { events = append(events, "send"); return nil })
+	e.OTPs.EXPECT().Put(mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(context.Context, string, *domain.OTP) error { events = append(events, "put"); return nil })
+
+	_, err := public.Create(t.Context(), visitor())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"begin", "insert", "end", "begin", "send", "end", "put"}, events,
+		"the booking commits before the e-mail goes, which holds none of its locks")
+}
+
+func TestPublicCreateSendsNothingWhenTheBookingDoesNotCommit(t *testing.T) {
+	t.Parallel()
+
+	public, _, e := newPublic(t)
+	e.slugKnown()
+	e.captchaOff()
+	e.pageOpen(openSettings())
+	e.expectLocksAndSlot(0)
+	e.Repo.EXPECT().CountOpen(mock.Anything, garageID, mock.Anything, "", is(now)).Return(0, nil)
+	e.Repo.EXPECT().CountOpenPlatform(mock.Anything, mock.Anything, "", is(now)).Return(0, nil)
+	e.Repo.EXPECT().CreateBooking(mock.Anything, mock.Anything).Return(nil)
+
+	// The transaction fails as it commits: no SendCode or Put is expected.
+	e.Tx.ExpectedCalls = nil
+	e.Tx.EXPECT().InGarage(mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, _ string, fn func(context.Context) error) error {
+			if err := fn(ctx); err != nil {
+				return err
+			}
+
+			return errBoom
+		})
+
+	_, err := public.Create(t.Context(), visitor())
+	requireApp(t, err, apperror.CodeInternal, "")
 }
 
 //nolint:funlen // one table of cases, read top to bottom
@@ -640,7 +758,7 @@ func TestCodesAreCapped(t *testing.T) {
 		_, staff, e := newPublic(t)
 		public := usecase.NewPublic(usecase.PublicDeps{
 			UseCase: staff, Tx: e.Tx, Pages: e.Pages, Resolver: e.Resolver, OTPs: e.OTPs, Mailer: e.Mailer, Captcha: e.Captcha, Bursts: e.Bursts,
-			OTPSecret: otpSecret, ContactKey: contactKey, IPKey: ipKey, ResendCooldown: 3 * time.Second,
+			OTPSecret: otpSecret, ContactKey: contactKey, IPKey: ipKey, NormalizePlate: normalizePlate, ResendCooldown: 3 * time.Second,
 		})
 
 		e.bookingGarage()
@@ -1074,6 +1192,7 @@ func TestTheCodeIsChecked(t *testing.T) {
 	requireApp(t, err, apperror.CodeInternal, "")
 }
 
+//nolint:funlen // one table of cases, read top to bottom
 func TestPublicResendCode(t *testing.T) {
 	t.Parallel()
 
@@ -1093,6 +1212,35 @@ func TestPublicResendCode(t *testing.T) {
 		got, err := public.ResendCode(t.Context(), bookingID)
 		require.NoError(t, err)
 		assert.True(t, got.ResendAt.Equal(now.Add(30*time.Second)))
+	})
+
+	t.Run("a send that fails is the answer, and the code the visitor holds is kept", func(t *testing.T) {
+		t.Parallel()
+
+		public, _, e := newPublic(t)
+		e.bookingGarage()
+		e.pageOpen(openSettings())
+		e.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(pending(), nil)
+		e.OTPs.EXPECT().Get(mock.Anything, domain.OTPKey(bookingID)).Return(nil, nil)
+		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(errBoom) // and no Put is expected
+
+		_, err := public.ResendCode(t.Context(), bookingID)
+		requireApp(t, err, apperror.CodeInternal, "")
+	})
+
+	t.Run("an address that cannot receive e-mail is told", func(t *testing.T) {
+		t.Parallel()
+
+		public, _, e := newPublic(t)
+		e.bookingGarage()
+		e.pageOpen(openSettings())
+		e.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(pending(), nil)
+		e.OTPs.EXPECT().Get(mock.Anything, domain.OTPKey(bookingID)).Return(nil, nil)
+		e.Mailer.ExpectedCalls = nil
+		e.Mailer.EXPECT().Deliverable(mock.Anything, mock.Anything).Return(false, nil)
+
+		_, err := public.ResendCode(t.Context(), bookingID)
+		requireField(t, err, "contact.email")
 	})
 
 	t.Run("too soon says when to come back", func(t *testing.T) {
@@ -1326,6 +1474,17 @@ func TestAddPhoto(t *testing.T) {
 		require.NoError(t, public.AddPhoto(t.Context(), token, jpeg, "image/jpeg"))
 	})
 
+	t.Run("the object is stored last, after the audit entry", func(t *testing.T) {
+		t.Parallel()
+
+		public, e := arrange(t, domain.StatusRequested)
+		e.Photos.EXPECT().Count(mock.Anything, garageID, bookingID).Return(0, nil)
+		e.Audit.ExpectedCalls = nil
+		e.Audit.EXPECT().Record(mock.Anything, mock.Anything).Return(errBoom) // no Add is expected: a failed audit must not upload
+
+		requireApp(t, public.AddPhoto(t.Context(), token, jpeg, "image/jpeg"), apperror.CodeInternal, "")
+	})
+
 	t.Run("the fourth is refused", func(t *testing.T) {
 		t.Parallel()
 
@@ -1449,15 +1608,45 @@ func TestOwnerPages(t *testing.T) {
 
 		public, _, e = newPublic(t)
 		e.Owners.EXPECT().OwnerGarageIDs(mock.Anything, ownerID).Return([]string{garageID}, nil)
+		e.Repo.EXPECT().GetOwnerPage(mock.Anything, ownerID).Return("old-slug", nil)
 		e.Repo.EXPECT().SaveOwnerPage(mock.Anything, ownerID, "owner1-qa").Return(nil)
 		e.pageOpen(openSettings())
 
+		var entry audit.Entry
+
+		e.Audit.ExpectedCalls = nil
+		e.Audit.EXPECT().Record(mock.Anything, mock.Anything).Run(func(_ context.Context, en audit.Entry) { entry = en }).Return(nil)
+
 		got, err = public.UpdateOwnerPage(t.Context(), ownerID, " Owner1-QA ")
+		require.NoError(t, err)
+		assert.Equal(t, "owner1-qa", got.Slug)
+		assert.Equal(t, audit.Entry{
+			Actor: ownerID, Action: usecase.ActionOwnerPageUpdated, EntityType: "booking_owner_page", EntityID: ownerID,
+			Before: entry.Before, After: entry.After,
+		}, entry, "the entry has no garage: the page is the owner's")
+
+		before, err := json.Marshal(entry.Before)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"slug":"old-slug"}`, string(before))
+
+		after, err := json.Marshal(entry.After)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"slug":"owner1-qa"}`, string(after))
+
+		public, _, e = newPublic(t)
+		e.Owners.EXPECT().OwnerGarageIDs(mock.Anything, ownerID).Return([]string{garageID}, nil)
+		e.Repo.EXPECT().GetOwnerPage(mock.Anything, ownerID).Return("owner1-qa", nil)
+		e.Repo.EXPECT().SaveOwnerPage(mock.Anything, ownerID, "owner1-qa").Return(nil)
+		e.pageOpen(openSettings())
+		e.Audit.ExpectedCalls = nil // and no Record is expected: nothing changed
+
+		got, err = public.UpdateOwnerPage(t.Context(), ownerID, "owner1-qa")
 		require.NoError(t, err)
 		assert.Equal(t, "owner1-qa", got.Slug)
 
 		public, _, e = newPublic(t)
 		e.Owners.EXPECT().OwnerGarageIDs(mock.Anything, ownerID).Return([]string{garageID}, nil)
+		e.Repo.EXPECT().GetOwnerPage(mock.Anything, ownerID).Return("owner1-qa", nil)
 		e.Repo.EXPECT().SaveOwnerPage(mock.Anything, ownerID, "").Return(nil)
 
 		got, err = public.UpdateOwnerPage(t.Context(), ownerID, "")
@@ -1489,6 +1678,7 @@ func TestOwnerPages(t *testing.T) {
 
 		public, _, e = newPublic(t)
 		e.Owners.EXPECT().OwnerGarageIDs(mock.Anything, ownerID).Return([]string{garageID}, nil)
+		e.Repo.EXPECT().GetOwnerPage(mock.Anything, ownerID).Return("", nil)
 		e.Repo.EXPECT().SaveOwnerPage(mock.Anything, ownerID, "taken-slug").Return(domain.ErrOwnerSlugTaken)
 
 		_, err = public.UpdateOwnerPage(t.Context(), ownerID, "taken-slug")

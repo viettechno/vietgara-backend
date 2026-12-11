@@ -291,8 +291,13 @@ type CodeMail struct {
 }
 
 // CodeMailer sends the verification e-mail in process (D16), implemented over
-// Notification. An error means the e-mail did not go out.
+// Notification.
 type CodeMailer interface {
+	// Deliverable reports whether the address can receive e-mail, that is, is not
+	// suppressed after a bounce or a complaint. It sends nothing, so that a booking
+	// can be refused before it commits.
+	Deliverable(ctx context.Context, email string) (bool, error)
+	// SendCode sends the e-mail. An error means it did not go out.
 	SendCode(ctx context.Context, mail CodeMail) error
 }
 

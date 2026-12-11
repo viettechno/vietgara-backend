@@ -59,6 +59,18 @@ func (uc *NotificationUseCase) SendBookingCode(ctx context.Context, req BookingC
 	return nil
 }
 
+// BookingCodeDeliverable reports whether the address can receive the code, that
+// is, is not suppressed. It sends nothing, so that a booking can be refused
+// before it commits; SendBookingCode still checks at the send.
+func (uc *NotificationUseCase) BookingCodeDeliverable(ctx context.Context, email string) (bool, error) {
+	suppressed, err := uc.Suppressions.Suppressed(ctx, email)
+	if err != nil {
+		return false, err
+	}
+
+	return !suppressed, nil
+}
+
 // ErrNotDelivered is returned by SendBookingCode when the address cannot receive
 // e-mail (it bounced for good or complained): the visitor must be told, not left
 // waiting for a code.

@@ -79,12 +79,23 @@ type MemoryBursts struct {
 	now    func() time.Time
 	counts map[string]memoryCount
 	flags  map[string]time.Time
+	// nextSweep is when the keys that nothing counts or flags any more are
+	// dropped next.
+	nextSweep time.Time
 }
 
 type memoryCount struct {
-	// hits are the instants of the hits still inside the window.
+	// hits are the instants of the hits still inside the window, the latest
+	// first.
 	hits []time.Time
+	// window is the one of the latest hit, which says when the key is empty.
+	window time.Duration
 }
+
+// memorySweepEvery is how often Hit drops the keys whose hits have all expired,
+// so that the memory of a long-running process without Redis does not grow with
+// every address and booking it ever saw.
+const memorySweepEvery = time.Minute
 
 // NewMemoryBursts returns empty in-process bursts; now is the clock (time.Now
 // when nil).
@@ -113,9 +124,33 @@ func (m *MemoryBursts) Hit(_ context.Context, key string, window time.Duration) 
 		}
 	}
 
-	m.counts[key] = memoryCount{hits: hits}
+	m.counts[key] = memoryCount{hits: hits, window: window}
+
+	m.sweep(now)
 
 	return len(hits), nil
+}
+
+// sweep drops the keys with no hit inside its window and the flags that are over,
+// at most once every memorySweepEvery. The caller holds the lock.
+func (m *MemoryBursts) sweep(now time.Time) {
+	if now.Before(m.nextSweep) {
+		return
+	}
+
+	m.nextSweep = now.Add(memorySweepEvery)
+
+	for key, c := range m.counts {
+		if !c.hits[0].After(now.Add(-c.window)) {
+			delete(m.counts, key)
+		}
+	}
+
+	for key, until := range m.flags {
+		if !now.Before(until) {
+			delete(m.flags, key)
+		}
+	}
 }
 
 // Set turns the flag of key on for ttl.

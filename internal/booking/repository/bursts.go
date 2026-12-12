@@ -53,6 +53,45 @@ func (b *RedisBursts) Hit(ctx context.Context, key string, window time.Duration)
 	return int(count.Val()), nil
 }
 
+// tryHitScript adds a hit unless the window already holds the limit, in one step
+// so that two requests cannot both take the last place. It returns the member it
+// added, or 0 when it added none.
+var tryHitScript = redis.NewScript(`
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then
+  return 0
+end
+redis.call('ZADD', KEYS[1], ARGV[3], ARGV[4])
+redis.call('PEXPIRE', KEYS[1], ARGV[5])
+return ARGV[4]
+`)
+
+// TryHit adds one hit under key unless the last window already holds limit of
+// them, and returns the token Release takes it back with.
+func (b *RedisBursts) TryHit(ctx context.Context, key string, window time.Duration, limit int) (string, bool, error) {
+	now := b.now()
+
+	res, err := tryHitScript.Run(ctx, b.client, []string{burstPrefix + "count:" + key},
+		strconv.FormatInt(now.Add(-window).UnixNano(), 10), limit, strconv.FormatInt(now.UnixNano(), 10), uuid.NewString(), window.Milliseconds(),
+	).Result()
+	if err != nil {
+		return "", false, fmt.Errorf("count booking burst: %w", err)
+	}
+
+	token, ok := res.(string)
+
+	return token, ok, nil
+}
+
+// Release takes back the hit of the token.
+func (b *RedisBursts) Release(ctx context.Context, key, token string) error {
+	if err := b.client.ZRem(ctx, burstPrefix+"count:"+key, token).Err(); err != nil {
+		return fmt.Errorf("release booking burst: %w", err)
+	}
+
+	return nil
+}
+
 // Set turns the flag of key on for ttl.
 func (b *RedisBursts) Set(ctx context.Context, key string, ttl time.Duration) error {
 	if err := b.client.Set(ctx, burstPrefix+"flag:"+key, 1, ttl).Err(); err != nil {
@@ -113,6 +152,14 @@ func (m *MemoryBursts) Hit(_ context.Context, key string, window time.Duration) 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	n, _ := m.hitLocked(key, window)
+
+	return n, nil
+}
+
+// hitLocked adds a hit and returns the count and the instant of the hit; the
+// caller holds the lock.
+func (m *MemoryBursts) hitLocked(key string, window time.Duration) (int, time.Time) {
 	now := m.now()
 	cutoff := now.Add(-window)
 
@@ -128,7 +175,61 @@ func (m *MemoryBursts) Hit(_ context.Context, key string, window time.Duration) 
 
 	m.sweep(now)
 
-	return len(hits), nil
+	return len(hits), now
+}
+
+// TryHit adds one hit under key unless the last window already holds limit of
+// them, and returns the token Release takes it back with.
+func (m *MemoryBursts) TryHit(_ context.Context, key string, window time.Duration, limit int) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	cutoff := m.now().Add(-window)
+	n := 0
+
+	for _, h := range m.counts[key].hits {
+		if h.After(cutoff) {
+			n++
+		}
+	}
+
+	if n >= limit {
+		return "", false, nil
+	}
+
+	_, at := m.hitLocked(key, window)
+
+	return strconv.FormatInt(at.UnixNano(), 10), true, nil
+}
+
+// Release takes back the hit of the token.
+func (m *MemoryBursts) Release(_ context.Context, key, token string) error {
+	nanos, err := strconv.ParseInt(token, 10, 64)
+	if err != nil {
+		return fmt.Errorf("release booking burst: %w", err)
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	c := m.counts[key]
+	at := time.Unix(0, nanos)
+
+	for i, h := range c.hits {
+		if h.Equal(at) {
+			c.hits = append(c.hits[:i:i], c.hits[i+1:]...)
+
+			if len(c.hits) == 0 {
+				delete(m.counts, key)
+			} else {
+				m.counts[key] = c
+			}
+
+			break
+		}
+	}
+
+	return nil
 }
 
 // sweep drops the keys with no hit inside its window and the flags that are over,

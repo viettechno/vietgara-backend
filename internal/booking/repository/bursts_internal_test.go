@@ -44,6 +44,28 @@ func TestMemoryBurstsForgetKeysWhoseHitsExpired(t *testing.T) {
 	assert.Empty(t, b.flags)
 }
 
+// A key whose only hit was given back holds nothing: the sweep must not trip on
+// it and the next count starts from zero.
+func TestMemoryBurstsForgetAKeyWhoseLastHitWasReleased(t *testing.T) {
+	t.Parallel()
+
+	clock := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	b := NewMemoryBursts(func() time.Time { return clock })
+
+	token, ok, err := b.TryHit(t.Context(), "codes:a", time.Hour, 1)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	require.NoError(t, b.Release(t.Context(), "codes:a", token))
+	assert.Empty(t, b.counts)
+
+	clock = clock.Add(2 * memorySweepEvery)
+
+	n, err := b.Hit(t.Context(), "codes:a", time.Hour)
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+}
+
 func keysOf[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

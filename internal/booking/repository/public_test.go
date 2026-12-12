@@ -190,6 +190,8 @@ func TestOwnerPage(t *testing.T) {
 // bursts is what the two implementations share.
 type bursts interface {
 	Hit(ctx context.Context, key string, window time.Duration) (int, error)
+	TryHit(ctx context.Context, key string, window time.Duration, limit int) (string, bool, error)
+	Release(ctx context.Context, key, token string) error
 	Set(ctx context.Context, key string, ttl time.Duration) error
 	Has(ctx context.Context, key string) (bool, error)
 }
@@ -271,6 +273,84 @@ func TestBurstsCountInARollingWindowAndKeepFlags(t *testing.T) {
 	assert.False(t, has)
 }
 
+// TryHit takes a place only while the window has one, a refusal adds nothing, and
+// Release gives a place back, so the places also return as the old hits roll out.
+func TestBurstsTryHitTakesOnlyWhatIsFree(t *testing.T) {
+	t.Parallel()
+
+	clock := now
+
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+
+	t.Cleanup(func() { _ = client.Close() })
+
+	for name, b := range map[string]bursts{
+		"memory": repository.NewMemoryBursts(func() time.Time { return clock }),
+		"redis":  repository.NewRedisBursts(client).WithClock(func() time.Time { return clock }),
+	} {
+		clock = now
+		ctx := t.Context()
+		hour := time.Hour
+
+		take := func(key string) (string, bool) {
+			token, ok, err := b.TryHit(ctx, key, hour, 3)
+			require.NoError(t, err, name)
+
+			return token, ok
+		}
+
+		var tokens []string
+
+		for i := range 3 {
+			token, ok := take("codes:a")
+			assert.True(t, ok, "%s: place %d", name, i+1)
+			assert.NotEmpty(t, token, name)
+
+			tokens = append(tokens, token)
+			clock = clock.Add(time.Minute)
+		}
+
+		// Refused, however often it is tried.
+		for range 5 {
+			token, ok := take("codes:a")
+			assert.False(t, ok, name)
+			assert.Empty(t, token, name)
+		}
+
+		_, ok := take("codes:b")
+		assert.True(t, ok, "%s: each key on its own", name)
+
+		// One place given back is one place, not more: the refusals added nothing and
+		// took nothing away.
+		require.NoError(t, b.Release(ctx, "codes:a", tokens[1]))
+
+		_, ok = take("codes:a")
+		assert.True(t, ok, name)
+
+		_, ok = take("codes:a")
+		assert.False(t, ok, name)
+
+		// The first hit (at now) rolls out an hour on: one place is free again.
+		clock = now.Add(hour + 30*time.Second)
+
+		_, ok = take("codes:a")
+		assert.True(t, ok, name)
+
+		_, ok = take("codes:a")
+		assert.False(t, ok, name)
+
+		// A place already given back, or never taken, is not an error.
+		require.NoError(t, b.Release(ctx, "codes:a", tokens[1]), name)
+	}
+}
+
+func TestMemoryBurstsRefuseABadToken(t *testing.T) {
+	t.Parallel()
+
+	require.Error(t, repository.NewMemoryBursts(nil).Release(t.Context(), "k", "not-a-token"))
+}
+
 func TestRedisBurstsFail(t *testing.T) {
 	t.Parallel()
 
@@ -282,6 +362,10 @@ func TestRedisBurstsFail(t *testing.T) {
 
 	_, err := b.Hit(t.Context(), "k", time.Minute)
 	require.Error(t, err)
+
+	_, _, err = b.TryHit(t.Context(), "k", time.Minute, 1)
+	require.Error(t, err)
+	require.Error(t, b.Release(t.Context(), "k", "token"))
 	require.Error(t, b.Set(t.Context(), "k", time.Minute))
 
 	_, err = b.Has(t.Context(), "k")

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/viettechno/vietgara-backend/internal/booking/domain"
+	"github.com/viettechno/vietgara-backend/internal/booking/repository"
 	"github.com/viettechno/vietgara-backend/internal/booking/usecase"
 	"github.com/viettechno/vietgara-backend/internal/mocks"
 	"github.com/viettechno/vietgara-backend/internal/platform/audit"
@@ -61,8 +62,10 @@ func newPublic(t *testing.T) (*usecase.PublicUseCase, *usecase.UseCase, *publicE
 		RunAndReturn(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }).Maybe()
 	e.Audit.EXPECT().Record(mock.Anything, mock.Anything).Return(nil).Maybe()
 	// A code is within its caps unless a test says otherwise.
-	e.Bursts.EXPECT().Hit(mock.Anything, mock.MatchedBy(func(k string) bool { return strings.HasPrefix(k, "codes-") }), mock.Anything).
-		Return(1, nil).Maybe()
+	isCodeKey := mock.MatchedBy(func(k string) bool { return strings.HasPrefix(k, "codes-") })
+	e.Bursts.EXPECT().TryHit(mock.Anything, isCodeKey, mock.Anything, mock.Anything).Return("token", true, nil).Maybe()
+	e.Bursts.EXPECT().Release(mock.Anything, isCodeKey, mock.Anything).Return(nil).Maybe()
+	e.Bursts.EXPECT().Hit(mock.Anything, isCodeKey, mock.Anything).Return(1, nil).Maybe()
 	e.Garages.EXPECT().Timezone(mock.Anything, garageID).Return(zoneName, nil).Maybe()
 	// An address can receive e-mail unless a test says otherwise.
 	e.Mailer.EXPECT().Deliverable(mock.Anything, mock.Anything).Return(true, nil).Maybe()
@@ -691,8 +694,10 @@ func TestCodesAreCapped(t *testing.T) {
 		e.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(pending(), nil)
 		e.OTPs.EXPECT().Get(mock.Anything, mock.Anything).Return(domain.NewOTP(otpSecret, bookingID, "111111", now.Add(-31*time.Second), domain.OTPResendCooldown), nil)
 		e.Bursts.ExpectedCalls = nil
-		e.Bursts.EXPECT().Hit(mock.Anything, contactKeyOf("visitor@example.test"), time.Hour).Return(3, nil)
-		e.Bursts.EXPECT().Hit(mock.Anything, "codes-booking:"+bookingID, 2*time.Hour).Return(5, nil)
+		// Refused by the booking's cap before the address is touched: no other call is
+		// expected, so the mock fails the test if the address is hit or a place is
+		// given back that was never taken.
+		e.Bursts.EXPECT().TryHit(mock.Anything, "codes-booking:"+bookingID, 2*time.Hour, 4).Return("", false, nil)
 
 		_, err := public.ResendCode(t.Context(), bookingID)
 		requireApp(t, err, apperror.CodeResourceExhausted, usecase.ReasonCodeLimit)
@@ -707,8 +712,8 @@ func TestCodesAreCapped(t *testing.T) {
 		e.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(pending(), nil)
 		e.OTPs.EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
 		e.Bursts.ExpectedCalls = nil
-		e.Bursts.EXPECT().Hit(mock.Anything, contactKeyOf("visitor@example.test"), time.Hour).Return(4, nil)
-		e.Bursts.EXPECT().Hit(mock.Anything, "codes-booking:"+bookingID, 2*time.Hour).Return(4, nil)
+		e.Bursts.EXPECT().TryHit(mock.Anything, "codes-booking:"+bookingID, 2*time.Hour, 4).Return("b-token", true, nil)
+		e.Bursts.EXPECT().TryHit(mock.Anything, contactKeyOf("visitor@example.test"), time.Hour, 6).Return("a-token", true, nil)
 		e.OTPs.EXPECT().Put(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(nil)
 
@@ -728,7 +733,10 @@ func TestCodesAreCapped(t *testing.T) {
 		e.Repo.EXPECT().CountOpenPlatform(mock.Anything, mock.Anything, "", is(now)).Return(0, nil)
 		e.Repo.EXPECT().CreateBooking(mock.Anything, mock.Anything).Return(nil)
 		e.Bursts.ExpectedCalls = nil
-		e.Bursts.EXPECT().Hit(mock.Anything, contactKeyOf("visitor@example.test"), time.Hour).Return(7, nil)
+		e.Bursts.EXPECT().TryHit(mock.Anything, mock.MatchedBy(func(k string) bool { return strings.HasPrefix(k, "codes-booking:") }), mock.Anything, 4).Return("b-token", true, nil)
+		e.Bursts.EXPECT().TryHit(mock.Anything, contactKeyOf("visitor@example.test"), time.Hour, 6).Return("", false, nil)
+		// The place taken in the booking's counter goes back.
+		e.Bursts.EXPECT().Release(mock.Anything, mock.MatchedBy(func(k string) bool { return strings.HasPrefix(k, "codes-booking:") }), "b-token").Return(nil)
 
 		_, err := public.Create(t.Context(), visitor())
 		requireApp(t, err, apperror.CodeResourceExhausted, usecase.ReasonCodeLimit)
@@ -744,7 +752,7 @@ func TestCodesAreCapped(t *testing.T) {
 		e.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(pending(), nil)
 		e.OTPs.EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
 		e.Bursts.ExpectedCalls = nil
-		e.Bursts.EXPECT().Hit(mock.Anything, mock.Anything, mock.Anything).Return(0, errBoom)
+		e.Bursts.EXPECT().TryHit(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return("", false, errBoom)
 		e.OTPs.EXPECT().Put(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(nil)
 
@@ -771,6 +779,228 @@ func TestCodesAreCapped(t *testing.T) {
 		got, err := public.ResendCode(t.Context(), bookingID)
 		require.NoError(t, err)
 		assert.True(t, got.ResendAt.Equal(now.Add(3*time.Second)))
+	})
+}
+
+const hour = time.Hour
+
+var addressKey = "codes-contact:" + hex.EncodeToString(hashOf("visitor@example.test"))
+
+// used says how many places of a counter are taken, by taking the free ones.
+func used(t *testing.T, b *repository.MemoryBursts, key string, window time.Duration, limit int) int {
+	t.Helper()
+
+	free := 0
+
+	for {
+		_, ok, err := b.TryHit(t.Context(), key, window, limit)
+		require.NoError(t, err)
+
+		if !ok {
+			return limit - free
+		}
+
+		free++
+	}
+}
+
+// publicWithCounter is a public use case over a real in-memory counter and no
+// wait between codes.
+func publicWithCounter(t *testing.T) (*usecase.PublicUseCase, *publicEnv, *repository.MemoryBursts) {
+	t.Helper()
+
+	_, staff, e := newPublic(t)
+	bursts := repository.NewMemoryBursts(nil)
+	public := usecase.NewPublic(usecase.PublicDeps{
+		UseCase: staff, Tx: e.Tx, Pages: e.Pages, Resolver: e.Resolver, OTPs: e.OTPs, Mailer: e.Mailer, Captcha: e.Captcha, Bursts: bursts,
+		OTPSecret: otpSecret, ContactKey: contactKey, IPKey: ipKey, NormalizePlate: normalizePlate,
+	})
+
+	return public, e, bursts
+}
+
+// resendEnv is publicWithCounter with the garage's page open and a pending
+// booking for each id.
+func resendEnv(t *testing.T, bookingIDs ...string) (*usecase.PublicUseCase, *publicEnv, *repository.MemoryBursts) {
+	t.Helper()
+
+	public, e, bursts := publicWithCounter(t)
+	e.pageOpen(openSettings())
+
+	for _, id := range bookingIDs {
+		b := pending()
+		b.ID = id
+		e.Repo.EXPECT().FindGarageOfBooking(mock.Anything, id).Return(garageID, nil)
+		e.Repo.EXPECT().FindBooking(mock.Anything, garageID, id, true).Return(b, nil)
+	}
+
+	return public, e, bursts
+}
+
+// Only a code the mail sender accepted counts against the caps: a refusal, by
+// either cap, by the wait between codes or by an address that cannot receive
+// e-mail, leaves the counts as they were (decision D49).
+func TestOnlyIssuedCodesCount(t *testing.T) {
+	t.Parallel()
+
+	t.Run("refused resends of a full booking do not use the address's six", func(t *testing.T) {
+		t.Parallel()
+
+		public, e, bursts := resendEnv(t, bookingID)
+		e.OTPs.EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
+		e.OTPs.EXPECT().Put(mock.Anything, mock.Anything, mock.Anything).Return(nil)
+		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(nil)
+
+		// The booking's 4 codes (here all resends) go.
+		for range domain.MaxCodesPerBooking {
+			_, err := public.ResendCode(t.Context(), bookingID)
+			require.NoError(t, err)
+		}
+
+		// Every further resend is refused, however often it is tried.
+		for range 5 {
+			_, err := public.ResendCode(t.Context(), bookingID)
+			requireApp(t, err, apperror.CodeResourceExhausted, usecase.ReasonCodeLimit)
+		}
+
+		assert.Equal(t, 4, used(t, bursts, addressKey, hour, 100), "the address was counted for the 4 codes sent, not for the refusals")
+		assert.Equal(t, 4, used(t, bursts, "codes-booking:"+bookingID, 2*hour, 100))
+	})
+
+	t.Run("six codes across bookings go, the seventh is refused and not counted", func(t *testing.T) {
+		t.Parallel()
+
+		other := "33333333-3333-3333-3333-333333333333"
+		public, e, bursts := resendEnv(t, bookingID, other)
+		e.OTPs.EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
+		e.OTPs.EXPECT().Put(mock.Anything, mock.Anything, mock.Anything).Return(nil)
+		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(nil)
+
+		for range domain.MaxCodesPerBooking {
+			_, err := public.ResendCode(t.Context(), bookingID)
+			require.NoError(t, err)
+		}
+
+		for range domain.MaxCodesPerContact - domain.MaxCodesPerBooking {
+			_, err := public.ResendCode(t.Context(), other)
+			require.NoError(t, err)
+		}
+
+		for range 3 {
+			_, err := public.ResendCode(t.Context(), other)
+			requireApp(t, err, apperror.CodeResourceExhausted, usecase.ReasonCodeLimit)
+		}
+
+		assert.Equal(t, domain.MaxCodesPerContact, used(t, bursts, addressKey, hour, domain.MaxCodesPerContact))
+		assert.Equal(t, 2, used(t, bursts, "codes-booking:"+other, 2*hour, 100), "the refused codes did not count for the booking either")
+	})
+
+	t.Run("a resend that comes too soon counts nothing", func(t *testing.T) {
+		t.Parallel()
+
+		public, e, bursts := resendEnv(t, bookingID)
+		e.OTPs.EXPECT().Get(mock.Anything, mock.Anything).Return(domain.NewOTP(otpSecret, bookingID, "111111", now, domain.OTPResendCooldown), nil)
+
+		for range 3 {
+			_, err := public.ResendCode(t.Context(), bookingID)
+			require.Error(t, err)
+		}
+
+		assert.Zero(t, used(t, bursts, addressKey, hour, 100))
+		assert.Zero(t, used(t, bursts, "codes-booking:"+bookingID, 2*hour, 100))
+	})
+
+	t.Run("an address that cannot receive e-mail counts nothing", func(t *testing.T) {
+		t.Parallel()
+
+		public, e, bursts := resendEnv(t, bookingID)
+		e.Mailer.ExpectedCalls = nil
+		e.Mailer.EXPECT().Deliverable(mock.Anything, mock.Anything).Return(false, nil)
+		e.OTPs.EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
+
+		_, err := public.ResendCode(t.Context(), bookingID)
+		require.Error(t, err)
+
+		assert.Zero(t, used(t, bursts, addressKey, hour, 100))
+		assert.Zero(t, used(t, bursts, "codes-booking:"+bookingID, 2*hour, 100))
+	})
+}
+
+// A send the mail sender does not accept counts nothing, and the visitor may ask
+// again at once.
+func TestAFailedSendCountsNothing(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a resend whose e-mail is not sent counts nothing and says so", func(t *testing.T) {
+		t.Parallel()
+
+		public, e, bursts := resendEnv(t, bookingID)
+		e.OTPs.EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
+		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(errBoom).Times(domain.MaxCodesPerBooking + 2)
+
+		// More failures than either cap would allow sends: none of them is counted.
+		for range domain.MaxCodesPerBooking + 2 {
+			_, err := public.ResendCode(t.Context(), bookingID)
+			requireApp(t, err, apperror.CodeUnavailable, usecase.ReasonEmailSendFailed)
+		}
+
+		assert.Zero(t, used(t, bursts, addressKey, hour, 100))
+		assert.Zero(t, used(t, bursts, "codes-booking:"+bookingID, 2*hour, 100))
+	})
+
+	t.Run("a send that fails because the address is undeliverable keeps its own answer", func(t *testing.T) {
+		t.Parallel()
+
+		public, e, bursts := resendEnv(t, bookingID)
+		e.OTPs.EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
+		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).
+			Return(&domain.FieldError{Field: "contact.email", Issue: "undeliverable", Message: "contact.email cannot receive e-mail"})
+
+		_, err := public.ResendCode(t.Context(), bookingID)
+		requireApp(t, err, apperror.CodeInvalidArgument, apperror.ReasonValidation)
+
+		assert.Zero(t, used(t, bursts, addressKey, hour, 100))
+	})
+
+	t.Run("a create whose e-mail is not sent counts nothing and may be resent at once", func(t *testing.T) {
+		t.Parallel()
+
+		public, e, bursts := publicWithCounter(t)
+
+		e.slugKnown()
+		e.captchaOff()
+		e.pageOpen(openSettings())
+		e.expectLocksAndSlot(0)
+		e.Repo.EXPECT().CountOpen(mock.Anything, garageID, mock.Anything, "", is(now)).Return(0, nil)
+		e.Repo.EXPECT().CountOpenPlatform(mock.Anything, mock.Anything, "", is(now)).Return(0, nil)
+		e.Repo.EXPECT().CreateBooking(mock.Anything, mock.Anything).Return(nil)
+		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(errBoom)
+
+		got, err := public.Create(t.Context(), visitor())
+		require.NoError(t, err, "the booking is made; the visitor asks for the code again")
+		assert.True(t, got.Challenge.ResendAt.Equal(now), "no code was kept, so no wait: %s", got.Challenge.ResendAt)
+
+		assert.Zero(t, used(t, bursts, addressKey, hour, 100))
+		assert.Zero(t, used(t, bursts, "codes-booking:"+got.BookingID, 2*hour, 100))
+	})
+
+	t.Run("a create whose e-mail is sent keeps the wait", func(t *testing.T) {
+		t.Parallel()
+
+		public, _, e := newPublic(t)
+		e.slugKnown()
+		e.captchaOff()
+		e.pageOpen(openSettings())
+		e.expectLocksAndSlot(0)
+		e.Repo.EXPECT().CountOpen(mock.Anything, garageID, mock.Anything, "", is(now)).Return(0, nil)
+		e.Repo.EXPECT().CountOpenPlatform(mock.Anything, mock.Anything, "", is(now)).Return(0, nil)
+		e.Repo.EXPECT().CreateBooking(mock.Anything, mock.Anything).Return(nil)
+		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(nil)
+		e.OTPs.EXPECT().Put(mock.Anything, mock.Anything, mock.Anything).Return(nil)
+
+		got, err := public.Create(t.Context(), visitor())
+		require.NoError(t, err)
+		assert.True(t, got.Challenge.ResendAt.Equal(now.Add(domain.OTPResendCooldown)))
 	})
 }
 
@@ -1225,7 +1455,10 @@ func TestPublicResendCode(t *testing.T) {
 		e.Mailer.EXPECT().SendCode(mock.Anything, mock.Anything).Return(errBoom) // and no Put is expected
 
 		_, err := public.ResendCode(t.Context(), bookingID)
-		requireApp(t, err, apperror.CodeInternal, "")
+		requireApp(t, err, apperror.CodeUnavailable, usecase.ReasonEmailSendFailed)
+
+		appErr, _ := apperror.As(err)
+		assert.NotContains(t, appErr.Message, "boom", "the cause stays in the log")
 	})
 
 	t.Run("an address that cannot receive e-mail is told", func(t *testing.T) {

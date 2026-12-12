@@ -315,6 +315,12 @@ type Bursts interface {
 	// Hit counts one hit under key and returns how many fall in the last window
 	// (a rolling one), including it.
 	Hit(ctx context.Context, key string, window time.Duration) (int, error)
+	// TryHit adds one hit under key unless the last window already holds limit
+	// of them, as one step that no other hit can come between. It reports
+	// whether it added one, and returns the token Release takes it back with.
+	TryHit(ctx context.Context, key string, window time.Duration, limit int) (token string, ok bool, err error)
+	// Release takes back a hit TryHit added.
+	Release(ctx context.Context, key, token string) error
 	// Set turns a flag on for ttl; Has reads it.
 	Set(ctx context.Context, key string, ttl time.Duration) error
 	Has(ctx context.Context, key string) (bool, error)

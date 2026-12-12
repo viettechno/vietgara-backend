@@ -359,12 +359,18 @@ func (p *PublicUseCase) Create(ctx context.Context, req PublicCreateRequest) (*C
 		return err
 	})
 	if err != nil {
+		// A commit that failed after the code was prepared: the code never goes out.
+		p.releaseCode(ctx, code)
+
 		return nil, toAppError("create public booking", err)
 	}
 
 	if err := p.sendCode(context.WithoutCancel(ctx), code); err != nil {
 		slog.ErrorContext(ctx, "booking: the verification code of a new booking was not sent, the visitor can ask for another",
 			"booking_id", out.BookingID, "garage_id", garageID, "error", err)
+
+		// No code is kept, so nothing makes the visitor wait: they may ask at once.
+		out.Challenge.ResendAt = p.uc.now().UTC()
 	}
 
 	return &out, nil
@@ -575,7 +581,13 @@ func (p *PublicUseCase) ipKeyOf(ip string) string {
 type pendingCode struct {
 	mail CodeMail
 	otp  *domain.OTP
+	// held are the places the code holds in the caps until its e-mail is accepted;
+	// a code that is not sent gives them back.
+	held []heldHit
 }
+
+// heldHit is one hit a code holds in a counter.
+type heldHit struct{ key, token string }
 
 func (c pendingCode) challenge() Challenge {
 	return Challenge{ExpiresAt: c.otp.ExpiresAt, ResendAt: c.otp.ResendAt}
@@ -598,7 +610,8 @@ func (p *PublicUseCase) prepareCode(ctx context.Context, b *domain.Booking) (pen
 		return pendingCode{}, &domain.FieldError{Field: "contact.email", Issue: "undeliverable", Message: "contact.email cannot receive e-mail"}
 	}
 
-	if err := p.spendCode(ctx, b); err != nil {
+	held, err := p.spendCode(ctx, b)
+	if err != nil {
 		return pendingCode{}, err
 	}
 
@@ -610,7 +623,8 @@ func (p *PublicUseCase) prepareCode(ctx context.Context, b *domain.Booking) (pen
 			GarageID: b.GarageID, BookingID: b.ID, Name: b.ContactName, Email: addr, Locale: b.Locale,
 			Code: code, Minutes: int(domain.OTPTTL.Minutes()),
 		},
-		otp: domain.NewOTP(p.otpSecret, b.ID, code, now, p.resendCooldown),
+		otp:  domain.NewOTP(p.otpSecret, b.ID, code, now, p.resendCooldown),
+		held: held,
 	}, nil
 }
 
@@ -620,43 +634,77 @@ func (p *PublicUseCase) prepareCode(ctx context.Context, b *domain.Booking) (pen
 // the booking. The e-mail goes first: a failed send leaves the previous code, if
 // any, as it was, so a resend that fails does not spoil the code the visitor
 // holds. Two resends that pass the wait together each send a code and the later
-// one is kept; the caps bound that.
+// one is kept; the caps bound that. A send that fails is domain.ErrCodeNotSent.
 func (p *PublicUseCase) sendCode(ctx context.Context, c pendingCode) error {
 	err := p.tx.InGarage(ctx, c.mail.GarageID, func(ctx context.Context) error { return p.mailer.SendCode(ctx, c.mail) })
 	if err != nil {
-		return err
+		// Nothing went out, so nothing counts: the places go back to the caps.
+		p.releaseCode(ctx, c)
+
+		return &codeNotSentError{cause: err}
 	}
 
 	return p.otps.Put(ctx, domain.OTPKey(c.mail.BookingID), c.otp)
 }
 
-// spendCode counts one more verification e-mail against the two caps: 4 codes per
+// releaseCode gives back the places a code held in the caps. A counter that
+// cannot be written leaves the place taken until its window rolls over, which
+// errs on the side of the cap.
+func (p *PublicUseCase) releaseCode(ctx context.Context, c pendingCode) {
+	p.releaseHeld(ctx, c.mail.BookingID, c.held)
+}
+
+func (p *PublicUseCase) releaseHeld(ctx context.Context, bookingID string, held []heldHit) {
+	for _, h := range held {
+		if err := p.bursts.Release(context.WithoutCancel(ctx), h.key, h.token); err != nil {
+			slog.WarnContext(ctx, "booking: giving back a place of a code that was not sent failed", "booking_id", bookingID, "error", err)
+		}
+	}
+}
+
+// spendCode lets one more verification e-mail through the two caps: 4 codes per
 // booking (the first and 3 resends) and 6 per address in a rolling hour across
 // every garage. Past either the answer is domain.ErrCodeLimit; the booking keeps
-// its hold. Like the burst rules, a counter that cannot be read lets the e-mail
-// through, with a log line, rather than stop bookings while Redis is down.
-func (p *PublicUseCase) spendCode(ctx context.Context, b *domain.Booking) error {
-	if len(b.ContactHash) > 0 {
-		n, err := p.bursts.Hit(ctx, "codes-contact:"+hex.EncodeToString(b.ContactHash), domain.ContactCodesWindow)
+// its hold. The booking's cap is taken first, then the address's, each in one
+// step (TryHit), and a refusal by the second gives the first back, so a refused
+// attempt, by either cap, leaves both counts as they were. The places stay held
+// while the e-mail goes out and are given back if it does not (releaseCode): only
+// a code the mail sender accepted counts. Because a place is taken before the send
+// and not after it, no number of requests at once can pass a cap; a send in
+// flight can only make the cap refuse early. Like the burst rules, a counter that
+// cannot be read lets the e-mail through, with a log line, rather than stop
+// bookings while Redis is down.
+func (p *PublicUseCase) spendCode(ctx context.Context, b *domain.Booking) ([]heldHit, error) {
+	var held []heldHit
+
+	take := func(counter, key string, window time.Duration, limit int) bool {
+		token, ok, err := p.bursts.TryHit(ctx, key, window, limit)
 		if err != nil {
-			slog.WarnContext(ctx, "booking: counting the codes of an address failed, allowing it", "error", err)
-		} else if n > domain.MaxCodesPerContact {
-			return domain.ErrCodeLimit
+			slog.WarnContext(ctx, "booking: counting the codes failed, allowing it", "booking_id", b.ID, "counter", counter, "error", err)
+
+			return true
+		}
+
+		if ok {
+			held = append(held, heldHit{key: key, token: token})
+		}
+
+		return ok
+	}
+
+	if !take("booking", "codes-booking:"+b.ID, domain.BookingCodesWindow, domain.MaxCodesPerBooking) {
+		return nil, domain.ErrCodeLimit
+	}
+
+	if len(b.ContactHash) > 0 {
+		if !take("address", "codes-contact:"+hex.EncodeToString(b.ContactHash), domain.ContactCodesWindow, domain.MaxCodesPerContact) {
+			p.releaseHeld(ctx, b.ID, held)
+
+			return nil, domain.ErrCodeLimit
 		}
 	}
 
-	n, err := p.bursts.Hit(ctx, "codes-booking:"+b.ID, domain.BookingCodesWindow)
-	if err != nil {
-		slog.WarnContext(ctx, "booking: counting the codes of a booking failed, allowing it", "booking_id", b.ID, "error", err)
-
-		return nil
-	}
-
-	if n > domain.MaxCodesPerBooking {
-		return domain.ErrCodeLimit
-	}
-
-	return nil
+	return held, nil
 }
 
 func derefString(s *string) string {
@@ -711,6 +759,9 @@ func (p *PublicUseCase) ResendCode(ctx context.Context, bookingID string) (Chall
 		return err
 	})
 	if err != nil {
+		// A commit that failed after the code was prepared: the code never goes out.
+		p.releaseCode(ctx, code)
+
 		return Challenge{}, toAppError("resend booking code", err)
 	}
 
@@ -721,6 +772,15 @@ func (p *PublicUseCase) ResendCode(ctx context.Context, bookingID string) (Chall
 
 	return code.challenge(), nil
 }
+
+// codeNotSentError is a verification e-mail the mail sender did not accept. It
+// answers with domain.ErrCodeNotSent and keeps the cause for the log only, and
+// the cause stays findable, so that an address that cannot receive e-mail keeps
+// its own answer.
+type codeNotSentError struct{ cause error }
+
+func (e *codeNotSentError) Error() string   { return domain.ErrCodeNotSent.Error() }
+func (e *codeNotSentError) Unwrap() []error { return []error{domain.ErrCodeNotSent, e.cause} }
 
 // resendTooSoonError carries when the next code can be asked for.
 type resendTooSoonError struct{ resendAt time.Time }

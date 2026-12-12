@@ -36,6 +36,7 @@ var (
 	ErrOTPTooManyTries  = errors.New("too many wrong codes: ask for a new one")
 	ErrOTPResendTooSoon = errors.New("wait before asking for another code")
 	ErrCodeLimit        = errors.New("too many codes were sent: start the booking again")
+	ErrCodeNotSent      = errors.New("the verification e-mail could not be sent: try again")
 )
 
 // FieldError is a request value the rules refuse, with the JSON name of its

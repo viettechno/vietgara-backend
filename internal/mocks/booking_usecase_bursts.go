@@ -185,6 +185,69 @@ func (_c *MockBookingBursts_Hit_Call) RunAndReturn(run func(ctx context.Context,
 	return _c
 }
 
+// Release provides a mock function for the type MockBookingBursts
+func (_mock *MockBookingBursts) Release(ctx context.Context, key string, token string) error {
+	ret := _mock.Called(ctx, key, token)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Release")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = returnFunc(ctx, key, token)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockBookingBursts_Release_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Release'
+type MockBookingBursts_Release_Call struct {
+	*mock.Call
+}
+
+// Release is a helper method to define mock.On call
+//   - ctx context.Context
+//   - key string
+//   - token string
+func (_e *MockBookingBursts_Expecter) Release(ctx any, key any, token any) *MockBookingBursts_Release_Call {
+	return &MockBookingBursts_Release_Call{Call: _e.mock.On("Release", ctx, key, token)}
+}
+
+func (_c *MockBookingBursts_Release_Call) Run(run func(ctx context.Context, key string, token string)) *MockBookingBursts_Release_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingBursts_Release_Call) Return(err error) *MockBookingBursts_Release_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockBookingBursts_Release_Call) RunAndReturn(run func(ctx context.Context, key string, token string) error) *MockBookingBursts_Release_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Set provides a mock function for the type MockBookingBursts
 func (_mock *MockBookingBursts) Set(ctx context.Context, key string, ttl time.Duration) error {
 	ret := _mock.Called(ctx, key, ttl)
@@ -244,6 +307,90 @@ func (_c *MockBookingBursts_Set_Call) Return(err error) *MockBookingBursts_Set_C
 }
 
 func (_c *MockBookingBursts_Set_Call) RunAndReturn(run func(ctx context.Context, key string, ttl time.Duration) error) *MockBookingBursts_Set_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TryHit provides a mock function for the type MockBookingBursts
+func (_mock *MockBookingBursts) TryHit(ctx context.Context, key string, window time.Duration, limit int) (string, bool, error) {
+	ret := _mock.Called(ctx, key, window, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TryHit")
+	}
+
+	var r0 string
+	var r1 bool
+	var r2 error
+	if returnFunc, ok1 := ret.Get(0).(func(context.Context, string, time.Duration, int) (string, bool, error)); ok1 {
+		return returnFunc(ctx, key, window, limit)
+	}
+	if returnFunc, ok1 := ret.Get(0).(func(context.Context, string, time.Duration, int) string); ok1 {
+		r0 = returnFunc(ctx, key, window, limit)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok1 := ret.Get(1).(func(context.Context, string, time.Duration, int) bool); ok1 {
+		r1 = returnFunc(ctx, key, window, limit)
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	if returnFunc, ok1 := ret.Get(2).(func(context.Context, string, time.Duration, int) error); ok1 {
+		r2 = returnFunc(ctx, key, window, limit)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockBookingBursts_TryHit_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TryHit'
+type MockBookingBursts_TryHit_Call struct {
+	*mock.Call
+}
+
+// TryHit is a helper method to define mock.On call
+//   - ctx context.Context
+//   - key string
+//   - window time.Duration
+//   - limit int
+func (_e *MockBookingBursts_Expecter) TryHit(ctx any, key any, window any, limit any) *MockBookingBursts_TryHit_Call {
+	return &MockBookingBursts_TryHit_Call{Call: _e.mock.On("TryHit", ctx, key, window, limit)}
+}
+
+func (_c *MockBookingBursts_TryHit_Call) Run(run func(ctx context.Context, key string, window time.Duration, limit int)) *MockBookingBursts_TryHit_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 time.Duration
+		if args[2] != nil {
+			arg2 = args[2].(time.Duration)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingBursts_TryHit_Call) Return(token string, ok bool, err error) *MockBookingBursts_TryHit_Call {
+	_c.Call.Return(token, ok, err)
+	return _c
+}
+
+func (_c *MockBookingBursts_TryHit_Call) RunAndReturn(run func(ctx context.Context, key string, window time.Duration, limit int) (string, bool, error)) *MockBookingBursts_TryHit_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -60,6 +60,7 @@ func newPublicEnv(t *testing.T) *publicEnv {
 		RunAndReturn(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }).Maybe()
 	e.captcha.EXPECT().Enabled().Return(false).Maybe()
 	e.bursts.EXPECT().Hit(mock.Anything, mock.Anything, mock.Anything).Return(1, nil).Maybe()
+	e.bursts.EXPECT().TryHit(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return("token", true, nil).Maybe()
 	e.mailer.EXPECT().Deliverable(mock.Anything, mock.Anything).Return(true, nil).Maybe()
 
 	staff := usecase.New(usecase.Deps{

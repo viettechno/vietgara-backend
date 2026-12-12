@@ -59,6 +59,7 @@ func TestDefaultReasons(t *testing.T) {
 		apperror.CodeFailedPrecondition: apperror.ReasonFailedPrecondition,
 		apperror.CodeResourceExhausted:  apperror.ReasonRateLimited,
 		apperror.CodeInternal:           apperror.ReasonInternal,
+		apperror.CodeUnavailable:        apperror.ReasonUnavailable,
 		apperror.Code("OTHER"):          apperror.ReasonInternal,
 	}
 
@@ -85,6 +86,7 @@ func TestToGRPCError(t *testing.T) {
 		{name: "unauthenticated", err: apperror.New(apperror.CodeUnauthenticated, "who"), wantCode: codes.Unauthenticated, wantMsg: "who", wantReason: "UNAUTHENTICATED"},
 		{name: "failed precondition with reason", err: apperror.New(apperror.CodeFailedPrecondition, "limit").WithReason("PLAN_LIMIT_REACHED"), wantCode: codes.FailedPrecondition, wantMsg: "limit", wantReason: "PLAN_LIMIT_REACHED"},
 		{name: "resource exhausted", err: apperror.New(apperror.CodeResourceExhausted, "slow"), wantCode: codes.ResourceExhausted, wantMsg: "slow", wantReason: "RATE_LIMITED"},
+		{name: "unavailable", err: apperror.New(apperror.CodeUnavailable, "later").WithReason("EMAIL_SEND_FAILED"), wantCode: codes.Unavailable, wantMsg: "later", wantReason: "EMAIL_SEND_FAILED"},
 		{name: "internal hides details", err: apperror.Wrap(apperror.CodeInternal, "secret", errApperrorPostgres), wantCode: codes.Internal, wantMsg: "internal error"},
 		{name: "unknown code", err: apperror.New(apperror.Code("WEIRD"), "x"), wantCode: codes.Internal, wantMsg: "internal error"},
 		{name: "plain error", err: errApperrorRaw, wantCode: codes.Internal, wantMsg: "internal error"},

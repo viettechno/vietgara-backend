@@ -33,6 +33,9 @@ const (
 	// ReasonCodeLimit is the refusal of one more verification e-mail: a booking
 	// has at most 4 codes and an address at most 6 an hour.
 	ReasonCodeLimit = "BOOKING_CODE_LIMIT"
+	// ReasonEmailSendFailed is a verification e-mail the mail sender did not
+	// accept: nothing was counted, so the visitor can ask again at once.
+	ReasonEmailSendFailed = "EMAIL_SEND_FAILED"
 )
 
 // toAppError classifies err into an *apperror.AppError; op names the failed
@@ -105,6 +108,7 @@ var publicRules = []publicRule{
 	{err: domain.ErrOTPTooManyTries, code: apperror.CodeResourceExhausted, reason: ReasonOTPTooManyAttempts},
 	{err: domain.ErrOTPResendTooSoon, code: apperror.CodeResourceExhausted, reason: ReasonOTPResendTooSoon},
 	{err: domain.ErrCodeLimit, code: apperror.CodeResourceExhausted, reason: ReasonCodeLimit},
+	{err: domain.ErrCodeNotSent, code: apperror.CodeUnavailable, reason: ReasonEmailSendFailed},
 }
 
 // publicError classifies a refusal of the public flow, or returns nil.

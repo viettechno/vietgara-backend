@@ -38,6 +38,9 @@ const (
 	CodeFailedPrecondition Code = "FAILED_PRECONDITION"
 	CodeResourceExhausted  Code = "RESOURCE_EXHAUSTED"
 	CodeInternal           Code = "INTERNAL"
+	// CodeUnavailable is a dependency that did not answer for now (the mail
+	// sender): the client may try again.
+	CodeUnavailable Code = "UNAVAILABLE"
 )
 
 // ErrorDomain is the google.rpc.ErrorInfo domain of VietGara errors: the
@@ -55,6 +58,7 @@ const (
 	ReasonFailedPrecondition = "FAILED_PRECONDITION"
 	ReasonRateLimited        = "RATE_LIMITED"
 	ReasonInternal           = "INTERNAL"
+	ReasonUnavailable        = "UNAVAILABLE"
 )
 
 // Field issues used in FieldViolation.Issue.
@@ -177,6 +181,7 @@ var grpcCodes = map[Code]codes.Code{
 	CodeFailedPrecondition: codes.FailedPrecondition,
 	CodeResourceExhausted:  codes.ResourceExhausted,
 	CodeInternal:           codes.Internal,
+	CodeUnavailable:        codes.Unavailable,
 }
 
 func defaultReason(code Code) string {
@@ -197,6 +202,8 @@ func defaultReason(code Code) string {
 		return ReasonRateLimited
 	case CodeInternal:
 		return ReasonInternal
+	case CodeUnavailable:
+		return ReasonUnavailable
 	default:
 		return ReasonInternal
 	}

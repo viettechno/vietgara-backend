@@ -280,9 +280,19 @@ func TestCodesAreCappedPerBookingAndPerAddress(t *testing.T) {
 	fixture.RequireAPIError(t, err, http.StatusTooManyRequests, "BOOKING_CODE_LIMIT")
 	assert.Equal(t, 4, codesTo(t, one.Email), "the fifth code was not sent")
 
+	// A refused resend is not a sent code: two more refusals on the full booking
+	// leave the address 2 of its 6, so another garage still takes it (D49).
+	for range 2 {
+		_, err = anonymous.ResendBookingCode(t.Context(), created.GetId())
+		fixture.RequireAPIError(t, err, http.StatusTooManyRequests, "BOOKING_CODE_LIMIT")
+	}
+
 	verified, err := anonymous.VerifyPublicBooking(t.Context(), created.GetId(), codeOf(t, one.Email, 4))
 	require.NoError(t, err, "the booking kept its hold, and its last code works")
 	assert.Equal(t, requested, verified.GetStatus())
+
+	garageB.mustSubmit(t, one, at(workingDay(6), 10, 0))
+	assert.Equal(t, 5, codesTo(t, one.Email), "only the 5 codes that were sent count")
 
 	// Per address: 6 codes in the hour across two garages, the 7th create is refused.
 	many := newVisitor(t, "bkg038.address")

@@ -143,7 +143,7 @@ func TestPublicRescheduleAfterTwoNoShowsNeedsStaffAgain(t *testing.T) {
 	}
 }
 
-func TestPublicRescheduleOfADeactivatedCustomerNeedsStaffAgain(t *testing.T) {
+func TestPublicRescheduleChecksTheCustomer(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
@@ -151,31 +151,35 @@ func TestPublicRescheduleOfADeactivatedCustomerNeedsStaffAgain(t *testing.T) {
 		err      error
 		want     domain.Status
 	}{
-		"an active customer stays confirmed":     {usecase.CustomerView{ID: customerID, Active: true}, nil, domain.StatusConfirmed},
-		"a deactivated customer needs staff":     {usecase.CustomerView{ID: customerID}, nil, domain.StatusRequested},
-		"a deleted customer needs staff as well": {usecase.CustomerView{}, domain.ErrCustomerNotFound, domain.StatusRequested},
+		"an active customer stays confirmed": {usecase.CustomerView{ID: customerID, Active: true}, nil, domain.StatusConfirmed},
+		"a deactivated customer needs staff": {usecase.CustomerView{ID: customerID}, nil, domain.StatusRequested},
+		"a deleted customer is not checked":  {usecase.CustomerView{}, domain.ErrCustomerNotFound, domain.StatusConfirmed},
 	} {
-		want := tc.want
-		public, _, e := newPublic(t)
-		settings := openSettings()
-		settings.AutoConfirm = true
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-		start := at(2, 14, 30)
-		customer := customerID
-		stored, booked := verifiedAt(domain.StatusConfirmed, at(1, 10, 0)), verifiedAt(domain.StatusConfirmed, at(1, 10, 0))
-		stored.CustomerID, booked.CustomerID = &customer, &customer
-		e.movable(settings, stored, booked)
-		e.Repo.EXPECT().LockContact(mock.Anything, mock.Anything).Return(nil)
-		e.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
-		e.freeSlot(start, 0)
-		e.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(tc.customer, tc.err)
-		e.Repo.EXPECT().SaveBooking(mock.Anything, mock.MatchedBy(func(b *domain.Booking) bool { return b.Status == want })).Return(nil)
-		e.Events.EXPECT().Publish(mock.Anything, usecase.EventRescheduled, garageID, "", mock.Anything).Return(nil)
-		e.expectView(0)
+			want := tc.want
+			public, _, e := newPublic(t)
+			settings := openSettings()
+			settings.AutoConfirm = true
 
-		got, err := public.Reschedule(t.Context(), manageToken(t), start)
-		require.NoError(t, err)
-		assert.Equal(t, want, got.Status, name)
+			start := at(2, 14, 30)
+			customer := customerID
+			stored, booked := verifiedAt(domain.StatusConfirmed, at(1, 10, 0)), verifiedAt(domain.StatusConfirmed, at(1, 10, 0))
+			stored.CustomerID, booked.CustomerID = &customer, &customer
+			e.movable(settings, stored, booked)
+			e.Repo.EXPECT().LockContact(mock.Anything, mock.Anything).Return(nil)
+			e.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
+			e.freeSlot(start, 0)
+			e.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(tc.customer, tc.err)
+			e.Repo.EXPECT().SaveBooking(mock.Anything, mock.MatchedBy(func(b *domain.Booking) bool { return b.Status == want })).Return(nil)
+			e.Events.EXPECT().Publish(mock.Anything, usecase.EventRescheduled, garageID, "", mock.Anything).Return(nil)
+			e.expectView(0)
+
+			got, err := public.Reschedule(t.Context(), manageToken(t), start)
+			require.NoError(t, err)
+			assert.Equal(t, want, got.Status, name)
+		})
 	}
 }
 

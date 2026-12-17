@@ -157,13 +157,12 @@ func (p *PublicUseCase) staysConfirmed(ctx context.Context, settings domain.Sett
 		return false, nil
 	}
 
-	if err := p.uc.requireActiveCustomer(ctx, b); err != nil {
-		// A customer staff deleted since cannot be confirmed either: the move
-		// still succeeds, and staff decide.
-		if errors.Is(err, domain.ErrCustomerInactive) || errors.Is(err, domain.ErrCustomerNotFound) {
-			return false, nil
-		}
-
+	// A customer staff deleted since is not checked, as before: sending the
+	// booking back to requested would leave staff a booking they cannot confirm.
+	switch err := p.uc.requireActiveCustomer(ctx, b); {
+	case errors.Is(err, domain.ErrCustomerInactive):
+		return false, nil
+	case err != nil && !errors.Is(err, domain.ErrCustomerNotFound):
 		return false, err
 	}
 

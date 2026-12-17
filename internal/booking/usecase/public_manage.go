@@ -80,7 +80,7 @@ func (p *PublicUseCase) reschedule(ctx context.Context, first *domain.Booking, g
 	// Moving a booking to the start it has changes nothing: not even the lead time,
 	// which only a new start is bound by, is asked.
 	if start.Equal(b.StartsAt) {
-		view, _, err := p.publicView(ctx, b)
+		view, _, err := p.publicView(ctx, b, g.Settings)
 
 		return view, err
 	}
@@ -113,7 +113,7 @@ func (p *PublicUseCase) reschedule(ctx context.Context, first *domain.Booking, g
 		return PublicBooking{}, err
 	}
 
-	view, _, err := p.publicView(ctx, b)
+	view, _, err := p.publicView(ctx, b, g.Settings)
 
 	return view, err
 }
@@ -203,7 +203,7 @@ func (p *PublicUseCase) Cancel(ctx context.Context, token, reason string) (*Publ
 			return err
 		}
 
-		view, _, err := p.publicView(ctx, b)
+		view, _, err := p.publicView(ctx, b, g.Settings)
 		out = view
 
 		return err

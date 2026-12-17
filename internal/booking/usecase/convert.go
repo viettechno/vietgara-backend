@@ -63,7 +63,7 @@ func (uc *UseCase) Convert(ctx context.Context, req ConvertRequest) (BookingView
 	// A deactivated customer is refused until staff reactivate them (D7); a booking
 	// is converted for a customer, which a verified or staff booking always has.
 	if b.CustomerID == nil {
-		return BookingView{}, toAppError("convert booking", domain.ErrInvalidTransition)
+		return BookingView{}, toAppError("convert booking", domain.ErrCustomerNotFound)
 	}
 
 	if err := uc.requireActiveCustomer(ctx, b); err != nil {

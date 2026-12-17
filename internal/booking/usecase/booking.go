@@ -667,6 +667,12 @@ func (uc *UseCase) Reschedule(ctx context.Context, req RescheduleRequest) (Booki
 		return BookingView{}, toAppError("reschedule booking", err)
 	}
 
+	// A move to the start the booking has changes nothing, the reminder included:
+	// it is neither cleared nor decided again.
+	if start.Equal(b.StartsAt) {
+		return uc.viewOf(ctx, req.GarageID, b)
+	}
+
 	slot, err := uc.claimSlot(ctx, settings, loc, start, b.ID, req.Overbook, false)
 	if err != nil {
 		return BookingView{}, err
@@ -679,11 +685,6 @@ func (uc *UseCase) Reschedule(ctx context.Context, req RescheduleRequest) (Booki
 	}
 
 	return uc.save(ctx, req.GarageID, req.ActorID, ActionRescheduled, b, before, func(b *domain.Booking) error {
-		// A move to the start the booking has says nothing to the customer.
-		if previous.Equal(b.StartsAt) {
-			return nil
-		}
-
 		return uc.publishRescheduled(ctx, req.ActorID, domain.ByStaff, previous, b)
 	})
 }

@@ -129,41 +129,60 @@ func TestMarkNoShowKeepsTheHashOfAPublicBookingAndSkipsAContactWithNoAddress(t *
 	}
 }
 
-func TestStaffReschedulePublishesTheMoveButNotANoOp(t *testing.T) {
+func TestStaffReschedulePublishesTheMove(t *testing.T) {
 	t.Parallel()
 
-	for name, to := range map[string]time.Time{"a move": at(2, 14, 30), "the start it has": at(1, 10, 0)} {
-		uc, d := newUseCaseStrictEvents(t)
-		d.timezone(zoneName)
-		d.settings(shop())
-		d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, false).Return(stored(domain.StatusConfirmed), nil)
-		d.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
-		d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(domain.StatusConfirmed), nil)
-		d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-		d.Repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, is(now), bookingID).Return(0, nil)
-		d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
-		d.audited(usecase.ActionRescheduled)
-		d.afterwards()
+	uc, d := newUseCaseStrictEvents(t)
+	d.timezone(zoneName)
+	d.settings(shop())
+	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, false).Return(stored(domain.StatusConfirmed), nil)
+	d.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
+	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(domain.StatusConfirmed), nil)
+	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
+	d.Repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, is(now), bookingID).Return(0, nil)
+	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
+	d.audited(usecase.ActionRescheduled)
+	d.afterwards()
 
-		var event *map[string]any
-		if name == "a move" {
-			event = d.published(t, usecase.EventRescheduled, actorID)
-		}
+	event := d.published(t, usecase.EventRescheduled, actorID)
 
-		req := rescheduleRequest()
-		req.StartsAt = to
+	req := rescheduleRequest()
+	req.StartsAt = at(2, 14, 30)
 
-		_, err := uc.Reschedule(t.Context(), req)
-		require.NoError(t, err, name)
+	_, err := uc.Reschedule(t.Context(), req)
+	require.NoError(t, err)
 
-		if event != nil {
-			assert.Equal(t, map[string]any{
-				"booking_id": bookingID, "garage_id": garageID, "status": "confirmed", "changed_by": "staff",
-				"previous_starts_at": at(1, 10, 0).UTC().Format(time.RFC3339), "starts_at": at(2, 14, 30).UTC().Format(time.RFC3339),
-				"ends_at": at(2, 15, 30).UTC().Format(time.RFC3339),
-			}, *event, name)
-		}
-	}
+	assert.Equal(t, map[string]any{
+		"booking_id": bookingID, "garage_id": garageID, "status": "confirmed", "changed_by": "staff",
+		"previous_starts_at": at(1, 10, 0).UTC().Format(time.RFC3339), "starts_at": at(2, 14, 30).UTC().Format(time.RFC3339),
+		"ends_at": at(2, 15, 30).UTC().Format(time.RFC3339),
+	}, *event)
+}
+
+// A move to the start the booking has changes nothing: no slot check, no save, no
+// event, and the reminder is neither cleared nor decided again.
+func TestStaffRescheduleToTheSameStartChangesNothing(t *testing.T) {
+	t.Parallel()
+
+	reminded := now.Add(-time.Hour)
+	b := stored(domain.StatusConfirmed)
+	b.ReminderSentAt = &reminded
+
+	uc, d := newUseCaseStrictEvents(t)
+	d.timezone(zoneName)
+	d.settings(shop())
+	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, false).Return(stored(domain.StatusConfirmed), nil)
+	d.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
+	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(b, nil)
+	d.afterwards()
+
+	req := rescheduleRequest()
+	req.StartsAt = at(1, 10, 0)
+
+	got, err := uc.Reschedule(t.Context(), req)
+	require.NoError(t, err)
+	assert.Equal(t, &reminded, got.ReminderSentAt)
+	assert.Nil(t, got.RescheduledAt)
 }
 
 // converting expects what a conversion reads and writes, for a confirmed booking.
@@ -303,7 +322,7 @@ func TestConvertRefusals(t *testing.T) {
 		uc, d := newUseCase(t)
 		d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(b, nil)
 
-		requireApp(t, convert(uc), apperror.CodeFailedPrecondition, usecase.ReasonInvalidTransition)
+		requireApp(t, convert(uc), apperror.CodeNotFound, "")
 	})
 
 	t.Run("a deactivated customer is reactivated first", func(t *testing.T) {

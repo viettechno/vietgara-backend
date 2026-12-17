@@ -899,7 +899,7 @@ func (p *PublicUseCase) verify(ctx context.Context, garageID, bookingID, code st
 		return VerifyResult{}, err
 	}
 
-	view, token, err := p.publicView(ctx, b)
+	view, token, err := p.publicView(ctx, b, settings)
 	if err != nil {
 		return VerifyResult{}, err
 	}
@@ -1070,7 +1070,9 @@ type PublicBooking struct {
 }
 
 // publicView reads what the customer sees of the booking, and its manage token.
-func (p *PublicUseCase) publicView(ctx context.Context, b *domain.Booking) (PublicBooking, string, error) {
+func (p *PublicUseCase) publicView(
+	ctx context.Context, b *domain.Booking, settings domain.Settings,
+) (PublicBooking, string, error) {
 	page, err := p.pages.Page(ctx, b.GarageID)
 	if err != nil {
 		return PublicBooking{}, "", err
@@ -1087,11 +1089,6 @@ func (p *PublicUseCase) publicView(ctx context.Context, b *domain.Booking) (Publ
 	}
 
 	token, err := domain.ManageToken(p.uc.manageKey, b.ID)
-	if err != nil {
-		return PublicBooking{}, "", err
-	}
-
-	settings, err := p.uc.repo.GetSettings(ctx, b.GarageID)
 	if err != nil {
 		return PublicBooking{}, "", err
 	}
@@ -1157,10 +1154,10 @@ func (p *PublicUseCase) forToken(
 func (p *PublicUseCase) Get(ctx context.Context, token string) (*PublicBooking, error) {
 	var out PublicBooking
 
-	err := p.forToken(ctx, token, false, func(ctx context.Context, b *domain.Booking, _ managedGarage) error {
+	err := p.forToken(ctx, token, false, func(ctx context.Context, b *domain.Booking, g managedGarage) error {
 		var err error
 
-		out, _, err = p.publicView(ctx, b)
+		out, _, err = p.publicView(ctx, b, g.Settings)
 
 		return err
 	})

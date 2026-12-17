@@ -543,9 +543,9 @@ func (p *page) void(v view) {
 
 	p.pdf.SetFont(fontFamily, "B", p.size+2)
 	p.pdf.SetTextColor(180, 0, 0)
-	p.pdf.MultiCell(0, p.lineHeight()+2, "ĐÃ HỦY", "", "C", false)
+	p.pdf.MultiCell(0, p.lineHeight()+2, "ĐÃ HUỶ", "", "C", false)
 	p.pdf.SetFont(fontFamily, "", p.size)
-	p.pdf.MultiCell(0, p.lineHeight(), "Lý do hủy: "+v.voidReason, "", "C", false)
+	p.pdf.MultiCell(0, p.lineHeight(), "Lý do huỷ: "+v.voidReason, "", "C", false)
 	p.pdf.SetTextColor(0, 0, 0)
 }
 
@@ -621,11 +621,11 @@ func rollVoid(c *canvas, v view) error {
 		return nil
 	}
 
-	if err := c.text("ĐÃ HỦY", sizeLarge, true, alignCenter); err != nil {
+	if err := c.text("ĐÃ HUỶ", sizeLarge, true, alignCenter); err != nil {
 		return err
 	}
 
-	return c.field("Lý do hủy", v.voidReason)
+	return c.field("Lý do huỷ", v.voidReason)
 }
 
 func rollBlock(c *canvas, v view, b design.Block, body int) error {

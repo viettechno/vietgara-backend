@@ -85,11 +85,11 @@ func paymentVoucherRoll(c *canvas, v printmodel.PaymentVoucher, o Options) error
 	}
 
 	if v.Voided {
-		if err := c.text("ĐÃ HỦY", sizeLarge, true, alignCenter); err != nil {
+		if err := c.text("ĐÃ HUỶ", sizeLarge, true, alignCenter); err != nil {
 			return err
 		}
 
-		if err := c.field("Lý do hủy", v.VoidReason); err != nil {
+		if err := c.field("Lý do huỷ", v.VoidReason); err != nil {
 			return err
 		}
 	}

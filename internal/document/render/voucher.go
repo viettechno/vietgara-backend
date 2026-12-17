@@ -29,9 +29,9 @@ func paymentVoucherTemplate(data printmodel.PaymentVoucher, o Options) ([]byte, 
 	if data.Voided {
 		pdf.SetFont(fontFamily, "B", 12)
 		pdf.SetTextColor(180, 0, 0)
-		pdf.CellFormat(0, 7, "ĐÃ HỦY", "", 1, "C", false, 0, "")
+		pdf.CellFormat(0, 7, "ĐÃ HUỶ", "", 1, "C", false, 0, "")
 		pdf.SetFont(fontFamily, "", 10)
-		pdf.MultiCell(0, 5, "Lý do hủy: "+data.VoidReason, "", "C", false)
+		pdf.MultiCell(0, 5, "Lý do huỷ: "+data.VoidReason, "", "C", false)
 		pdf.SetTextColor(0, 0, 0)
 	}
 

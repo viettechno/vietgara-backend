@@ -60,9 +60,9 @@ func (s *Server) optOutPage(w http.ResponseWriter, token string) {
 		return
 	}
 
-	writePage(w, "Hủy nhận e-mail / Unsubscribe", `<p>Bạn không muốn nhận loại e-mail này từ gara nữa?</p>
+	writePage(w, "Huỷ nhận e-mail / Unsubscribe", `<p>Bạn không muốn nhận loại e-mail này từ gara nữa?</p>
 <p>Do you no longer want these e-mails from the garage?</p>
-<form method="post" action="`+html.EscapeString(optOutAction(token))+`"><button type="submit">Hủy nhận / Unsubscribe</button></form>`)
+<form method="post" action="`+html.EscapeString(optOutAction(token))+`"><button type="submit">Huỷ nhận / Unsubscribe</button></form>`)
 }
 
 func optOutAction(token string) string { return usecase.OptOutPath + token }
@@ -83,7 +83,7 @@ func (s *Server) optOut(w http.ResponseWriter, r *http.Request, token string) {
 		return
 	}
 
-	writePage(w, "Đã hủy nhận / Unsubscribed", `<p>Bạn sẽ không nhận các e-mail này từ gara nữa. E-mail báo giá và biên nhận vẫn được gửi.</p>
+	writePage(w, "Đã huỷ nhận / Unsubscribed", `<p>Bạn sẽ không nhận các e-mail này từ gara nữa. E-mail báo giá và biên nhận vẫn được gửi.</p>
 <p>You will no longer get these e-mails from the garage. Quote and receipt e-mails are still sent.</p>`)
 }
 

@@ -77,16 +77,17 @@ func (p *PublicUseCase) reschedule(ctx context.Context, first *domain.Booking, g
 		return PublicBooking{}, err
 	}
 
-	slot, err := p.uc.claimSlot(ctx, g.Settings, loc, start, b.ID, false, true)
-	if err != nil {
-		return PublicBooking{}, err
-	}
-
-	// Moving a booking to the start it has changes nothing.
-	if slot.StartsAt.Equal(b.StartsAt) {
+	// Moving a booking to the start it has changes nothing: not even the lead time,
+	// which only a new start is bound by, is asked.
+	if start.Equal(b.StartsAt) {
 		view, _, err := p.publicView(ctx, b)
 
 		return view, err
+	}
+
+	slot, err := p.uc.claimSlot(ctx, g.Settings, loc, start, b.ID, false, true)
+	if err != nil {
+		return PublicBooking{}, err
 	}
 
 	stays, err := p.staysConfirmed(ctx, g.Settings, b)

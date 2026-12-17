@@ -459,6 +459,15 @@ func TestByDocument(t *testing.T) {
 		requireField(t, err, "type")
 	})
 
+	t.Run("an id that is no id", func(t *testing.T) {
+		t.Parallel()
+
+		uc, _ := newUseCase(t)
+
+		_, err := uc.ByDocument(t.Context(), garageID, domain.DocumentQuote, "abc")
+		requireField(t, err, "id")
+	})
+
 	t.Run("the source quote cannot be read", func(t *testing.T) {
 		t.Parallel()
 

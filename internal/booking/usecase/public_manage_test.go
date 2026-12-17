@@ -152,10 +152,10 @@ func TestPublicRescheduleToTheSameStartChangesNothing(t *testing.T) {
 	e.movable(openSettings(), verifiedAt(domain.StatusConfirmed, start), verifiedAt(domain.StatusConfirmed, start))
 	e.Repo.EXPECT().LockContact(mock.Anything, mock.Anything).Return(nil)
 	e.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil).Once()
-	e.freeSlot(start, 1)
 	e.expectView(0)
 
-	// No SaveBooking and no event: the mocks fail the test if there were any.
+	// No slot lookup, no SaveBooking and no event: the mocks fail the test if there
+	// were any, and the lead time, which only a new start is bound by, is not asked.
 	got, err := public.Reschedule(t.Context(), manageToken(t), start)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusConfirmed, got.Status)

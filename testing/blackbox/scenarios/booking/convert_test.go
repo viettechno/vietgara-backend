@@ -319,6 +319,9 @@ func TestTheVisitStatusAndTheLinkBack(t *testing.T) {
 
 	_, err = api.GetBookingByDocument(ctx, c.GarageID, bookingv1.BookingDocumentType_BOOKING_DOCUMENT_TYPE_UNSPECIFIED, orderID)
 	fixture.RequireAPIError(t, err, http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+
+	_, err = api.GetBookingByDocument(ctx, c.GarageID, toRepairOrder, "not-an-id")
+	fixture.RequireAPIError(t, err, http.StatusUnprocessableEntity, "VALIDATION_ERROR")
 }
 
 // Scenario: E2E-BKG-037 (partial): a booking converted to a quote shows the quote's status

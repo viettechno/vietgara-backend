@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/viettechno/vietgara-backend/internal/booking/domain"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
@@ -58,8 +60,8 @@ func (uc *UseCase) Convert(ctx context.Context, req ConvertRequest) (BookingView
 		return BookingView{}, toAppError("convert booking", err)
 	}
 
-	// A deactivated customer is reactivated first (D7); a booking is converted
-	// for a customer, which a verified or staff booking always has.
+	// A deactivated customer is refused until staff reactivate them (D7); a booking
+	// is converted for a customer, which a verified or staff booking always has.
 	if b.CustomerID == nil {
 		return BookingView{}, toAppError("convert booking", domain.ErrInvalidTransition)
 	}
@@ -127,6 +129,10 @@ func (uc *UseCase) vehicleOf(ctx context.Context, b *domain.Booking, actorID str
 func (uc *UseCase) ByDocument(ctx context.Context, garageID, documentType, documentID string) (BookingView, error) {
 	if documentType != domain.DocumentQuote && documentType != domain.DocumentRepairOrder {
 		return BookingView{}, apperror.Validation("type", apperror.IssueRequired, "type is QUOTE or REPAIR_ORDER")
+	}
+
+	if _, err := uuid.Parse(documentID); err != nil {
+		return BookingView{}, apperror.Validation("id", apperror.IssueInvalid, "id is the id of a quote or repair order")
 	}
 
 	b, err := uc.repo.FindBookingByDocument(ctx, garageID, documentType, documentID)

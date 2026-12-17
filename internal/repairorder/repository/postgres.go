@@ -478,3 +478,56 @@ func (r *PostgresRepository) LinesReference(ctx context.Context, garageID, partI
 
 	return exists, err
 }
+
+// Brief is a repair order's status and the quote it was made from, for the
+// Booking module's visit status (FR-BKG-11).
+type Brief struct {
+	ID      string
+	Status  string
+	QuoteID string
+}
+
+// Briefs returns the status of each live repair order among ids, in one query.
+func (r *PostgresRepository) Briefs(ctx context.Context, garageID string, ids []string) ([]Brief, error) {
+	return r.briefs(ctx, `id = ANY($2::uuid[])`, garageID, ids)
+}
+
+// BriefsOfQuotes returns the live repair orders made from the quotes.
+func (r *PostgresRepository) BriefsOfQuotes(ctx context.Context, garageID string, quoteIDs []string) ([]Brief, error) {
+	return r.briefs(ctx, `quote_id = ANY($2::uuid[])`, garageID, quoteIDs)
+}
+
+func (r *PostgresRepository) briefs(ctx context.Context, where, garageID string, ids []string) ([]Brief, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	rows, err := platformdb.QuerierFromContext(ctx, r.pool).Query(ctx, `
+		SELECT id, status::text, quote_id FROM repair_orders
+		WHERE garage_id = $1 AND deleted_at IS NULL AND `+where, garageID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []Brief
+
+	for rows.Next() {
+		var (
+			b       Brief
+			quoteID *string
+		)
+
+		if err := rows.Scan(&b.ID, &b.Status, &quoteID); err != nil {
+			return nil, err
+		}
+
+		if quoteID != nil {
+			b.QuoteID = *quoteID
+		}
+
+		out = append(out, b)
+	}
+
+	return out, rows.Err()
+}

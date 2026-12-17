@@ -17,6 +17,9 @@ import (
 // permissionBookingWrite is held by the staff who handle bookings.
 var permissionBookingWrite = string(access.BookingWrite)
 
+// entityBooking is the entity type of the log rows of a booking's e-mails.
+const entityBooking = "booking"
+
 // originPublicVerify is the origin of a booking.confirmed that a public
 // verification produced on its own (the garage auto-confirms).
 const originPublicVerify = "public_verify"
@@ -44,7 +47,7 @@ func (uc *NotificationUseCase) SendBookingCode(ctx context.Context, req BookingC
 	}
 
 	sent, err := uc.deliver(ctx, settings, garage, note{
-		typ: domain.TypeBookingCode, garageID: req.GarageID, entityType: "booking", entityID: req.BookingID,
+		typ: domain.TypeBookingCode, garageID: req.GarageID, entityType: entityBooking, entityID: req.BookingID,
 		template: mail.TemplateBookingCode,
 		data:     map[string]any{keyName: req.Name, "Code": req.Code, "Minutes": req.Minutes, "GarageName": garage.Name},
 	}, recipient{name: req.Name, email: req.Email, locale: req.Locale}, nil)
@@ -127,7 +130,7 @@ func (uc *NotificationUseCase) handleBooking(
 		customer := CustomerInfo{ID: b.CustomerID, Name: b.ContactName, Email: b.ContactEmail, Locale: b.Locale}
 
 		_, customerErr := uc.toCustomer(ctx, settings, garage, customer, note{
-			typ: typ, garageID: event.GarageID, entityType: "booking", entityID: p.BookingID, eventID: event.ID,
+			typ: typ, garageID: event.GarageID, entityType: entityBooking, entityID: p.BookingID, eventID: event.ID,
 			template: template, data: cloneData(data),
 		})
 
@@ -153,9 +156,11 @@ func (uc *NotificationUseCase) bookingStaff(
 
 	data = cloneData(data)
 	data["Confirmed"] = confirmed
+	// The template also serves a customer's move (Release 14.2).
+	data["Moved"] = false
 
 	return uc.toStaff(ctx, settings, garage, staff, note{
-		typ: domain.TypeBookingNewStaff, garageID: event.GarageID, customerID: b.CustomerID, entityType: "booking", entityID: bookingID,
+		typ: domain.TypeBookingNewStaff, garageID: event.GarageID, customerID: b.CustomerID, entityType: entityBooking, entityID: bookingID,
 		eventID: event.ID, template: mail.TemplateBookingNewStaff, data: data,
 	})
 }

@@ -454,7 +454,8 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	// Booking (Release 14.0): booking settings and holidays, the slots computed
 	// from them and the staff side of bookings (FR-BKG-01, 02, 05).
 	booking := buildBooking(bookingDeps{
-		repo: bookingRepo, garages: garages, accessReader: accessReader, customers: customerUC, customerRepo: customerRepo,
+		repo: bookingRepo, quotes: quote, repairOrders: repairOrder, garages: garages, accessReader: accessReader,
+		customers: customerUC, customerRepo: customerRepo,
 		vehicles: vehicleUC, catalogue: catalogue.uc, files: fileModule.uc, licenses: license.enforcement,
 		notification: notification.uc, otps: sessions, redis: redisClient, events: events, audit: auditLog,
 		tx: garageTransactor{tx: tx}, signingKey: signingKey,
@@ -479,6 +480,12 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	// Unverified bookings are deleted an hour after their hold ended (LLD 12.5, D3).
 	app.workers = append(app.workers, func(ctx context.Context) {
 		booking.public.SchedulePurge(ctx, envDuration("BOOKING_PURGE_JOB_INTERVAL", bookingUsecase.DefaultPurgeInterval))
+	})
+
+	// Booking reminders go out 24 hours before the slot (FR-BKG-06, D27); the
+	// blackbox stack shortens the interval.
+	app.workers = append(app.workers, func(ctx context.Context) {
+		booking.reminder.Schedule(ctx, envDuration("BOOKING_REMINDER_JOB_INTERVAL", bookingUsecase.DefaultReminderInterval))
 	})
 
 	app.workers = append(app.workers, func(ctx context.Context) {

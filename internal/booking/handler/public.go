@@ -45,6 +45,8 @@ func PublicPolicies() middleware.Policies {
 		bookingv1.PublicBookingService_ResendBookingCode_FullMethodName:         public,
 		bookingv1.PublicBookingService_VerifyPublicBooking_FullMethodName:       public,
 		bookingv1.PublicBookingService_GetPublicBooking_FullMethodName:          public,
+		bookingv1.PublicBookingService_ReschedulePublicBooking_FullMethodName:   public,
+		bookingv1.PublicBookingService_CancelPublicBooking_FullMethodName:       public,
 		bookingv1.PublicBookingService_GetPublicBookingOwnerPage_FullMethodName: public,
 	})
 }
@@ -157,6 +159,30 @@ func (s *PublicServer) GetPublicBooking(ctx context.Context, req *bookingv1.GetP
 	})
 }
 
+// ReschedulePublicBooking moves the booking of a manage token.
+func (s *PublicServer) ReschedulePublicBooking(ctx context.Context, req *bookingv1.ReschedulePublicBookingRequest) (*bookingv1.PublicBooking, error) {
+	return publicRun(func() (*bookingv1.PublicBooking, error) {
+		b, err := s.uc.Reschedule(ctx, req.GetManageToken(), timeOf(req.GetStartsAt()))
+		if err != nil {
+			return nil, err
+		}
+
+		return publicBookingToProto(*b), nil
+	})
+}
+
+// CancelPublicBooking cancels the booking of a manage token.
+func (s *PublicServer) CancelPublicBooking(ctx context.Context, req *bookingv1.CancelPublicBookingRequest) (*bookingv1.PublicBooking, error) {
+	return publicRun(func() (*bookingv1.PublicBooking, error) {
+		b, err := s.uc.Cancel(ctx, req.GetManageToken(), req.GetReason())
+		if err != nil {
+			return nil, err
+		}
+
+		return publicBookingToProto(*b), nil
+	})
+}
+
 // GetPublicBookingOwnerPage lists the garages of an owner's chain page.
 func (s *PublicServer) GetPublicBookingOwnerPage(ctx context.Context, req *bookingv1.GetPublicBookingOwnerPageRequest) (*bookingv1.PublicBookingOwnerPage, error) {
 	return publicRun(func() (*bookingv1.PublicBookingOwnerPage, error) {
@@ -193,7 +219,7 @@ func publicBookingToProto(b usecase.PublicBooking) *bookingv1.PublicBooking {
 		Id: b.ID, Status: statuses[b.Status], StartsAt: converter.TimeToProto(b.StartsAt), EndsAt: converter.TimeToProto(b.EndsAt),
 		Timezone: b.Timezone, Garage: publicGarageToProto(b.Garage), Jobs: jobs, ContactName: b.ContactName,
 		VehiclePlate: b.VehiclePlate, Description: b.Description, PhotoCount: toInt32(b.PhotoCount),
-		ReadOnly: b.ReadOnly, CanAddPhoto: b.CanAddPhoto,
+		ReadOnly: b.ReadOnly, CanAddPhoto: b.CanAddPhoto, CanChange: b.CanChange,
 	}
 }
 

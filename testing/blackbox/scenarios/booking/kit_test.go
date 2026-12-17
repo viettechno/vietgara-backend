@@ -4,7 +4,9 @@
 // feature and the permissions) and the public page (Release 14.1, FR-BKG-04, 08,
 // 10, 11: the booking by a visitor, its code, the limits, the captcha, the
 // matching of the customer, the manage page, the photos and the owner's chain
-// page). The reminders and the visitor's changes come with Release 14.2.
+// page), and the lifecycle (Release 14.2, FR-BKG-06, 07, 11: the customer's move
+// and cancel, the reminders, the no-shows, the conversion to a quote or a repair
+// order and the visit status).
 package booking_test
 
 import (

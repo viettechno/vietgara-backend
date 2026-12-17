@@ -737,6 +737,21 @@ packages:
           filename: "booking_usecase_owners.go"
           dir: "./internal/mocks"
           structname: "MockBookingOwners"
+      DocumentCreator:
+        config:
+          filename: "booking_usecase_document_creator.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingDocumentCreator"
+      VisitStatusReader:
+        config:
+          filename: "booking_usecase_visit_status_reader.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingVisitStatusReader"
+      ReminderMailer:
+        config:
+          filename: "booking_usecase_reminder_mailer.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingReminderMailer"
       Transactor:
         config:
           filename: "booking_usecase_transactor.go"

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -26,6 +27,12 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/outbox"
 	"github.com/viettechno/vietgara-backend/internal/platform/turnstile"
+	quoteDomain "github.com/viettechno/vietgara-backend/internal/quote/domain"
+	quoteRepository "github.com/viettechno/vietgara-backend/internal/quote/repository"
+	quoteUsecase "github.com/viettechno/vietgara-backend/internal/quote/usecase"
+	repairorderDomain "github.com/viettechno/vietgara-backend/internal/repairorder/domain"
+	repairorderRepository "github.com/viettechno/vietgara-backend/internal/repairorder/repository"
+	repairorderUsecase "github.com/viettechno/vietgara-backend/internal/repairorder/usecase"
 	tenantDomain "github.com/viettechno/vietgara-backend/internal/tenant/domain"
 	tenantRepo "github.com/viettechno/vietgara-backend/internal/tenant/repository"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
@@ -38,6 +45,7 @@ import (
 type bookingModule struct {
 	uc       *bookingUsecase.UseCase
 	public   *bookingUsecase.PublicUseCase
+	reminder *bookingUsecase.ReminderJob
 	settings *bookingHandler.SettingsServer
 	server   *bookingHandler.Server
 	pages    *bookingHandler.PublicServer
@@ -48,6 +56,8 @@ type bookingModule struct {
 // infrastructure.
 type bookingDeps struct {
 	repo         *bookingRepository.PostgresRepository
+	quotes       *quoteModule
+	repairOrders *repairOrderModule
 	garages      *tenantRepo.PostgresGarageRepository
 	accessReader *tenantRepo.PostgresAccessReader
 	customers    *customerUsecase.CustomerUseCase
@@ -67,6 +77,7 @@ type bookingDeps struct {
 
 func buildBooking(d bookingDeps) *bookingModule {
 	manageKey, hashRoot := bookingKeys(d.signingKey)
+	contactKey := deriveKey(hashRoot, "vietgara/booking-contact/v1")
 
 	uc := bookingUsecase.New(bookingUsecase.Deps{
 		Repo:      d.repo,
@@ -77,7 +88,9 @@ func buildBooking(d bookingDeps) *bookingModule {
 		Events:    d.events,
 		Photos:    bookingPhotos{files: d.files},
 		Owners:    d.accessReader,
-		ManageKey: manageKey,
+		Documents: bookingDocuments{quotes: d.quotes.uc, orders: d.repairOrders.uc, jobs: d.catalogue},
+		Visits:    bookingVisits{quotes: d.quotes.quotes, orders: d.repairOrders.repo},
+		ManageKey: manageKey, ContactKey: contactKey,
 	})
 
 	var bursts bookingUsecase.Bursts = bookingRepository.NewMemoryBursts(nil)
@@ -98,12 +111,16 @@ func buildBooking(d bookingDeps) *bookingModule {
 		NormalizePlate: bookingPlate,
 		// The wait before a new code (30 seconds); the blackbox stack shortens it.
 		ResendCooldown: envDuration("BOOKING_CODE_RESEND_COOLDOWN", bookingDomain.OTPResendCooldown),
-		ContactKey:     deriveKey(hashRoot, "vietgara/booking-contact/v1"),
+		ContactKey:     contactKey,
 		IPKey:          deriveKey(hashRoot, "vietgara/booking-ip/v1"),
 	})
 
+	reminder := bookingUsecase.NewReminderJob(bookingUsecase.ReminderDeps{
+		UseCase: uc, Tx: d.tx, Mailer: bookingReminders{uc: d.notification},
+	})
+
 	return &bookingModule{
-		uc: uc, public: public, settings: bookingHandler.NewSettingsServer(uc), server: bookingHandler.NewServer(uc),
+		uc: uc, public: public, reminder: reminder, settings: bookingHandler.NewSettingsServer(uc), server: bookingHandler.NewServer(uc),
 		pages: bookingHandler.NewPublicServer(public), owner: bookingHandler.NewOwnerServer(public),
 	}
 }
@@ -523,4 +540,233 @@ func (a bookingNotices) Get(ctx context.Context, garageID, bookingID string) (no
 		ID: n.BookingID, CustomerID: n.CustomerID, ContactName: n.ContactName, ContactEmail: n.ContactEmail, Locale: n.Locale,
 		VehiclePlate: n.VehiclePlate, StartsAt: n.StartsAt, Timezone: n.Timezone, JobNames: n.JobNames, ManageToken: n.ManageToken,
 	}, nil
+}
+
+// bookingDocuments creates the quote or repair order a booking converts to
+// (FR-BKG-07), over the Quote and Repair Order use cases, in the caller's
+// transaction. Each job becomes one labor line at its current labor price, then
+// one line per suggested part at the part's current price, as the job picker of
+// a quote does (FR-CAT-06); a suggested part marked non-billable is a hidden
+// consumable (FR-CAT-08). A job the garage has deactivated since is still read: a
+// booking keeps its jobs (D44), so converting it does not fail on that.
+type bookingDocuments struct {
+	quotes *quoteUsecase.QuoteUseCase
+	orders *repairorderUsecase.RepairOrderUseCase
+	jobs   *catalogueUsecase.UseCase
+}
+
+// errUnknownDocument is a conversion to a document the module does not make; the
+// use case refuses the target first, so it is a mistake of the caller.
+var errUnknownDocument = errors.New("convert booking: unknown document type")
+
+// documentLine is a line of the new document, whichever kind it is.
+type documentLine struct {
+	part            bool
+	partID          *string
+	description     string
+	quantity        string
+	unitID          string
+	enteredQuantity string
+	unitPrice       int64
+	jobID           string
+	nonBillable     bool
+}
+
+func (a bookingDocuments) Create(ctx context.Context, req bookingUsecase.DocumentRequest) (string, error) {
+	lines, err := a.lines(ctx, req.GarageID, req.JobIDs)
+	if err != nil {
+		return "", err
+	}
+
+	switch req.Type {
+	case bookingDomain.DocumentQuote:
+		inputs := make([]quoteUsecase.LineInput, len(lines))
+
+		for i, l := range lines {
+			itemType := quoteDomain.ItemTypeLabor
+			if l.part {
+				itemType = quoteDomain.ItemTypePart
+			}
+
+			inputs[i] = quoteUsecase.LineInput{
+				ItemType: itemType, ItemRefID: l.partID, Description: l.description, Quantity: l.quantity, UnitID: l.unitID,
+				EnteredQuantity: l.enteredQuantity, UnitPrice: l.unitPrice, JobID: &lines[i].jobID, NonBillable: l.nonBillable,
+			}
+		}
+
+		q, err := a.quotes.Create(ctx, quoteUsecase.CreateQuoteRequest{
+			GarageID: req.GarageID, ActorID: req.ActorID, CustomerID: req.CustomerID, VehicleID: req.VehicleID, Notes: req.Note, Lines: inputs,
+		})
+		if err != nil {
+			return "", err
+		}
+
+		return q.ID, nil
+	case bookingDomain.DocumentRepairOrder:
+		inputs := make([]repairorderUsecase.LineInput, len(lines))
+
+		for i, l := range lines {
+			itemType := repairorderDomain.ItemTypeLabor
+			if l.part {
+				itemType = repairorderDomain.ItemTypePart
+			}
+
+			inputs[i] = repairorderUsecase.LineInput{
+				ItemType: itemType, ItemRefID: l.partID, Description: l.description, Quantity: l.quantity, UnitID: l.unitID,
+				EnteredQuantity: l.enteredQuantity, UnitPrice: l.unitPrice, JobID: &lines[i].jobID, NonBillable: l.nonBillable,
+			}
+		}
+
+		ro, err := a.orders.Create(ctx, repairorderUsecase.CreateRepairOrderRequest{
+			GarageID: req.GarageID, ActorID: req.ActorID, VehicleID: req.VehicleID, Lines: inputs,
+		})
+		if err != nil {
+			return "", err
+		}
+
+		return ro.ID, nil
+	default:
+		return "", fmt.Errorf("%w: %q", errUnknownDocument, req.Type)
+	}
+}
+
+// lines expands the booking's jobs into document lines, in the order of the
+// booking.
+func (a bookingDocuments) lines(ctx context.Context, garageID string, jobIDs []string) ([]documentLine, error) {
+	var out []documentLine
+
+	for _, id := range jobIDs {
+		job, err := a.jobs.GetJob(ctx, garageID, id)
+		if isNotFound(err) {
+			return nil, bookingDomain.ErrJobNotFound
+		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		out = append(out, documentLine{description: job.Name, quantity: "1", unitPrice: job.LaborPrice, jobID: job.ID})
+
+		for _, p := range job.Parts {
+			// A suggestion whose part was deactivated is left out, as the picker does.
+			if !p.PartIsActive {
+				continue
+			}
+
+			partID, line := p.PartID, documentLine{
+				part: true, description: p.PartName, quantity: p.Quantity, unitPrice: p.BasePrice, jobID: job.ID, nonBillable: p.NonBillable,
+			}
+			line.partID = &partID
+
+			if p.UnitID != nil {
+				line.unitID, line.enteredQuantity = *p.UnitID, p.Quantity
+			}
+
+			out = append(out, line)
+		}
+	}
+
+	return out, nil
+}
+
+// bookingVisits reads the progress of the documents of converted bookings
+// (FR-BKG-11, LLD 12.9) over the Repair Order and Quote repositories.
+type bookingVisits struct {
+	quotes *quoteRepository.PostgresRepository
+	orders *repairorderRepository.PostgresRepository
+}
+
+func (a bookingVisits) Visits(
+	ctx context.Context, garageID string, docs []bookingUsecase.DocumentRef,
+) (map[bookingUsecase.DocumentRef]bookingUsecase.Visit, error) {
+	var quoteIDs, orderIDs []string
+
+	for _, d := range docs {
+		if d.Type == bookingDomain.DocumentQuote {
+			quoteIDs = append(quoteIDs, d.ID)
+		} else {
+			orderIDs = append(orderIDs, d.ID)
+		}
+	}
+
+	quoteStatus, err := a.quotes.Statuses(ctx, garageID, quoteIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	// A quote that became a repair order is followed through it.
+	var converted []string
+
+	for id, status := range quoteStatus {
+		if status == string(quoteDomain.StatusConverted) {
+			converted = append(converted, id)
+		}
+	}
+
+	orders, err := a.orders.Briefs(ctx, garageID, orderIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	made, err := a.orders.BriefsOfQuotes(ctx, garageID, converted)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make(map[bookingUsecase.DocumentRef]bookingUsecase.Visit, len(docs))
+
+	for _, o := range orders {
+		ref := bookingUsecase.DocumentRef{Type: bookingDomain.DocumentRepairOrder, ID: o.ID}
+		out[ref] = bookingUsecase.Visit{Document: ref, Status: visitStatusOfOrder(o.Status)}
+	}
+
+	for _, o := range made {
+		quote := bookingUsecase.DocumentRef{Type: bookingDomain.DocumentQuote, ID: o.QuoteID}
+		order := bookingUsecase.DocumentRef{Type: bookingDomain.DocumentRepairOrder, ID: o.ID}
+		out[quote] = bookingUsecase.Visit{Document: order, Status: visitStatusOfOrder(o.Status)}
+	}
+
+	for id, status := range quoteStatus {
+		ref := bookingUsecase.DocumentRef{Type: bookingDomain.DocumentQuote, ID: id}
+		if _, followed := out[ref]; !followed {
+			out[ref] = bookingUsecase.Visit{Document: ref, Status: status}
+		}
+	}
+
+	return out, nil
+}
+
+// SourceQuote returns the quote a repair order was made from.
+func (a bookingVisits) SourceQuote(ctx context.Context, garageID, repairOrderID string) (string, error) {
+	orders, err := a.orders.Briefs(ctx, garageID, []string{repairOrderID})
+	if err != nil || len(orders) == 0 {
+		return "", err
+	}
+
+	return orders[0].QuoteID, nil
+}
+
+// visitStatusOfOrder maps a repair order's status to the visit's: waiting (open,
+// waiting_on_parts), in_service, done (completed, closed) or cancelled.
+func visitStatusOfOrder(status string) string {
+	switch repairorderDomain.RepairOrderStatus(status) {
+	case repairorderDomain.StatusInProgress:
+		return "in_service"
+	case repairorderDomain.StatusCompleted, repairorderDomain.StatusClosed:
+		return "done"
+	case repairorderDomain.StatusCancelled:
+		return "cancelled"
+	case repairorderDomain.StatusOpen, repairorderDomain.StatusWaitingOnParts:
+	}
+
+	return "waiting"
+}
+
+// bookingReminders e-mails the reminder of a booking through Notification.
+type bookingReminders struct {
+	uc *notificationUsecase.NotificationUseCase
+}
+
+func (a bookingReminders) SendReminder(ctx context.Context, garageID, bookingID string) (bool, error) {
+	return a.uc.BookingReminder(ctx, garageID, bookingID)
 }

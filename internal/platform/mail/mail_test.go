@@ -290,6 +290,12 @@ func TestRender(t *testing.T) {
 		"Name": "Lan", "CustomerName": "An", "Number": "BG-001", "VehiclePlate": "51A-111.11", "Approved": true, "ConsoleURL": "https://app",
 		"Total": "800.000", "PartName": "Lọc dầu <X>", "SKU": "LD-01", "GarageName": "Gara <A>", "Quantity": "3", "Threshold": "4",
 	}
+	booking := map[string]any{
+		"CustomerName": "An", "ContactName": "An <X>", "GarageName": "Gara <A>", "GaragePhone": "0901234567", "GarageAddress": "1 Le Loi",
+		"VehiclePlate": "51A-111.11", "When": "10:00 03/12/2026 (giờ Việt Nam)", "PreviousWhen": "09:00 02/12/2026 (giờ Việt Nam)",
+		"Jobs": "Cân chỉnh", "ManageURL": "https://app/b/m#T", "BookingsURL": "https://app/bookings", "Name": "Lan",
+		"Requested": true, "ByCustomer": true, "Moved": true, "Confirmed": false,
+	}
 	invite := map[string]any{"Name": "Lan", "GarageName": "Gara <A>", "InviterName": "Minh", "AcceptURL": "https://app/invitations/1", "ExpiresAt": "02/10/2026"}
 
 	tests := []struct {
@@ -333,6 +339,21 @@ func TestRender(t *testing.T) {
 		{"vi low stock", mail.TemplateLowStock, "vi", staffMail, "Sắp hết hàng: Lọc dầu <X>", "ngưỡng đặt hàng 4"},
 		{"en low stock", mail.TemplateLowStock, "en", staffMail, "Low stock: Lọc dầu <X>", "reorder threshold of 4"},
 		{"en support declined", mail.TemplateSupportGrantAnswered, "en", map[string]any{"Name": "Lan", "GarageName": "Gara <A>", "Approved": false, "ExpiresAt": ""}, "Your support access to Gara <A> was declined", "declined your request"},
+		{"vi booking rescheduled", mail.TemplateBookingRescheduled, "vi", booking, "Lịch hẹn tại Gara <A> đã được đổi giờ", "từ 09:00 02/12/2026"},
+		{"en booking rescheduled", mail.TemplateBookingRescheduled, "en", booking, "Your booking at Gara <A> was moved", "The garage will confirm the new time soon"},
+		{"vi booking cancelled", mail.TemplateBookingCancelled, "vi", booking, "Lịch hẹn tại Gara <A> đã được huỷ", "theo yêu cầu của bạn"},
+		{"en booking cancelled by the garage", mail.TemplateBookingCancelled, "en", map[string]any{
+			"CustomerName": "An", "GarageName": "Gara <A>", "GaragePhone": "", "VehiclePlate": "51A", "When": "w", "Jobs": "j", "ManageURL": "u", "ByCustomer": false,
+		}, "Your booking at Gara <A> was cancelled", "Gara <A> cancelled your booking"},
+		{"vi booking reminder", mail.TemplateBookingReminder, "vi", booking, "Nhắc lịch hẹn tại Gara <A>: 10:00 03/12/2026 (giờ Việt Nam)", "trong vòng 24 giờ tới"},
+		{"en booking reminder", mail.TemplateBookingReminder, "en", booking, "Booking reminder at Gara <A>: 10:00 03/12/2026 (giờ Việt Nam)", "https://app/b/m#T"},
+		{"vi booking cancelled staff", mail.TemplateBookingCancelledStaff, "vi", booking, "Khách đã huỷ lịch hẹn: An <X>", "https://app/bookings"},
+		{"en booking cancelled staff", mail.TemplateBookingCancelledStaff, "en", booking, "A customer cancelled a booking: An <X>", "Open the bookings"},
+		{"vi booking moved staff", mail.TemplateBookingNewStaff, "vi", booking, "Khách đã đổi giờ lịch hẹn: An <X>", "(trước đó 09:00 02/12/2026"},
+		{"en booking new staff", mail.TemplateBookingNewStaff, "en", map[string]any{
+			"Name": "Lan", "ContactName": "An <X>", "GarageName": "Gara <A>", "When": "w", "Jobs": "j", "VehiclePlate": "v", "BookingsURL": "u",
+			"Confirmed": true, "Moved": false,
+		}, "New booking confirmed: An <X>", "confirmed automatically"},
 	}
 
 	for _, tt := range tests {
@@ -348,6 +369,7 @@ func TestRender(t *testing.T) {
 			assert.NotContains(t, msg.Text, mail.LogoURL, "the text part has no logo")
 			assert.Equal(t, tt.template, msg.Tag)
 			assert.NotContains(t, msg.HTML, "<A>", "html is escaped")
+			assert.NotContains(t, msg.HTML, "<X>", "html is escaped")
 			assert.NotContains(t, msg.HTML, "<support>", "html is escaped")
 		})
 	}

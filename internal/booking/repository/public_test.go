@@ -381,3 +381,72 @@ func TestMemoryBurstsDefaultClock(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
 }
+
+func TestFindBookingByDocument(t *testing.T) {
+	t.Parallel()
+
+	tx := dbtest.New(t).ExpectQueryRow("converted_to_type = $2", dbtest.Row(bookingRow()...)).WithArgs(func(args []any) {
+		assert.Equal(t, []any{garageID, "quote", goodUUID}, args)
+	})
+	b, err := repo().FindBookingByDocument(tx.Context(t.Context()), garageID, "quote", goodUUID)
+	require.NoError(t, err)
+	assert.Equal(t, bookingID, b.ID)
+
+	tx = dbtest.New(t).ExpectQueryRow("converted_to_type", dbtest.ErrRow(pgx.ErrNoRows))
+	_, err = repo().FindBookingByDocument(tx.Context(t.Context()), garageID, "quote", goodUUID)
+	require.ErrorIs(t, err, domain.ErrBookingNotFound)
+
+	tx = dbtest.New(t).ExpectQueryRow("converted_to_type", dbtest.ErrRow(errBoom))
+	_, err = repo().FindBookingByDocument(tx.Context(t.Context()), garageID, "quote", goodUUID)
+	require.ErrorIs(t, err, errBoom)
+}
+
+func TestReminderQueries(t *testing.T) {
+	t.Parallel()
+
+	tx := dbtest.New(t).ExpectQuery("booking_reminder_garages", dbtest.NewRows([]any{"g-1"}, []any{"g-2"}), nil).WithArgs(func(args []any) {
+		assert.Equal(t, []any{now}, args)
+	})
+	ids, err := repo().ReminderGarages(tx.Context(t.Context()), now)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"g-1", "g-2"}, ids)
+
+	tx = dbtest.New(t).ExpectQuery("booking_reminder_garages", nil, errBoom)
+	_, err = repo().ReminderGarages(tx.Context(t.Context()), now)
+	require.ErrorIs(t, err, errBoom)
+
+	tx = dbtest.New(t).ExpectQuery("booking_reminder_garages", dbtest.NewRows([]any{"x"}).WithScanError(errBoom), nil)
+	_, err = repo().ReminderGarages(tx.Context(t.Context()), now)
+	require.ErrorIs(t, err, errBoom)
+
+	tx = dbtest.New(t).ExpectQuery("reminder_sent_at IS NULL", dbtest.NewRows(bookingRow(), bookingRow()), nil).WithArgs(func(args []any) {
+		assert.Equal(t, []any{garageID, now}, args)
+	})
+	got, err := repo().ListReminderCandidates(tx.Context(t.Context()), garageID, now)
+	require.NoError(t, err)
+	assert.Len(t, got, 2)
+
+	tx = dbtest.New(t).ExpectQuery("reminder_sent_at IS NULL", nil, errBoom)
+	_, err = repo().ListReminderCandidates(tx.Context(t.Context()), garageID, now)
+	require.ErrorIs(t, err, errBoom)
+
+	tx = dbtest.New(t).ExpectQuery("reminder_sent_at IS NULL", dbtest.NewRows([]any{"x"}).WithScanError(errBoom), nil)
+	_, err = repo().ListReminderCandidates(tx.Context(t.Context()), garageID, now)
+	require.ErrorIs(t, err, errBoom)
+
+	tx = dbtest.New(t).ExpectExec("SET reminder_sent_at", dbtest.Tag(1), nil).WithArgs(func(args []any) {
+		assert.Equal(t, []any{garageID, bookingID, now}, args)
+	})
+	marked, err := repo().MarkReminded(tx.Context(t.Context()), garageID, bookingID, now)
+	require.NoError(t, err)
+	assert.True(t, marked)
+
+	tx = dbtest.New(t).ExpectExec("SET reminder_sent_at", dbtest.Tag(0), nil)
+	marked, err = repo().MarkReminded(tx.Context(t.Context()), garageID, bookingID, now)
+	require.NoError(t, err)
+	assert.False(t, marked, "only a confirmed booking with no reminder takes one")
+
+	tx = dbtest.New(t).ExpectExec("SET reminder_sent_at", dbtest.Tag(0), errBoom)
+	_, err = repo().MarkReminded(tx.Context(t.Context()), garageID, bookingID, now)
+	require.ErrorIs(t, err, errBoom)
+}

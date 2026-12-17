@@ -22,6 +22,7 @@ import (
 // quoteModule is the wired Quote & Pricing module (Release 1.2).
 type quoteModule struct {
 	server *quoteHandler.Server
+	uc     *quoteUsecase.QuoteUseCase
 	quotes *quoteRepository.PostgresRepository
 }
 
@@ -49,7 +50,7 @@ func buildQuote(
 		AppBaseURL: appBaseURL(), Parts: parts, Jobs: jobs,
 	})
 
-	return &quoteModule{server: quoteHandler.NewServer(quotes), quotes: quotesRepo}
+	return &quoteModule{server: quoteHandler.NewServer(quotes), uc: quotes, quotes: quotesRepo}
 }
 
 // quoteJobs gives Quote the job catalogue (FR-CAT-06) over Catalogue: a job

@@ -127,3 +127,22 @@ func (c *Client) RescheduleBooking(ctx context.Context, garageID, bookingID stri
 func (c *Client) CancelBooking(ctx context.Context, garageID, bookingID, reason string) (*bookingv1.Booking, error) {
 	return call[bookingv1.Booking](ctx, c, http.MethodPost, garagePath(garageID)+"/bookings/"+url.PathEscape(bookingID)+":cancel", &bookingv1.CancelBookingRequest{Reason: reason})
 }
+
+// ConvertBooking turns a confirmed or arrived booking into a quote or a repair
+// order (Release 14.2); the client needs an Idempotency-Key (WithIdempotencyKey).
+func (c *Client) ConvertBooking(
+	ctx context.Context, garageID, bookingID string, target bookingv1.BookingDocumentType,
+) (*bookingv1.Booking, error) {
+	return call[bookingv1.Booking](ctx, c, http.MethodPost, garagePath(garageID)+"/bookings/"+url.PathEscape(bookingID)+":convert",
+		&bookingv1.ConvertBookingRequest{Target: target})
+}
+
+// GetBookingByDocument finds the booking a quote or repair order was converted
+// from (Release 14.2).
+func (c *Client) GetBookingByDocument(
+	ctx context.Context, garageID string, documentType bookingv1.BookingDocumentType, documentID string,
+) (*bookingv1.Booking, error) {
+	q := url.Values{"type": {documentType.String()}, "id": {documentID}}
+
+	return call[bookingv1.Booking](ctx, c, http.MethodGet, garagePath(garageID)+"/bookings:by-document?"+q.Encode(), nil)
+}

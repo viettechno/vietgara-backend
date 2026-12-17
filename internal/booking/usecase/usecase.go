@@ -28,6 +28,7 @@ const (
 	ActionNoShow          = "booking.no_show"
 	ActionRescheduled     = "booking.rescheduled"
 	ActionCancelled       = "booking.cancelled"
+	ActionConverted       = "booking.converted"
 
 	entitySettings = "booking_settings"
 	entityBlocked  = "booking_blocked_period"
@@ -44,24 +45,34 @@ type Deps struct {
 	Events    EventPublisher
 	Photos    Photos
 	Owners    Owners
+	// Documents creates the quote or repair order of a conversion, and Visits
+	// reads their progress (Release 14.2).
+	Documents DocumentCreator
+	Visits    VisitStatusReader
 	// ManageKey signs the manage tokens (BOOKING_MANAGE_KEY, D5).
 	ManageKey []byte
+	// ContactKey keys the hash of a contact's e-mail, the key of the no-show
+	// count (D4). The same key as the public flow's.
+	ContactKey []byte
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
 }
 
 // UseCase is the Booking module's application service (FR-BKG-01, 02, 05).
 type UseCase struct {
-	repo      Repository
-	garages   GarageReader
-	customers Customers
-	jobs      Jobs
-	audit     AuditLogger
-	events    EventPublisher
-	photos    Photos
-	owners    Owners
-	manageKey []byte
-	now       clock
+	repo       Repository
+	garages    GarageReader
+	customers  Customers
+	jobs       Jobs
+	audit      AuditLogger
+	events     EventPublisher
+	photos     Photos
+	owners     Owners
+	documents  DocumentCreator
+	visits     VisitStatusReader
+	manageKey  []byte
+	contactKey []byte
+	now        clock
 }
 
 // New wires the use case.
@@ -73,7 +84,8 @@ func New(d Deps) *UseCase {
 
 	return &UseCase{
 		repo: d.Repo, garages: d.Garages, customers: d.Customers, jobs: d.Jobs, audit: d.Audit, events: d.Events,
-		photos: d.Photos, owners: d.Owners, manageKey: d.ManageKey, now: now,
+		photos: d.Photos, owners: d.Owners, documents: d.Documents, visits: d.Visits, manageKey: d.ManageKey,
+		contactKey: d.ContactKey, now: now,
 	}
 }
 

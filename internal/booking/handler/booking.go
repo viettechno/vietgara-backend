@@ -44,6 +44,11 @@ func Policies() middleware.Policies {
 		bookingv1.BookingService_MarkBookingNoShow_FullMethodName:  middleware.GarageMethod(write),
 		bookingv1.BookingService_RescheduleBooking_FullMethodName:  middleware.GarageMethod(write),
 		bookingv1.BookingService_CancelBooking_FullMethodName:      middleware.GarageMethod(write),
+		// The permission of the document the conversion creates (quote.write or
+		// repair_order.write) is checked by the use case, since the policy is fixed
+		// per method.
+		bookingv1.BookingService_ConvertBooking_FullMethodName:       middleware.IdempotentGarageMethod(write),
+		bookingv1.BookingService_GetBookingByDocument_FullMethodName: middleware.GarageMethod(read),
 	})
 }
 
@@ -177,6 +182,23 @@ func (s *Server) RescheduleBooking(ctx context.Context, req *bookingv1.Reschedul
 func (s *Server) CancelBooking(ctx context.Context, req *bookingv1.CancelBookingRequest) (*bookingv1.Booking, error) {
 	return run(ctx, func(actorID string) (*bookingv1.Booking, error) {
 		return respond(s.uc.Cancel(ctx, req.GetGarageId(), req.GetBookingId(), actorID, req.GetReason()))
+	})
+}
+
+// ConvertBooking turns a confirmed or arrived booking into a quote or repair
+// order.
+func (s *Server) ConvertBooking(ctx context.Context, req *bookingv1.ConvertBookingRequest) (*bookingv1.Booking, error) {
+	return run(ctx, func(actorID string) (*bookingv1.Booking, error) {
+		return respond(s.uc.Convert(ctx, usecase.ConvertRequest{
+			GarageID: req.GetGarageId(), BookingID: req.GetBookingId(), ActorID: actorID, Target: documentTypes[req.GetTarget()],
+		}))
+	})
+}
+
+// GetBookingByDocument finds the booking a quote or repair order came from.
+func (s *Server) GetBookingByDocument(ctx context.Context, req *bookingv1.GetBookingByDocumentRequest) (*bookingv1.Booking, error) {
+	return run(ctx, func(string) (*bookingv1.Booking, error) {
+		return respond(s.uc.ByDocument(ctx, req.GetGarageId(), documentTypes[req.GetType()], req.GetId()))
 	})
 }
 

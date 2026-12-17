@@ -12,7 +12,7 @@ import (
 func TestType(t *testing.T) {
 	t.Parallel()
 
-	assert.Len(t, domain.AllTypes, 12)
+	assert.Len(t, domain.AllTypes, 16)
 
 	for _, typ := range domain.AllTypes {
 		assert.True(t, typ.Valid(), typ)
@@ -25,6 +25,7 @@ func TestType(t *testing.T) {
 	customer := []domain.Type{
 		domain.TypeQuoteReady, domain.TypeVehicleReady, domain.TypePaymentReceived, domain.TypeSettlementReceipt, domain.TypePaymentReminder,
 		domain.TypeBookingReceived, domain.TypeBookingConfirmed, domain.TypeBookingRejected,
+		domain.TypeBookingRescheduled, domain.TypeBookingCancelled, domain.TypeBookingReminder,
 	}
 
 	for _, typ := range domain.AllTypes {
@@ -41,6 +42,7 @@ func TestType(t *testing.T) {
 
 	essential := []domain.Type{
 		domain.TypeQuoteReady, domain.TypeSettlementReceipt, domain.TypeBookingReceived, domain.TypeBookingConfirmed, domain.TypeBookingRejected,
+		domain.TypeBookingRescheduled, domain.TypeBookingCancelled, domain.TypeBookingReminder,
 	}
 
 	for _, typ := range domain.AllTypes {
@@ -50,6 +52,7 @@ func TestType(t *testing.T) {
 	assert.True(t, domain.TypeBookingCode.Essential(), "the code e-mail is essential")
 	assert.Equal(t, domain.AudienceCustomer, domain.TypeBookingCode.Audience())
 	assert.False(t, domain.TypeBookingNewStaff.Essential())
+	assert.False(t, domain.TypeBookingCancelledStaff.Essential())
 }
 
 func TestSettingsEnabled(t *testing.T) {

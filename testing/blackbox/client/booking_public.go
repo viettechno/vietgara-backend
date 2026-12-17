@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"net/textproto"
 	"net/url"
+	"time"
 
 	bookingv1 "github.com/viettechno/vietgara-proto/apis-go/vietgara/booking/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // ---- Public booking and the owner's chain page (Release 14.1) ---------------
@@ -65,6 +67,18 @@ func (c *Client) VerifyPublicBooking(ctx context.Context, bookingID, code string
 // GetPublicBooking returns the booking a manage token opens.
 func (c *Client) GetPublicBooking(ctx context.Context, manageToken string) (*bookingv1.PublicBooking, error) {
 	return call[bookingv1.PublicBooking](ctx, c, http.MethodPost, "/api/v1/public/bookings:get", &bookingv1.GetPublicBookingRequest{ManageToken: manageToken})
+}
+
+// ReschedulePublicBooking moves the booking of a manage token (Release 14.2).
+func (c *Client) ReschedulePublicBooking(ctx context.Context, manageToken string, startsAt time.Time) (*bookingv1.PublicBooking, error) {
+	return call[bookingv1.PublicBooking](ctx, c, http.MethodPost, "/api/v1/public/bookings:reschedule",
+		&bookingv1.ReschedulePublicBookingRequest{ManageToken: manageToken, StartsAt: timestamppb.New(startsAt)})
+}
+
+// CancelPublicBooking cancels the booking of a manage token (Release 14.2).
+func (c *Client) CancelPublicBooking(ctx context.Context, manageToken, reason string) (*bookingv1.PublicBooking, error) {
+	return call[bookingv1.PublicBooking](ctx, c, http.MethodPost, "/api/v1/public/bookings:cancel",
+		&bookingv1.CancelPublicBookingRequest{ManageToken: manageToken, Reason: reason})
 }
 
 // GetPublicBookingOwnerPage lists the garages of an owner's chain page.

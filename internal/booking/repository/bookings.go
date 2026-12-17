@@ -210,3 +210,84 @@ func (r *PostgresRepository) AnonymizeCustomer(ctx context.Context, garageID, cu
 
 	return nil
 }
+
+// FindBookingByDocument returns the booking that was converted to the quote or
+// repair order, or domain.ErrBookingNotFound.
+func (r *PostgresRepository) FindBookingByDocument(ctx context.Context, garageID, documentType, documentID string) (*domain.Booking, error) {
+	b, err := scanBooking(r.q(ctx).QueryRow(ctx, `
+		SELECT `+bookingColumns+` FROM bookings
+		WHERE garage_id = $1 AND converted_to_type = $2 AND converted_to_id = $3::uuid`, garageID, documentType, documentID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrBookingNotFound
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("find booking by document: %w", err)
+	}
+
+	return b, nil
+}
+
+// ReminderGarages lists the garages with a confirmed booking that has no
+// reminder and starts within 24 hours of asOf, through the function that sees
+// across garages.
+func (r *PostgresRepository) ReminderGarages(ctx context.Context, asOf time.Time) ([]string, error) {
+	rows, err := r.q(ctx).Query(ctx, `SELECT booking_reminder_garages($1)::text`, asOf)
+	if err != nil {
+		return nil, fmt.Errorf("list reminder garages: %w", err)
+	}
+	defer rows.Close()
+
+	var ids []string
+
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan reminder garage: %w", err)
+		}
+
+		ids = append(ids, id)
+	}
+
+	return ids, rows.Err()
+}
+
+// ListReminderCandidates returns the garage's confirmed bookings that start in
+// (asOf, asOf + 24 h] and have no reminder yet, earliest first.
+func (r *PostgresRepository) ListReminderCandidates(ctx context.Context, garageID string, asOf time.Time) ([]*domain.Booking, error) {
+	rows, err := r.q(ctx).Query(ctx, `
+		SELECT `+bookingColumns+` FROM bookings
+		WHERE garage_id = $1 AND status = 'confirmed' AND reminder_sent_at IS NULL
+			AND starts_at > $2 AND starts_at <= $2 + interval '24 hours'
+		ORDER BY starts_at, id`, garageID, asOf)
+	if err != nil {
+		return nil, fmt.Errorf("list reminder candidates: %w", err)
+	}
+	defer rows.Close()
+
+	var out []*domain.Booking
+
+	for rows.Next() {
+		b, err := scanBooking(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan booking: %w", err)
+		}
+
+		out = append(out, b)
+	}
+
+	return out, rows.Err()
+}
+
+// MarkReminded sets reminder_sent_at; only a confirmed booking with no reminder
+// yet takes it.
+func (r *PostgresRepository) MarkReminded(ctx context.Context, garageID, bookingID string, at time.Time) (bool, error) {
+	tag, err := r.q(ctx).Exec(ctx, `
+		UPDATE bookings SET reminder_sent_at = $3
+		WHERE garage_id = $1 AND id = $2 AND status = 'confirmed' AND reminder_sent_at IS NULL`, garageID, bookingID, at)
+	if err != nil {
+		return false, fmt.Errorf("mark booking reminded: %w", err)
+	}
+
+	return tag.RowsAffected() == 1, nil
+}

@@ -20,6 +20,11 @@ var typeToProto = map[domain.Type]notificationv1.NotificationType{
 	domain.TypeBookingConfirmed:  notificationv1.NotificationType_NOTIFICATION_TYPE_BOOKING_CONFIRMED,
 	domain.TypeBookingRejected:   notificationv1.NotificationType_NOTIFICATION_TYPE_BOOKING_REJECTED,
 	domain.TypeBookingNewStaff:   notificationv1.NotificationType_NOTIFICATION_TYPE_BOOKING_NEW_STAFF,
+
+	domain.TypeBookingRescheduled:    notificationv1.NotificationType_NOTIFICATION_TYPE_BOOKING_RESCHEDULED,
+	domain.TypeBookingCancelled:      notificationv1.NotificationType_NOTIFICATION_TYPE_BOOKING_CANCELLED,
+	domain.TypeBookingReminder:       notificationv1.NotificationType_NOTIFICATION_TYPE_BOOKING_REMINDER,
+	domain.TypeBookingCancelledStaff: notificationv1.NotificationType_NOTIFICATION_TYPE_BOOKING_CANCELLED_STAFF,
 }
 
 // typeFromProto maps an unspecified or unknown type to the empty type.

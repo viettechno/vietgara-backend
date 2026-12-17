@@ -71,6 +71,12 @@ type Settings struct {
 // 0-9 and "-", lower case.
 func ValidSlug(s string) bool { return slugPattern.MatchString(s) }
 
+// CancelWindow is how long before its start a customer can no longer move or
+// cancel a booking (LLD 12.5).
+func (s Settings) CancelWindow() time.Duration {
+	return time.Duration(s.CancelWindowMinutes) * time.Minute
+}
+
 // DefaultSettings are the rules of a garage that never saved any: booking off,
 // no working hours.
 func DefaultSettings(garageID string) Settings {

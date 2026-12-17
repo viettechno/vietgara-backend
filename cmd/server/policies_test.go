@@ -34,6 +34,12 @@ var publicMethods = []string{
 	"/vietgara.booking.v1.PublicBookingService/ResendBookingCode",
 	"/vietgara.booking.v1.PublicBookingService/VerifyPublicBooking",
 	"/vietgara.booking.v1.PublicBookingService/GetPublicBooking",
+	// Release 14.2: the customer moves or cancels a booking with the manage token,
+	// before the cancellation window closes; the same 20 a minute per address as
+	// the other writes (route public_booking_limit), and the token is the HMAC
+	// above.
+	"/vietgara.booking.v1.PublicBookingService/ReschedulePublicBooking",
+	"/vietgara.booking.v1.PublicBookingService/CancelPublicBooking",
 	"/vietgara.booking.v1.PublicBookingService/GetPublicBookingOwnerPage",
 	// The request page for people without the app (Release 11.1, FR-CUS-05): it
 	// answers the same for any address, e-mails the link only to that address and

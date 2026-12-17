@@ -1,0 +1,22 @@
+{{define "subject"}}Lịch hẹn tại {{.GarageName}} đã được đổi giờ{{end}}
+{{define "text"}}Xin chào {{.CustomerName}},
+
+Lịch hẹn của bạn tại {{.GarageName}} đã được đổi từ {{.PreviousWhen}} sang giờ mới.
+
+Thời gian mới: {{.When}}
+Xe: {{.VehiclePlate}}
+Dịch vụ: {{.Jobs}}
+{{if .Requested}}Gara sẽ xác nhận lịch hẹn mới sớm.
+{{end}}{{if .GaragePhone}}Điện thoại: {{.GaragePhone}}
+{{end}}{{if .GarageAddress}}Địa chỉ: {{.GarageAddress}}
+{{end}}
+Xem hoặc quản lý lịch hẹn: {{.ManageURL}}
+
+VietGara{{end}}
+{{define "html"}}<p>Xin chào {{.CustomerName}},</p>
+<p>Lịch hẹn của bạn tại <strong>{{.GarageName}}</strong> đã được đổi từ {{.PreviousWhen}} sang giờ mới.</p>
+<p>Thời gian mới: <strong>{{.When}}</strong><br>Xe: {{.VehiclePlate}}<br>Dịch vụ: {{.Jobs}}</p>
+{{if .Requested}}<p>Gara sẽ xác nhận lịch hẹn mới sớm.</p>{{end}}
+{{if .GaragePhone}}<p>Điện thoại: {{.GaragePhone}}</p>{{end}}{{if .GarageAddress}}<p>Địa chỉ: {{.GarageAddress}}</p>{{end}}
+<p><a href="{{.ManageURL}}" style="display:inline-block;padding:10px 18px;background:#2E74B5;color:#fff;border-radius:8px;text-decoration:none">Xem lịch hẹn</a></p>
+<p>VietGara</p>{{end}}

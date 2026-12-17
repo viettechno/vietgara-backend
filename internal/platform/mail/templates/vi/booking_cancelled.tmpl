@@ -1,0 +1,19 @@
+{{define "subject"}}Lịch hẹn tại {{.GarageName}} đã được huỷ{{end}}
+{{define "text"}}Xin chào {{.CustomerName}},
+
+{{if .ByCustomer}}Lịch hẹn của bạn tại {{.GarageName}} đã được huỷ theo yêu cầu của bạn.{{else}}{{.GarageName}} đã huỷ lịch hẹn của bạn.{{end}}
+
+Thời gian: {{.When}}
+Xe: {{.VehiclePlate}}
+Dịch vụ: {{.Jobs}}
+{{if .GaragePhone}}Cần đặt lại, gọi gara: {{.GaragePhone}}
+{{end}}
+Xem lịch hẹn: {{.ManageURL}}
+
+VietGara{{end}}
+{{define "html"}}<p>Xin chào {{.CustomerName}},</p>
+<p>{{if .ByCustomer}}Lịch hẹn của bạn tại <strong>{{.GarageName}}</strong> đã được huỷ theo yêu cầu của bạn.{{else}}<strong>{{.GarageName}}</strong> đã huỷ lịch hẹn của bạn.{{end}}</p>
+<p>Thời gian: <strong>{{.When}}</strong><br>Xe: {{.VehiclePlate}}<br>Dịch vụ: {{.Jobs}}</p>
+{{if .GaragePhone}}<p>Cần đặt lại, gọi gara: {{.GaragePhone}}</p>{{end}}
+<p><a href="{{.ManageURL}}">Xem lịch hẹn</a></p>
+<p>VietGara</p>{{end}}

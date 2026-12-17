@@ -43,6 +43,10 @@ const (
 	TemplateBookingConfirmed         = "booking_confirmed"
 	TemplateBookingRejected          = "booking_rejected"
 	TemplateBookingNewStaff          = "booking_new_staff"
+	TemplateBookingRescheduled       = "booking_rescheduled"
+	TemplateBookingCancelled         = "booking_cancelled"
+	TemplateBookingReminder          = "booking_reminder"
+	TemplateBookingCancelledStaff    = "booking_cancelled_staff"
 )
 
 // Supported locales; Vietnamese is the default.

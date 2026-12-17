@@ -440,3 +440,36 @@ func TestPostgresRepository_ReplaceLines(t *testing.T) {
 		require.ErrorIs(t, repo.ReplaceLines(ctx, newRepairOrder()), errBoom)
 	})
 }
+
+func TestPostgresRepository_Briefs(t *testing.T) {
+	t.Parallel()
+
+	repo := repository.NewPostgresRepository(nil)
+
+	got, err := repo.Briefs(t.Context(), garageID, nil)
+	require.NoError(t, err)
+	require.Empty(t, got, "no repair order, no query")
+
+	quote := "q-1"
+
+	tx := dbtest.New(t).
+		ExpectQuery("id = ANY", dbtest.NewRows([]any{"ro-1", "in_progress", &quote}, []any{"ro-2", "open", (*string)(nil)}), nil).
+		ExpectQuery("quote_id = ANY", dbtest.NewRows([]any{"ro-1", "completed", &quote}), nil).
+		ExpectQuery("FROM repair_orders", nil, errBoom).
+		ExpectQuery("FROM repair_orders", dbtest.NewRows([]any{errBoom}), nil)
+	ctx := tx.Context(t.Context())
+
+	got, err = repo.Briefs(ctx, garageID, []string{"ro-1", "ro-2"})
+	require.NoError(t, err)
+	require.Equal(t, []repository.Brief{{ID: "ro-1", Status: "in_progress", QuoteID: "q-1"}, {ID: "ro-2", Status: "open"}}, got)
+
+	got, err = repo.BriefsOfQuotes(ctx, garageID, []string{"q-1"})
+	require.NoError(t, err)
+	require.Equal(t, []repository.Brief{{ID: "ro-1", Status: "completed", QuoteID: "q-1"}}, got)
+
+	_, err = repo.Briefs(ctx, garageID, []string{"ro-1"})
+	require.ErrorIs(t, err, errBoom)
+
+	_, err = repo.Briefs(ctx, garageID, []string{"ro-1"})
+	require.Error(t, err)
+}

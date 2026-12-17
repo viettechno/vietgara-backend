@@ -7,13 +7,17 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/booking/domain"
 )
 
-// The events of Release 14.1 (Event Design Section 4.1). Their payloads carry
-// identifiers, status, times and the actor, never contact data, the manage token
-// or free text (D30).
+// The events of Releases 14.1 and 14.2 (Event Design Section 4.1). Their
+// payloads carry identifiers, status, times and the actor, never contact data,
+// the manage token or free text such as a reason (D30).
 const (
-	EventRequested = "booking.requested"
-	EventConfirmed = "booking.confirmed"
-	EventRejected  = "booking.rejected"
+	EventRequested   = "booking.requested"
+	EventConfirmed   = "booking.confirmed"
+	EventRejected    = "booking.rejected"
+	EventRescheduled = "booking.rescheduled"
+	EventCancelled   = "booking.cancelled"
+	EventNoShow      = "booking.no_show"
+	EventConverted   = "booking.converted"
 )
 
 // The origin of a booking.confirmed event.
@@ -43,6 +47,38 @@ type confirmedPayload struct {
 	Origin    string    `json:"origin"`
 }
 
+type rescheduledPayload struct {
+	BookingID        string    `json:"booking_id"`
+	GarageID         string    `json:"garage_id"`
+	Status           string    `json:"status"`
+	PreviousStartsAt time.Time `json:"previous_starts_at"`
+	StartsAt         time.Time `json:"starts_at"`
+	EndsAt           time.Time `json:"ends_at"`
+	ChangedBy        string    `json:"changed_by"`
+}
+
+type cancelledPayload struct {
+	BookingID   string `json:"booking_id"`
+	GarageID    string `json:"garage_id"`
+	Status      string `json:"status"`
+	CancelledBy string `json:"cancelled_by"`
+}
+
+type noShowPayload struct {
+	BookingID string    `json:"booking_id"`
+	GarageID  string    `json:"garage_id"`
+	Status    string    `json:"status"`
+	StartsAt  time.Time `json:"starts_at"`
+}
+
+type convertedPayload struct {
+	BookingID       string `json:"booking_id"`
+	GarageID        string `json:"garage_id"`
+	Status          string `json:"status"`
+	ConvertedToType string `json:"converted_to_type"`
+	ConvertedToID   string `json:"converted_to_id"`
+}
+
 type rejectedPayload struct {
 	BookingID string `json:"booking_id"`
 	GarageID  string `json:"garage_id"`
@@ -63,11 +99,33 @@ func (uc *UseCase) publish(ctx context.Context, eventType, userID, origin string
 		payload = confirmedPayload{
 			BookingID: b.ID, GarageID: b.GarageID, Status: string(b.Status), StartsAt: b.StartsAt, EndsAt: b.EndsAt, Origin: origin,
 		}
+	case EventCancelled:
+		payload = cancelledPayload{BookingID: b.ID, GarageID: b.GarageID, Status: string(b.Status), CancelledBy: derefString(b.CancelledBy)}
+	case EventNoShow:
+		payload = noShowPayload{BookingID: b.ID, GarageID: b.GarageID, Status: string(b.Status), StartsAt: b.StartsAt}
+	case EventConverted:
+		payload = convertedPayload{
+			BookingID: b.ID, GarageID: b.GarageID, Status: string(b.Status),
+			ConvertedToType: derefString(b.ConvertedToType), ConvertedToID: derefString(b.ConvertedToID),
+		}
 	default:
 		payload = rejectedPayload{BookingID: b.ID, GarageID: b.GarageID, Status: string(b.Status)}
 	}
 
-	if err := uc.events.Publish(ctx, eventType, b.GarageID, userID, payload); err != nil {
+	return uc.emit(ctx, eventType, b.GarageID, userID, payload)
+}
+
+// publishRescheduled writes booking.rescheduled: previous is the start before
+// the move and changedBy is domain.ByCustomer or domain.ByStaff.
+func (uc *UseCase) publishRescheduled(ctx context.Context, userID, changedBy string, previous time.Time, b *domain.Booking) error {
+	return uc.emit(ctx, EventRescheduled, b.GarageID, userID, rescheduledPayload{
+		BookingID: b.ID, GarageID: b.GarageID, Status: string(b.Status), PreviousStartsAt: previous.UTC(),
+		StartsAt: b.StartsAt.UTC(), EndsAt: b.EndsAt.UTC(), ChangedBy: changedBy,
+	})
+}
+
+func (uc *UseCase) emit(ctx context.Context, eventType, garageID, userID string, payload any) error {
+	if err := uc.events.Publish(ctx, eventType, garageID, userID, payload); err != nil {
 		return toAppError("publish "+eventType, err)
 	}
 

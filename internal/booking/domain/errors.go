@@ -37,6 +37,10 @@ var (
 	ErrOTPResendTooSoon = errors.New("wait before asking for another code")
 	ErrCodeLimit        = errors.New("too many codes were sent: start the booking again")
 	ErrCodeNotSent      = errors.New("the verification e-mail could not be sent: try again")
+
+	// The lifecycle (Release 14.2).
+	ErrCancelWindowClosed = errors.New("the cancellation window has closed: call the garage to change this booking")
+	ErrAlreadyConverted   = errors.New("the booking was already converted")
 )
 
 // FieldError is a request value the rules refuse, with the JSON name of its

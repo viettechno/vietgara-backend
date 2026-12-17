@@ -143,6 +143,33 @@ func TestPublicRescheduleAfterTwoNoShowsNeedsStaffAgain(t *testing.T) {
 	}
 }
 
+func TestPublicRescheduleOfADeactivatedCustomerNeedsStaffAgain(t *testing.T) {
+	t.Parallel()
+
+	for active, want := range map[bool]domain.Status{true: domain.StatusConfirmed, false: domain.StatusRequested} {
+		public, _, e := newPublic(t)
+		settings := openSettings()
+		settings.AutoConfirm = true
+
+		start := at(2, 14, 30)
+		customer := customerID
+		stored, booked := verifiedAt(domain.StatusConfirmed, at(1, 10, 0)), verifiedAt(domain.StatusConfirmed, at(1, 10, 0))
+		stored.CustomerID, booked.CustomerID = &customer, &customer
+		e.movable(settings, stored, booked)
+		e.Repo.EXPECT().LockContact(mock.Anything, mock.Anything).Return(nil)
+		e.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
+		e.freeSlot(start, 0)
+		e.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(usecase.CustomerView{ID: customerID, Active: active}, nil)
+		e.Repo.EXPECT().SaveBooking(mock.Anything, mock.MatchedBy(func(b *domain.Booking) bool { return b.Status == want })).Return(nil)
+		e.Events.EXPECT().Publish(mock.Anything, usecase.EventRescheduled, garageID, "", mock.Anything).Return(nil)
+		e.expectView(0)
+
+		got, err := public.Reschedule(t.Context(), manageToken(t), start)
+		require.NoError(t, err)
+		assert.Equal(t, want, got.Status, "customer active: %v", active)
+	}
+}
+
 func TestPublicRescheduleToTheSameStartChangesNothing(t *testing.T) {
 	t.Parallel()
 

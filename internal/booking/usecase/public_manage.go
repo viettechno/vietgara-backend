@@ -148,12 +148,21 @@ func (p *PublicUseCase) lockToMove(ctx context.Context, b *domain.Booking, loc *
 }
 
 // staysConfirmed decides whether a confirmed booking the customer moved stays
-// confirmed: the garage confirms by itself (D9), except for a contact with 2 or
+// confirmed: the garage confirms by itself (D9), except for a deactivated
+// customer, whom staff must reactivate first (D7), and for a contact with 2 or
 // more no-shows when the garage requires manual confirmation after them (LLD
-// 12.5), the rule of a new booking.
+// 12.5): the rules of a new booking.
 func (p *PublicUseCase) staysConfirmed(ctx context.Context, settings domain.Settings, b *domain.Booking) (bool, error) {
 	if b.Status != domain.StatusConfirmed || !settings.AutoConfirm {
 		return false, nil
+	}
+
+	if err := p.uc.requireActiveCustomer(ctx, b); err != nil {
+		if errors.Is(err, domain.ErrCustomerInactive) {
+			return false, nil
+		}
+
+		return false, err
 	}
 
 	if !settings.ManualAfterNoShows {

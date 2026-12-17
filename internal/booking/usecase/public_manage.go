@@ -158,7 +158,9 @@ func (p *PublicUseCase) staysConfirmed(ctx context.Context, settings domain.Sett
 	}
 
 	if err := p.uc.requireActiveCustomer(ctx, b); err != nil {
-		if errors.Is(err, domain.ErrCustomerInactive) {
+		// A customer staff deleted since cannot be confirmed either: the move
+		// still succeeds, and staff decide.
+		if errors.Is(err, domain.ErrCustomerInactive) || errors.Is(err, domain.ErrCustomerNotFound) {
 			return false, nil
 		}
 

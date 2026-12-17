@@ -146,7 +146,16 @@ func TestPublicRescheduleAfterTwoNoShowsNeedsStaffAgain(t *testing.T) {
 func TestPublicRescheduleOfADeactivatedCustomerNeedsStaffAgain(t *testing.T) {
 	t.Parallel()
 
-	for active, want := range map[bool]domain.Status{true: domain.StatusConfirmed, false: domain.StatusRequested} {
+	for name, tc := range map[string]struct {
+		customer usecase.CustomerView
+		err      error
+		want     domain.Status
+	}{
+		"an active customer stays confirmed":     {usecase.CustomerView{ID: customerID, Active: true}, nil, domain.StatusConfirmed},
+		"a deactivated customer needs staff":     {usecase.CustomerView{ID: customerID}, nil, domain.StatusRequested},
+		"a deleted customer needs staff as well": {usecase.CustomerView{}, domain.ErrCustomerNotFound, domain.StatusRequested},
+	} {
+		want := tc.want
 		public, _, e := newPublic(t)
 		settings := openSettings()
 		settings.AutoConfirm = true
@@ -159,14 +168,14 @@ func TestPublicRescheduleOfADeactivatedCustomerNeedsStaffAgain(t *testing.T) {
 		e.Repo.EXPECT().LockContact(mock.Anything, mock.Anything).Return(nil)
 		e.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
 		e.freeSlot(start, 0)
-		e.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(usecase.CustomerView{ID: customerID, Active: active}, nil)
+		e.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(tc.customer, tc.err)
 		e.Repo.EXPECT().SaveBooking(mock.Anything, mock.MatchedBy(func(b *domain.Booking) bool { return b.Status == want })).Return(nil)
 		e.Events.EXPECT().Publish(mock.Anything, usecase.EventRescheduled, garageID, "", mock.Anything).Return(nil)
 		e.expectView(0)
 
 		got, err := public.Reschedule(t.Context(), manageToken(t), start)
 		require.NoError(t, err)
-		assert.Equal(t, want, got.Status, "customer active: %v", active)
+		assert.Equal(t, want, got.Status, name)
 	}
 }
 
@@ -351,6 +360,12 @@ func TestPublicRescheduleFailures(t *testing.T) {
 			e.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 			e.Events.EXPECT().Publish(mock.Anything, usecase.EventRescheduled, garageID, "", mock.Anything).Return(errBoom)
 		},
+		"the customer lookup": func(e *publicEnv) {
+			e.Repo.EXPECT().LockContact(mock.Anything, mock.Anything).Return(nil)
+			e.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
+			e.freeSlot(start, 0)
+			e.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(usecase.CustomerView{}, errBoom)
+		},
 		"the count of no-shows": func(e *publicEnv) {
 			e.Repo.EXPECT().LockContact(mock.Anything, mock.Anything).Return(nil)
 			e.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
@@ -362,7 +377,14 @@ func TestPublicRescheduleFailures(t *testing.T) {
 		settings := openSettings()
 		settings.AutoConfirm, settings.ManualAfterNoShows = true, name == "the count of no-shows"
 
-		e.movable(settings, verifiedAt(domain.StatusConfirmed, at(1, 10, 0)), verifiedAt(domain.StatusConfirmed, at(1, 10, 0)))
+		stored, booked := verifiedAt(domain.StatusConfirmed, at(1, 10, 0)), verifiedAt(domain.StatusConfirmed, at(1, 10, 0))
+
+		if name == "the customer lookup" {
+			customer := customerID
+			stored.CustomerID, booked.CustomerID = &customer, &customer
+		}
+
+		e.movable(settings, stored, booked)
 		arrange(e)
 
 		_, err := public.Reschedule(t.Context(), token, start)

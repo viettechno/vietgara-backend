@@ -128,6 +128,7 @@ func TestPublicPageAndSlots(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Gara", page.GetGarage().GetName())
 	assert.Equal(t, zoneName, page.GetGarage().GetTimezone())
+	assert.Equal(t, slug, page.GetGarage().GetSlug())
 	assert.EqualValues(t, 120, page.GetRules().GetMinLeadMinutes())
 	assert.EqualValues(t, 30, page.GetRules().GetMaxAdvanceDays())
 	assert.False(t, page.GetShowReferencePrices())
@@ -221,6 +222,7 @@ func TestPublicCreateVerifyAndManage(t *testing.T) {
 	assert.False(t, view.GetReadOnly())
 	assert.Equal(t, "Alignment", view.GetJobs()[0].GetName())
 	assert.Equal(t, "0901234567", view.GetGarage().GetPhone())
+	assert.Equal(t, slug, view.GetGarage().GetSlug(), "the page reads the free starts of the booking page")
 }
 
 func TestPublicOwnerPageAndStaffOwnerPage(t *testing.T) {

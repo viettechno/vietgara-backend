@@ -1061,6 +1061,7 @@ func TestGetPage(t *testing.T) {
 		page, err := public.GetPage(t.Context(), " QA-Gara ")
 		require.NoError(t, err, name)
 		assert.Equal(t, "Gara Anh Minh", page.Garage.Name)
+		assert.Equal(t, slug, page.Garage.Slug)
 		require.Len(t, page.Jobs, 1)
 		assert.Equal(t, shown, page.Settings.ShowReferencePrices)
 
@@ -1586,6 +1587,7 @@ func TestManagePage(t *testing.T) {
 		assert.True(t, got.CanAddPhoto)
 		assert.Equal(t, zoneName, got.Timezone)
 		assert.Equal(t, "0901234567", got.Garage.Phone)
+		assert.Equal(t, slug, got.Garage.Slug)
 	})
 
 	t.Run("read-only once it started or ended", func(t *testing.T) {

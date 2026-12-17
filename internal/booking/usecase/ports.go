@@ -300,6 +300,9 @@ type PageGarage struct {
 	Phone    string
 	LogoURL  string
 	Timezone string
+	// Slug is the garage's booking-page address, set by the booking use case
+	// from its settings: Pages does not know it.
+	Slug string
 	// Bookable is set when the garage can take bookings now: it is active, its
 	// licence is not locked and its plan includes the feature booking.
 	Bookable bool

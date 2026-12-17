@@ -110,6 +110,7 @@ func TestACustomerMovesABooking(t *testing.T) {
 	assert.Equal(t, bookingv1.BookingStatus_BOOKING_STATUS_REQUESTED, moved.GetStatus(), "it was confirmed, and the garage confirms by hand")
 	assert.True(t, moved.GetStartsAt().AsTime().Equal(to))
 	assert.True(t, moved.GetCanChange(), "still inside the time the customer can change it")
+	assert.Equal(t, k.Slug, moved.GetGarage().GetSlug())
 
 	got, err := k.Owner.API.GetBooking(ctx, k.GarageID, id)
 	require.NoError(t, err)
@@ -230,6 +231,7 @@ func TestTheCustomersCancelWindow(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, view.GetCanChange(), "the page says so before the customer tries")
 	assert.Equal(t, phone, view.GetGarage().GetPhone())
+	assert.Equal(t, k.Slug, view.GetGarage().GetSlug(), "the page reads the free starts of its slots endpoint")
 
 	// Staff can always cancel, and the customer is told.
 	staffCancelled, err := k.Owner.API.CancelBooking(ctx, k.GarageID, lateID, "Workshop closed")

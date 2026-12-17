@@ -133,6 +133,8 @@ func (p *PublicUseCase) bookable(ctx context.Context, garageID string) (PageGara
 		return PageGarage{}, domain.Settings{}, domain.ErrPageNotFound
 	}
 
+	page.Slug = settings.Slug
+
 	return page, settings, nil
 }
 
@@ -1077,6 +1079,8 @@ func (p *PublicUseCase) publicView(
 	if err != nil {
 		return PublicBooking{}, "", err
 	}
+
+	page.Slug = settings.Slug
 
 	jobs, err := p.uc.jobs.Named(ctx, b.GarageID, b.JobIDs)
 	if err != nil {

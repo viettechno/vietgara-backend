@@ -196,7 +196,7 @@ func (s *PublicServer) GetPublicBookingOwnerPage(ctx context.Context, req *booki
 }
 
 func publicGarageToProto(g usecase.PageGarage) *bookingv1.PublicGarage {
-	return &bookingv1.PublicGarage{Name: g.Name, Address: g.Address, Phone: g.Phone, LogoUrl: g.LogoURL, Timezone: g.Timezone}
+	return &bookingv1.PublicGarage{Name: g.Name, Address: g.Address, Phone: g.Phone, LogoUrl: g.LogoURL, Timezone: g.Timezone, Slug: g.Slug}
 }
 
 func ownerGaragesToProto(garages []usecase.OwnerGarage) []*bookingv1.OwnerPageGarage {

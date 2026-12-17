@@ -688,6 +688,7 @@ func TestTheManagePageWorksFromItsTokenAndIsReadOnlyAfterTheStart(t *testing.T) 
 	assert.Equal(t, requested, page.GetStatus())
 	assert.Equal(t, []string{k.JobID}, jobIDsOf(page))
 	assert.Equal(t, "Asia/Ho_Chi_Minh", page.GetTimezone())
+	assert.Equal(t, k.Slug, page.GetGarage().GetSlug())
 	assert.False(t, page.GetReadOnly())
 	assert.True(t, page.GetCanAddPhoto())
 

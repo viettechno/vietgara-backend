@@ -386,3 +386,32 @@ func (r *PostgresRepository) LinesFromJob(ctx context.Context, garageID, jobID s
 
 	return exists, err
 }
+
+// Statuses returns the status of each live quote among ids, in one query, for
+// the Booking module's visit status (FR-BKG-11).
+func (r *PostgresRepository) Statuses(ctx context.Context, garageID string, ids []string) (map[string]string, error) {
+	out := make(map[string]string, len(ids))
+
+	if len(ids) == 0 {
+		return out, nil
+	}
+
+	rows, err := platformdb.QuerierFromContext(ctx, r.pool).Query(ctx, `
+		SELECT id, status::text FROM quotes
+		WHERE garage_id = $1 AND deleted_at IS NULL AND id = ANY($2::uuid[])`, garageID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var id, status string
+		if err := rows.Scan(&id, &status); err != nil {
+			return nil, err
+		}
+
+		out[id] = status
+	}
+
+	return out, rows.Err()
+}

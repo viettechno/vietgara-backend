@@ -1,0 +1,19 @@
+{{define "subject"}}Your booking at {{.GarageName}} was cancelled{{end}}
+{{define "text"}}Hello {{.CustomerName}},
+
+{{if .ByCustomer}}Your booking at {{.GarageName}} was cancelled at your request.{{else}}{{.GarageName}} cancelled your booking.{{end}}
+
+When: {{.When}}
+Vehicle: {{.VehiclePlate}}
+Services: {{.Jobs}}
+{{if .GaragePhone}}To book again, call the garage: {{.GaragePhone}}
+{{end}}
+View your booking: {{.ManageURL}}
+
+VietGara{{end}}
+{{define "html"}}<p>Hello {{.CustomerName}},</p>
+<p>{{if .ByCustomer}}Your booking at <strong>{{.GarageName}}</strong> was cancelled at your request.{{else}}<strong>{{.GarageName}}</strong> cancelled your booking.{{end}}</p>
+<p>When: <strong>{{.When}}</strong><br>Vehicle: {{.VehiclePlate}}<br>Services: {{.Jobs}}</p>
+{{if .GaragePhone}}<p>To book again, call the garage: {{.GaragePhone}}</p>{{end}}
+<p><a href="{{.ManageURL}}">View your booking</a></p>
+<p>VietGara</p>{{end}}

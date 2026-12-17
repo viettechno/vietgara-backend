@@ -49,6 +49,13 @@ const (
 	ByStaff    = "staff"
 )
 
+// The documents a booking converts to (Release 14.2); the values of
+// converted_to_type.
+const (
+	DocumentQuote       = "quote"
+	DocumentRepairOrder = "repair_order"
+)
+
 // Placeholders that replace the personal data of an anonymized customer's
 // bookings (PD-06).
 const (
@@ -256,6 +263,92 @@ func (b *Booking) Reschedule(start, end, now time.Time) error {
 	b.RescheduledAt, b.ReminderSentAt = &now, nil
 
 	return nil
+}
+
+// CheckCustomerChange returns what stops a customer from moving or cancelling
+// the booking at now: ErrInvalidTransition unless it is requested or confirmed,
+// and ErrCancelWindowClosed once now is within window of the start (LLD 12.5).
+func (b *Booking) CheckCustomerChange(now time.Time, window time.Duration) error {
+	if err := b.CheckReschedulable(); err != nil {
+		return err
+	}
+
+	if !now.Before(b.StartsAt.Add(-window)) {
+		return ErrCancelWindowClosed
+	}
+
+	return nil
+}
+
+// RescheduleByCustomer moves the booking for its customer. A confirmed booking
+// goes back to requested unless the garage confirms by itself (D9); a requested
+// one stays requested.
+func (b *Booking) RescheduleByCustomer(start, end, now time.Time, staysConfirmed bool) error {
+	if err := b.Reschedule(start, end, now); err != nil {
+		return err
+	}
+
+	if b.Status == StatusConfirmed && !staysConfirmed {
+		b.Status = StatusRequested
+	}
+
+	return nil
+}
+
+// CheckConvertible returns ErrAlreadyConverted for a converted booking and
+// ErrInvalidTransition unless the booking is confirmed or arrived (D8).
+func (b *Booking) CheckConvertible() error {
+	if b.Status == StatusConverted {
+		return ErrAlreadyConverted
+	}
+
+	if b.Status != StatusConfirmed && b.Status != StatusArrived {
+		return b.transitionError("convert")
+	}
+
+	return nil
+}
+
+// Convert turns a confirmed or arrived booking into the quote or repair order
+// documentID (FR-BKG-07, D8). A confirmed booking arrives with it, so arrived_at
+// is set.
+func (b *Booking) Convert(documentType, documentID string, now time.Time) error {
+	if err := b.CheckConvertible(); err != nil {
+		return err
+	}
+
+	if b.Status == StatusConfirmed {
+		b.ArrivedAt = &now
+	}
+
+	b.Status, b.ConvertedToType, b.ConvertedToID = StatusConverted, &documentType, &documentID
+
+	return nil
+}
+
+// ReminderWindow is how long before its start a booking is reminded.
+const ReminderWindow = 24 * time.Hour
+
+// ReminderDue reports whether the booking gets its reminder at now (FR-BKG-06,
+// D13, D27): confirmed, starting within the next 24 hours, not reminded yet, and
+// confirmed or moved at least 24 hours before its start. A booking confirmed or
+// moved within 24 hours of its start has just had its confirmation or its
+// reschedule e-mail, so it gets no reminder.
+func (b *Booking) ReminderDue(now time.Time) bool {
+	if b.Status != StatusConfirmed || b.ReminderSentAt != nil || b.ConfirmedAt == nil {
+		return false
+	}
+
+	if !b.StartsAt.After(now) || b.StartsAt.After(now.Add(ReminderWindow)) {
+		return false
+	}
+
+	last := *b.ConfirmedAt
+	if b.RescheduledAt != nil && b.RescheduledAt.After(last) {
+		last = *b.RescheduledAt
+	}
+
+	return !last.After(b.StartsAt.Add(-ReminderWindow))
 }
 
 // NewStaffBooking returns a confirmed booking made by staff.

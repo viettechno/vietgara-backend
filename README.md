@@ -52,7 +52,7 @@ flowchart LR
 | License | `internal/license` | Plans, per-user subscriptions, entitlements, plan limits |
 | Customer | `internal/customer` | Customers, vehicles |
 | Supplier | `internal/supplier` | The garage's suppliers with contact and bank details (FR-SUP-01) |
-| Booking | `internal/booking` | The booking settings and holidays of a garage, the slots computed from them in its time zone, and the staff side of bookings: manual booking under a lock of the garage and the day, confirm, reject, arrived, no-show, reschedule, cancel, the calendar (Release 14.0, FR-BKG-01, 02, 05). It is the plan feature `booking`. The public page, reminders and convert come with 14.1 and 14.2 |
+| Booking | `internal/booking` | The booking settings and holidays of a garage, the slots computed from them in its time zone, and the staff side of bookings: manual booking under a lock of the garage and the day, confirm, reject, arrived, no-show, reschedule, cancel, the calendar (Release 14.0, FR-BKG-01, 02, 05), the public page (14.1) and the lifecycle: customer reschedule and cancel, reminders, convert and visit status (14.2). It is the plan feature `booking` |
 | Data Import | `internal/dataimport` | Excel templates, preview and all-or-nothing confirm for parts, goods receipts and stock counts (FR-INV-14); the `import_runs` history that makes a confirmed file idempotent. Parts barcodes (FR-INV-13) belong to Catalogue |
 
 Shared infrastructure (db, access, mail, storage, kafka, outbox, audit,
@@ -161,7 +161,7 @@ local defaults.
 | `MAILJET_WEBHOOK_SECRET` | Credential in the path of the provider's event webhook (`POST /api/v1/webhooks/mailjet/{secret}`): hard bounces and spam complaints stop further e-mail to the address. The route is off while it is not set. See [E-mail](#e-mail) |
 | `CONTACT_REQUEST_KEY`, `CONTACT_SUPPORT_EMAIL` | The website's contact form (`POST /api/v1/public/contact-requests`, FR-WEB-04). The website's server-side function sends `CONTACT_REQUEST_KEY` (32+ random characters) in the `X-Contact-Key` header; the endpoint is off while it is not set. Requests are e-mailed to `CONTACT_SUPPORT_EMAIL` (default `support@vietgara.vn`) and stored in `contact_requests` |
 | `TURNSTILE_SECRET_KEY`, `TURNSTILE_VERIFY_URL` | Cloudflare Turnstile, the captcha of the public booking page (Release 14.1). It turns on for a garage or an address after a burst of creations (20 in 10 minutes, 5 in an hour). Without the secret the captcha is off and the other limits still apply. The URL defaults to Cloudflare's verification endpoint; the blackbox stack points it at a stub |
-| `BOOKING_CODE_RESEND_COOLDOWN`, `BOOKING_PURGE_JOB_INTERVAL` | The wait before a new booking code can be asked for (default `30s`) and how often the unverified bookings whose hold ended an hour ago are deleted (default `1h`); the blackbox stack shortens both |
+| `BOOKING_CODE_RESEND_COOLDOWN`, `BOOKING_PURGE_JOB_INTERVAL`, `BOOKING_REMINDER_JOB_INTERVAL` | The wait before a new booking code can be asked for (default `30s`), how often the unverified bookings whose hold ended an hour ago are deleted (default `1h`), and how often the booking reminders (24 hours before the slot) are sent (default `15m`); the blackbox stack shortens all three |
 | `STORAGE_BACKEND`, `STORAGE_LOCAL_DIR`, `STORAGE_PUBLIC_BASE_URL`, `STORAGE_GCS_BUCKET`, `STORAGE_GCS_PRIVATE_BUCKET`, `STORAGE_SIGNING_KEY` | Uploaded files. See [File storage](#file-storage) |
 
 **Test users (staging only)**
@@ -274,6 +274,22 @@ feature `booking` (`402 FEATURE_NOT_IN_PLAN` when the plan excludes it). A
 customer's e-mail is unique in a garage without regard to case
 (`409 CUSTOMER_EMAIL_EXISTS`), and a customer or vehicle with a booking is
 deactivated, not deleted.
+
+Release 14.2 completes the lifecycle. A customer moves or cancels with the manage
+token (`POST /api/v1/public/bookings:reschedule` and `:cancel`) while the booking
+is requested or confirmed and before the cancellation window closes
+(`409 BOOKING_CANCEL_WINDOW_CLOSED`, with the garage's phone in the details); a
+confirmed booking the customer moves goes back to `requested` unless the garage
+confirms by itself. `POST bookings/{id}:convert {target}` turns a confirmed or
+arrived booking into a quote or repair order in one transaction (jobs and
+suggested parts at current prices, `Idempotency-Key`, `quote.write` or
+`repair_order.write` by the target; a second conversion is
+`409 BOOKING_ALREADY_CONVERTED`), `bookings:by-document?type=&id=` finds the
+booking a document came from, and a converted booking carries the progress of its
+document in `visit`. The reminder job (`BOOKING_REMINDER_JOB_INTERVAL`) e-mails
+confirmed bookings 24 hours before the slot, once. The booking events are
+`booking.requested`, `confirmed`, `rejected`, `rescheduled`, `cancelled`,
+`no_show` and `converted`; none carries free text.
 
 ### E-mails of a garage (Release 10.1)
 

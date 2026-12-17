@@ -86,6 +86,21 @@ type Repository interface {
 	CountNoShows(ctx context.Context, garageID string, contactHash []byte) (int, error)
 	// BookingIDsOfCustomer lists the ids of the customer's bookings.
 	BookingIDsOfCustomer(ctx context.Context, garageID, customerID string) ([]string, error)
+	// FindBookingByDocument returns the booking that was converted to the quote
+	// or repair order, or domain.ErrBookingNotFound.
+	FindBookingByDocument(ctx context.Context, garageID, documentType, documentID string) (*domain.Booking, error)
+
+	// ReminderGarages lists the garages with a confirmed, not yet reminded
+	// booking that starts within the next 24 hours of asOf, through a SECURITY
+	// DEFINER function: the reminder job runs across garages (FR-BKG-06).
+	ReminderGarages(ctx context.Context, asOf time.Time) ([]string, error)
+	// ListReminderCandidates returns the garage's confirmed bookings that start
+	// in (asOf, asOf + 24 h] and have no reminder yet; Booking.ReminderDue decides
+	// which of them get one (D13, D27).
+	ListReminderCandidates(ctx context.Context, garageID string, asOf time.Time) ([]*domain.Booking, error)
+	// MarkReminded sets reminder_sent_at, which only a confirmed booking with no
+	// reminder yet takes; it reports whether it did.
+	MarkReminded(ctx context.Context, garageID, bookingID string, at time.Time) (bool, error)
 
 	// FindGarageBySlug resolves a public page address to its garage, when its
 	// booking is switched on; otherwise domain.ErrPageNotFound. No tenant is in
@@ -183,6 +198,72 @@ type Jobs interface {
 	// Named returns the jobs with the ids, active or not, in the order asked; an
 	// id that is no job of the garage is left out.
 	Named(ctx context.Context, garageID string, ids []string) ([]JobView, error)
+}
+
+// DocumentRequest is the quote or repair order a booking converts to
+// (FR-BKG-07).
+type DocumentRequest struct {
+	GarageID string
+	ActorID  string
+	// Type is domain.DocumentQuote or domain.DocumentRepairOrder.
+	Type       string
+	CustomerID string
+	VehicleID  string
+	// JobIDs are the booking's jobs: each becomes a labor line at the job's
+	// current price, with its suggested parts at their current prices, the same
+	// expansion as the job picker (FR-CAT-06, FR-CAT-08).
+	JobIDs []string
+	// Note is the booking's description, the quote's note. A repair order has no
+	// note.
+	Note string
+}
+
+// DocumentCreator creates the document of a conversion in the caller's
+// transaction, so that it commits or rolls back with the booking. It is
+// implemented in cmd/server over the Quote and Repair Order use cases; the
+// document counts against the plan's daily limit, and a refusal of the limit is
+// returned as it is.
+type DocumentCreator interface {
+	// Create returns the id of the new document.
+	Create(ctx context.Context, req DocumentRequest) (string, error)
+}
+
+// DocumentRef names a quote or repair order.
+type DocumentRef struct {
+	// Type is domain.DocumentQuote or domain.DocumentRepairOrder.
+	Type string
+	ID   string
+}
+
+// Visit is the progress of the document a converted booking became
+// (FR-BKG-11, LLD 12.9).
+type Visit struct {
+	// Document is where the status comes from: the repair order, or the quote
+	// while it has not become a repair order.
+	Document DocumentRef
+	// Status is for a repair order waiting, in_service, done or cancelled; for a
+	// quote its own status.
+	Status string
+}
+
+// VisitStatusReader reads the progress of converted bookings' documents,
+// implemented in cmd/server over the Repair Order and Quote modules.
+type VisitStatusReader interface {
+	// Visits returns the visit of each document that exists, in one batch; a
+	// quote that became a repair order is followed through it.
+	Visits(ctx context.Context, garageID string, documents []DocumentRef) (map[DocumentRef]Visit, error)
+	// SourceQuote returns the quote a repair order was made from, empty when it
+	// was not made from one.
+	SourceQuote(ctx context.Context, garageID, repairOrderID string) (string, error)
+}
+
+// ReminderMailer sends the reminder e-mail of a booking through Notification.
+type ReminderMailer interface {
+	// SendReminder e-mails the reminder (essential; a garage can switch it off).
+	// It reports whether the e-mail went out; when it did not (switched off, the
+	// plan has no booking, no address, suppressed) the skip is logged. An error
+	// means neither happened and the reminder is tried again.
+	SendReminder(ctx context.Context, garageID, bookingID string) (sent bool, err error)
 }
 
 // EventPublisher writes events to the outbox in the caller's transaction.

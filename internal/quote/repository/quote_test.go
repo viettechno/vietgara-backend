@@ -396,3 +396,29 @@ func TestPostgresRepository_LinesFromJob(t *testing.T) {
 	_, err = repo.LinesFromJob(ctx, garageID, "job-1")
 	require.ErrorIs(t, err, errBoom)
 }
+
+func TestPostgresRepository_Statuses(t *testing.T) {
+	t.Parallel()
+
+	repo := repository.NewPostgresRepository(nil)
+
+	got, err := repo.Statuses(t.Context(), garageID, nil)
+	require.NoError(t, err)
+	require.Empty(t, got, "no quote, no query")
+
+	tx := dbtest.New(t).
+		ExpectQuery("FROM quotes", dbtest.NewRows([]any{"q-1", "converted"}, []any{"q-2", "draft"}), nil).
+		ExpectQuery("FROM quotes", nil, errBoom).
+		ExpectQuery("FROM quotes", dbtest.NewRows([]any{errBoom}), nil)
+	ctx := tx.Context(t.Context())
+
+	got, err = repo.Statuses(ctx, garageID, []string{"q-1", "q-2"})
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"q-1": "converted", "q-2": "draft"}, got)
+
+	_, err = repo.Statuses(ctx, garageID, []string{"q-1"})
+	require.ErrorIs(t, err, errBoom)
+
+	_, err = repo.Statuses(ctx, garageID, []string{"q-1"})
+	require.Error(t, err)
+}

@@ -20,8 +20,13 @@ import (
 	"github.com/viettechno/vietgara-backend/pkg/phone"
 )
 
-// fieldContactName is the request field of the contact's name.
-const fieldContactName = "contact.name"
+// The request fields several calls refuse.
+const (
+	fieldContactName = "contact.name"
+	fieldStartsAt    = "startsAt"
+
+	messageStartsAtRequired = "startsAt is required"
+)
 
 // Actions audited by the public flow.
 const (
@@ -316,7 +321,7 @@ func (p *PublicUseCase) checkPublicInput(req PublicCreateRequest) (publicInput, 
 	}
 
 	if req.StartsAt.IsZero() {
-		return in, &domain.FieldError{Field: "startsAt", Issue: apperror.IssueRequired, Message: "startsAt is required"}
+		return in, &domain.FieldError{Field: fieldStartsAt, Issue: apperror.IssueRequired, Message: messageStartsAtRequired}
 	}
 
 	in.locale = domain.NormalizeLocale(req.Locale)
@@ -1059,6 +1064,9 @@ type PublicBooking struct {
 	PhotoCount   int
 	ReadOnly     bool
 	CanAddPhoto  bool
+	// CanChange is set while the customer can move or cancel the booking: it is
+	// requested or confirmed and the cancellation window has not closed (D32).
+	CanChange bool
 }
 
 // publicView reads what the customer sees of the booking, and its manage token.
@@ -1083,20 +1091,33 @@ func (p *PublicUseCase) publicView(ctx context.Context, b *domain.Booking) (Publ
 		return PublicBooking{}, "", err
 	}
 
+	settings, err := p.uc.repo.GetSettings(ctx, b.GarageID)
+	if err != nil {
+		return PublicBooking{}, "", err
+	}
+
 	now := p.uc.now()
 
 	return PublicBooking{
 		ID: b.ID, Status: b.Status, StartsAt: b.StartsAt, EndsAt: b.EndsAt, Timezone: page.Timezone, Garage: page, Jobs: jobs,
 		ContactName: b.ContactName, VehiclePlate: b.VehiclePlate, Description: b.Description, PhotoCount: photos,
 		ReadOnly: b.ReadOnlyAt(now), CanAddPhoto: b.CanAddPhoto(now) && photos < domain.MaxPhotos,
+		CanChange: b.CheckCustomerChange(now, settings.CancelWindow()) == nil,
 	}, token, nil
+}
+
+// managedGarage is the garage of a booking a manage token opens: its card and
+// its rules.
+type managedGarage struct {
+	Page     PageGarage
+	Settings domain.Settings
 }
 
 // forToken finds the booking a manage token opens and runs fn on it in the
 // garage's transaction. A forged or wrong token, a booking that is not verified
 // yet and a garage that cannot take bookings (D36) are all the same unknown page.
 func (p *PublicUseCase) forToken(
-	ctx context.Context, token string, forUpdate bool, fn func(ctx context.Context, b *domain.Booking) error,
+	ctx context.Context, token string, forUpdate bool, fn func(ctx context.Context, b *domain.Booking, g managedGarage) error,
 ) error {
 	bookingID, ok := domain.ParseManageToken(p.uc.manageKey, token)
 	if !ok {
@@ -1113,7 +1134,8 @@ func (p *PublicUseCase) forToken(
 	}
 
 	return p.tx.InGarage(ctx, garageID, func(ctx context.Context) error {
-		if _, _, err := p.bookable(ctx, garageID); err != nil {
+		page, settings, err := p.bookable(ctx, garageID)
+		if err != nil {
 			return err
 		}
 
@@ -1126,7 +1148,7 @@ func (p *PublicUseCase) forToken(
 			return err
 		}
 
-		return fn(ctx, b)
+		return fn(ctx, b, managedGarage{Page: page, Settings: settings})
 	})
 }
 
@@ -1135,7 +1157,7 @@ func (p *PublicUseCase) forToken(
 func (p *PublicUseCase) Get(ctx context.Context, token string) (*PublicBooking, error) {
 	var out PublicBooking
 
-	err := p.forToken(ctx, token, false, func(ctx context.Context, b *domain.Booking) error {
+	err := p.forToken(ctx, token, false, func(ctx context.Context, b *domain.Booking, _ managedGarage) error {
 		var err error
 
 		out, _, err = p.publicView(ctx, b)
@@ -1157,7 +1179,7 @@ func (p *PublicUseCase) AddPhoto(ctx context.Context, token string, content []by
 		return toAppError("add booking photo", domain.ErrPhotoRejected)
 	}
 
-	err := p.forToken(ctx, token, true, func(ctx context.Context, b *domain.Booking) error {
+	err := p.forToken(ctx, token, true, func(ctx context.Context, b *domain.Booking, _ managedGarage) error {
 		if !b.CanAddPhoto(p.uc.now()) {
 			return domain.ErrPhotoNotAllowed
 		}

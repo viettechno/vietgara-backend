@@ -25,6 +25,8 @@ type BookingView struct {
 	CustomerDeactivated bool
 	// PhotoFileIDs are the photos the customer added; read for one booking only.
 	PhotoFileIDs []string
+	// Visit is the progress of the document a converted booking became (FR-BKG-11).
+	Visit *Visit
 }
 
 // ListResult is the answer of List.
@@ -65,11 +67,17 @@ func (uc *UseCase) List(ctx context.Context, garageID, from, to string, status d
 		return nil, toAppError("list bookings", err)
 	}
 
+	visits, err := uc.visitsOf(ctx, garageID, bookings)
+	if err != nil {
+		return nil, toAppError("list bookings", err)
+	}
+
 	out := make([]BookingView, len(bookings))
 
 	for i, b := range bookings {
 		out[i] = view(b, settings, loc)
 		out[i].CustomerDeactivated = b.CustomerID != nil && inactive[*b.CustomerID]
+		out[i].Visit = visitOf(b, visits)
 	}
 
 	return &ListResult{Bookings: out, Timezone: loc.String()}, nil
@@ -110,10 +118,58 @@ func (uc *UseCase) viewOf(ctx context.Context, garageID string, b *domain.Bookin
 		return BookingView{}, toAppError("read booking", err)
 	}
 
+	visits, err := uc.visitsOf(ctx, garageID, []*domain.Booking{b})
+	if err != nil {
+		return BookingView{}, toAppError("read booking", err)
+	}
+
 	v := view(b, settings, loc)
 	v.CustomerDeactivated = b.CustomerID != nil && inactive[*b.CustomerID]
+	v.Visit = visitOf(b, visits)
 
 	return v, nil
+}
+
+// visitsOf reads, in one batch, the progress of the documents the converted
+// bookings became (FR-BKG-11).
+func (uc *UseCase) visitsOf(ctx context.Context, garageID string, bookings []*domain.Booking) (map[DocumentRef]Visit, error) {
+	var refs []DocumentRef
+
+	for _, b := range bookings {
+		if ref, ok := documentOf(b); ok {
+			refs = append(refs, ref)
+		}
+	}
+
+	if len(refs) == 0 {
+		return nil, nil
+	}
+
+	return uc.visits.Visits(ctx, garageID, refs)
+}
+
+func documentOf(b *domain.Booking) (DocumentRef, bool) {
+	if b.ConvertedToType == nil || b.ConvertedToID == nil {
+		return DocumentRef{}, false
+	}
+
+	return DocumentRef{Type: *b.ConvertedToType, ID: *b.ConvertedToID}, true
+}
+
+// visitOf is the visit of a converted booking, nil when it has none or its
+// document is gone.
+func visitOf(b *domain.Booking, visits map[DocumentRef]Visit) *Visit {
+	ref, ok := documentOf(b)
+	if !ok {
+		return nil
+	}
+
+	v, ok := visits[ref]
+	if !ok {
+		return nil
+	}
+
+	return &v
 }
 
 // inactiveCustomers marks which customers of the bookings are deactivated.
@@ -289,7 +345,7 @@ func checkBookingInput(req CreateRequest) ([]string, string, error) {
 	}
 
 	if req.StartsAt.IsZero() {
-		return nil, "", &domain.FieldError{Field: "startsAt", Issue: apperror.IssueRequired, Message: "startsAt is required"}
+		return nil, "", &domain.FieldError{Field: fieldStartsAt, Issue: apperror.IssueRequired, Message: messageStartsAtRequired}
 	}
 
 	if req.CustomerID == "" && req.VehicleID == "" && strings.TrimSpace(req.Contact.Name) == "" {
@@ -473,8 +529,32 @@ func (uc *UseCase) MarkArrived(ctx context.Context, garageID, bookingID, actorID
 // MarkNoShow moves a confirmed booking to no_show once its start has passed.
 func (uc *UseCase) MarkNoShow(ctx context.Context, garageID, bookingID, actorID string) (BookingView, error) {
 	return uc.transition(ctx, garageID, bookingID, actorID, ActionNoShow, func(b *domain.Booking) error {
-		return b.MarkNoShow(uc.now())
-	})
+		if err := b.MarkNoShow(uc.now()); err != nil {
+			return err
+		}
+
+		uc.keyToContact(b)
+
+		return nil
+	}, func(b *domain.Booking) error { return uc.publish(ctx, EventNoShow, actorID, "", b) })
+}
+
+// keyToContact gives a booking made by staff the hash of its contact's e-mail
+// when it has none, so that the no-show counts the contact's later public
+// bookings are held to (D4): the hash is what the count is keyed by, and only a
+// public booking has one from the start. It changes nothing else: a no-show is
+// no open booking, so the per-contact limits do not see it.
+func (uc *UseCase) keyToContact(b *domain.Booking) {
+	if len(b.ContactHash) > 0 || b.ContactEmail == nil || len(uc.contactKey) == 0 {
+		return
+	}
+
+	normalized, err := email.Normalize(*b.ContactEmail)
+	if err != nil {
+		return
+	}
+
+	b.ContactHash = domain.ContactHash(uc.contactKey, normalized)
 }
 
 // Cancel moves a requested or confirmed booking to cancelled, by staff.
@@ -486,7 +566,7 @@ func (uc *UseCase) Cancel(ctx context.Context, garageID, bookingID, actorID, rea
 
 	return uc.transition(ctx, garageID, bookingID, actorID, ActionCancelled, func(b *domain.Booking) error {
 		return b.Cancel(domain.ByStaff, reason)
-	})
+	}, func(b *domain.Booking) error { return uc.publish(ctx, EventCancelled, actorID, "", b) })
 }
 
 // transition runs one status change on the booking row, locked, and records it;
@@ -544,7 +624,7 @@ type RescheduleRequest struct {
 func (uc *UseCase) Reschedule(ctx context.Context, req RescheduleRequest) (BookingView, error) {
 	if req.StartsAt.IsZero() {
 		return BookingView{}, toAppError("reschedule booking", &domain.FieldError{
-			Field: "startsAt", Issue: apperror.IssueRequired, Message: "startsAt is required",
+			Field: fieldStartsAt, Issue: apperror.IssueRequired, Message: messageStartsAtRequired,
 		})
 	}
 
@@ -592,13 +672,20 @@ func (uc *UseCase) Reschedule(ctx context.Context, req RescheduleRequest) (Booki
 		return BookingView{}, err
 	}
 
-	before := bookingAudit(b)
+	before, previous := bookingAudit(b), b.StartsAt
 
 	if err := b.Reschedule(slot.StartsAt, slot.EndsAt, uc.now()); err != nil {
 		return BookingView{}, toAppError("reschedule booking", err)
 	}
 
-	return uc.save(ctx, req.GarageID, req.ActorID, ActionRescheduled, b, before)
+	return uc.save(ctx, req.GarageID, req.ActorID, ActionRescheduled, b, before, func(b *domain.Booking) error {
+		// A move to the start the booking has says nothing to the customer.
+		if previous.Equal(b.StartsAt) {
+			return nil
+		}
+
+		return uc.publishRescheduled(ctx, req.ActorID, domain.ByStaff, previous, b)
+	})
 }
 
 func bookingAudit(b *domain.Booking) map[string]any {

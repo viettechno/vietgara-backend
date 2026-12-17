@@ -37,4 +37,8 @@ func Subscribe(bus outbox.Subscriber, processor *outbox.Processor, uc *usecase.N
 	bus.Subscribe("booking.requested", processor.Wrap(ConsumerName+"-booking-requested", uc.HandleBookingRequested))
 	bus.Subscribe("booking.confirmed", processor.Wrap(ConsumerName+"-booking-confirmed", uc.HandleBookingConfirmed))
 	bus.Subscribe("booking.rejected", processor.Wrap(ConsumerName+"-booking-rejected", uc.HandleBookingRejected))
+
+	// The lifecycle e-mails (Release 14.2): moved and cancelled, whoever acted.
+	bus.Subscribe("booking.rescheduled", processor.Wrap(ConsumerName+"-booking-rescheduled", uc.HandleBookingRescheduled))
+	bus.Subscribe("booking.cancelled", processor.Wrap(ConsumerName+"-booking-cancelled", uc.HandleBookingCancelled))
 }

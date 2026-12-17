@@ -1,0 +1,18 @@
+{{define "subject"}}Khách đã huỷ lịch hẹn: {{.ContactName}}{{end}}
+{{define "text"}}Xin chào {{.Name}},
+
+Khách hàng đã huỷ một lịch hẹn tại {{.GarageName}}.
+
+Khách hàng: {{.ContactName}}
+Thời gian: {{.When}}
+Xe: {{.VehiclePlate}}
+Dịch vụ: {{.Jobs}}
+
+Mở lịch hẹn: {{.BookingsURL}}
+
+VietGara{{end}}
+{{define "html"}}<p>Xin chào {{.Name}},</p>
+<p>Khách hàng đã huỷ một lịch hẹn tại <strong>{{.GarageName}}</strong>.</p>
+<p>Khách hàng: <strong>{{.ContactName}}</strong><br>Thời gian: {{.When}}<br>Xe: {{.VehiclePlate}}<br>Dịch vụ: {{.Jobs}}</p>
+<p><a href="{{.BookingsURL}}" style="display:inline-block;padding:10px 18px;background:#2E74B5;color:#fff;border-radius:8px;text-decoration:none">Mở lịch hẹn</a></p>
+<p>VietGara</p>{{end}}

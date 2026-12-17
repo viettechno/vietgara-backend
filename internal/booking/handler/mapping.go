@@ -161,6 +161,31 @@ var sources = map[domain.Source]bookingv1.BookingSource{
 	domain.SourceApp:    bookingv1.BookingSource_BOOKING_SOURCE_APP,
 }
 
+// documentTypes names the document of an enum value; an unspecified one is the
+// empty string, which the use case refuses.
+var documentTypes = map[bookingv1.BookingDocumentType]string{
+	bookingv1.BookingDocumentType_BOOKING_DOCUMENT_TYPE_QUOTE:        domain.DocumentQuote,
+	bookingv1.BookingDocumentType_BOOKING_DOCUMENT_TYPE_REPAIR_ORDER: domain.DocumentRepairOrder,
+}
+
+func documentTypeToProto(t string) bookingv1.BookingDocumentType {
+	for p, name := range documentTypes {
+		if name == t {
+			return p
+		}
+	}
+
+	return bookingv1.BookingDocumentType_BOOKING_DOCUMENT_TYPE_UNSPECIFIED
+}
+
+func visitToProto(v *usecase.Visit) *bookingv1.BookingVisit {
+	if v == nil {
+		return nil
+	}
+
+	return &bookingv1.BookingVisit{DocumentType: documentTypeToProto(v.Document.Type), DocumentId: v.Document.ID, Status: v.Status}
+}
+
 func bookingToProto(v usecase.BookingView) *bookingv1.Booking {
 	b := v.Booking
 
@@ -176,8 +201,8 @@ func bookingToProto(v usecase.BookingView) *bookingv1.Booking {
 		ConvertedToType: derefString(b.ConvertedToType), ConvertedToId: derefString(b.ConvertedToID),
 		OutsideWorkingHours: v.OutsideWorkingHours, ReminderChannel: b.ReminderChannel(),
 		PhoneConflictCustomerId: derefString(b.PhoneConflictCustomerID), CustomerDeactivated: v.CustomerDeactivated,
-		PhotoFileIds: v.PhotoFileIDs,
-		CreatedAt:    converter.TimeToProto(b.CreatedAt), UpdatedAt: converter.TimeToProto(b.UpdatedAt),
+		PhotoFileIds: v.PhotoFileIDs, Visit: visitToProto(v.Visit),
+		CreatedAt: converter.TimeToProto(b.CreatedAt), UpdatedAt: converter.TimeToProto(b.UpdatedAt),
 	}
 }
 

@@ -26,6 +26,8 @@ const (
 	ReasonPhotoLimit         = "BOOKING_PHOTO_LIMIT"
 	ReasonPhotoNotAllowed    = "BOOKING_PHOTO_NOT_ALLOWED"
 	ReasonOwnerOnly          = "OWNER_ONLY"
+	ReasonCancelWindowClosed = "BOOKING_CANCEL_WINDOW_CLOSED"
+	ReasonAlreadyConverted   = "BOOKING_ALREADY_CONVERTED"
 	ReasonOTPInvalid         = "OTP_INVALID"
 	ReasonOTPExpired         = "OTP_EXPIRED"
 	ReasonOTPTooManyAttempts = "OTP_TOO_MANY_ATTEMPTS"
@@ -94,6 +96,8 @@ type publicRule struct {
 // Specification Section 17.4), in the order they are tried.
 var publicRules = []publicRule{
 	{err: domain.ErrPageNotFound, code: apperror.CodeNotFound, reason: ReasonPageNotFound},
+	{err: domain.ErrCancelWindowClosed, code: apperror.CodeFailedPrecondition, reason: ReasonCancelWindowClosed},
+	{err: domain.ErrAlreadyConverted, code: apperror.CodeFailedPrecondition, reason: ReasonAlreadyConverted},
 	{err: domain.ErrHoldExpired, code: apperror.CodeFailedPrecondition, reason: ReasonHoldExpired},
 	{err: domain.ErrLimitGarage, code: apperror.CodeFailedPrecondition, reason: ReasonLimitGarage},
 	{err: domain.ErrLimitPlatform, code: apperror.CodeFailedPrecondition, reason: ReasonLimitPlatform},
@@ -125,6 +129,11 @@ func publicError(err error) *apperror.AppError {
 
 		if rule.field != "" {
 			appErr = appErr.WithField(rule.field, rule.issue)
+		}
+
+		// A customer refused by the window is given the garage's phone.
+		if closed, ok := errors.AsType[*cancelWindowClosedError](err); ok && closed.phone != "" {
+			appErr = appErr.WithField("garagePhone", closed.phone)
 		}
 
 		return appErr

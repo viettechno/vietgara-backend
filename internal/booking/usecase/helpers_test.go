@@ -48,26 +48,40 @@ type deps struct {
 	Audit     *mocks.MockBookingAuditLogger
 	Events    *mocks.MockBookingEventPublisher
 	Photos    *mocks.MockBookingPhotos
+	Documents *mocks.MockBookingDocumentCreator
+	Visits    *mocks.MockBookingVisitStatusReader
 }
 
 func newUseCase(t *testing.T) (*usecase.UseCase, *deps) {
+	t.Helper()
+
+	uc, d := newUseCaseStrictEvents(t)
+
+	// A change publishes an event: most tests do not care.
+	d.Events.EXPECT().Publish(mock.Anything, mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil).Maybe()
+
+	return uc, d
+}
+
+// newUseCaseStrictEvents is newUseCase for a test that says which events are
+// published: it expects none until the test does.
+func newUseCaseStrictEvents(t *testing.T) (*usecase.UseCase, *deps) {
 	t.Helper()
 
 	d := &deps{
 		Repo: mocks.NewMockBookingRepository(t), Garages: mocks.NewMockBookingGarageReader(t),
 		Customers: mocks.NewMockBookingCustomers(t), Jobs: mocks.NewMockBookingJobs(t), Audit: mocks.NewMockBookingAuditLogger(t),
 		Events: mocks.NewMockBookingEventPublisher(t), Photos: mocks.NewMockBookingPhotos(t),
+		Documents: mocks.NewMockBookingDocumentCreator(t), Visits: mocks.NewMockBookingVisitStatusReader(t),
 	}
 
-	// Reading a booking looks up its customer's state, and a change publishes an
-	// event: most tests do not care.
+	// Reading a booking looks up its customer's state: most tests do not care.
 	d.Customers.EXPECT().InactiveIDs(mock.Anything, garageID, mock.Anything).Return(map[string]bool{}, nil).Maybe()
-	d.Events.EXPECT().Publish(mock.Anything, mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil).Maybe()
 	d.Photos.EXPECT().IDs(mock.Anything, garageID, mock.Anything).Return(nil, nil).Maybe()
 
 	uc := usecase.New(usecase.Deps{
 		Repo: d.Repo, Garages: d.Garages, Customers: d.Customers, Jobs: d.Jobs, Audit: d.Audit, Events: d.Events, Photos: d.Photos,
-		ManageKey: manageKey, Now: func() time.Time { return now },
+		Documents: d.Documents, Visits: d.Visits, ManageKey: manageKey, ContactKey: contactKey, Now: func() time.Time { return now },
 	})
 
 	return uc, d

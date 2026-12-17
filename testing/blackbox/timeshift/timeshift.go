@@ -175,6 +175,26 @@ func BookingStartedAgo(tb testing.TB, bookingID string) {
 	exec(tb, `UPDATE bookings SET starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' WHERE id = $1::uuid`, bookingID)
 }
 
+// BookingStartsIn is the clock helper BH2: the booking starts in the given number
+// of minutes and lasts an hour. It moves the start only, so a booking can be set
+// inside the cancellation window, or inside the 24 hours the reminder looks at.
+func BookingStartsIn(tb testing.TB, bookingID string, minutes int) {
+	tb.Helper()
+
+	exec(tb, `UPDATE bookings SET starts_at = now() + ($2::int * interval '1 minute'),
+		ends_at = now() + ($2::int * interval '1 minute') + interval '1 hour' WHERE id = $1::uuid`, bookingID, minutes)
+}
+
+// BookingConfirmedAgo is the clock helper BH4: the booking was confirmed the given
+// number of hours ago and has never been moved or reminded, so the reminder rule
+// of D13 and D27 reads it as long settled.
+func BookingConfirmedAgo(tb testing.TB, bookingID string, hours int) {
+	tb.Helper()
+
+	exec(tb, `UPDATE bookings SET confirmed_at = now() - ($2::int * interval '1 hour'), rescheduled_at = NULL, reminder_sent_at = NULL
+		WHERE id = $1::uuid`, bookingID, hours)
+}
+
 // BookingsInDatabase counts the bookings of a garage, for a scenario that checks
 // a refused request left nothing behind.
 func BookingsInDatabase(tb testing.TB, garageID string) int {

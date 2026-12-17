@@ -149,6 +149,7 @@ services:
       TURNSTILE_VERIFY_URL: http://turnstile-stub:8080/siteverify
       BOOKING_CODE_RESEND_COOLDOWN: 3s
       BOOKING_PURGE_JOB_INTERVAL: 2s
+      BOOKING_REMINDER_JOB_INTERVAL: 2s
       MAIL_PROVIDER: smtp
       MAIL_FROM_ADDRESS: blackbox@vietgara.test
       MAIL_FROM_NAME: VietGara

@@ -1,0 +1,21 @@
+{{define "subject"}}Booking reminder at {{.GarageName}}: {{.When}}{{end}}
+{{define "text"}}Hello {{.CustomerName}},
+
+You have a booking at {{.GarageName}} within the next 24 hours.
+
+When: {{.When}}
+Vehicle: {{.VehiclePlate}}
+Services: {{.Jobs}}
+{{if .GaragePhone}}Phone: {{.GaragePhone}}
+{{end}}{{if .GarageAddress}}Address: {{.GarageAddress}}
+{{end}}
+Need to move or cancel it? View your booking: {{.ManageURL}}
+
+VietGara{{end}}
+{{define "html"}}<p>Hello {{.CustomerName}},</p>
+<p>You have a booking at <strong>{{.GarageName}}</strong> within the next 24 hours.</p>
+<p>When: <strong>{{.When}}</strong><br>Vehicle: {{.VehiclePlate}}<br>Services: {{.Jobs}}</p>
+{{if .GaragePhone}}<p>Phone: {{.GaragePhone}}</p>{{end}}{{if .GarageAddress}}<p>Address: {{.GarageAddress}}</p>{{end}}
+<p>Need to move or cancel it?</p>
+<p><a href="{{.ManageURL}}" style="display:inline-block;padding:10px 18px;background:#2E74B5;color:#fff;border-radius:8px;text-decoration:none">View booking</a></p>
+<p>VietGara</p>{{end}}

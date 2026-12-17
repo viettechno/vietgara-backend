@@ -88,12 +88,12 @@ MANUAL_ONLY = {
     "E2E-BKG-046": "anonymising a customer through a data request and reading its bookings: no blackbox test yet, documented as manual only",
     "E2E-BKG-047": "the booking settings page prefilling from the opening hours: a browser test of vietgara-e2e",
     "E2E-BKG-048": "the owner app on a phone set to another time zone",
+    "E2E-BKG-051": "the caps of the verification codes (four a booking, six accepted an hour per address): documented as manual only, tested in the booking use case",
     "E2E-BKG-009": "the migration that adds the customer e-mail rule refuses to run over duplicates: tested in db/booking_migrations_test.go on a database that was migrated back",
 }
 # Documented scenarios of a release that is not built yet. They are reported,
 # never counted as missing; the release that builds them removes them here.
 NOT_BUILT_YET = {
-    **{f"E2E-BKG-{n:03d}": "Release 14.2" for n in range(28, 39)},
     **{f"E2E-BKG-{n:03d}": "Release 14.3" for n in range(40, 44)},
 }
 # Test-harness packages whose calls execute as part of a test run. seed/

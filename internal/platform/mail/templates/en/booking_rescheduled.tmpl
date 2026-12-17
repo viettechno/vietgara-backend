@@ -1,0 +1,22 @@
+{{define "subject"}}Your booking at {{.GarageName}} was moved{{end}}
+{{define "text"}}Hello {{.CustomerName}},
+
+Your booking at {{.GarageName}} was moved from {{.PreviousWhen}} to a new time.
+
+New time: {{.When}}
+Vehicle: {{.VehiclePlate}}
+Services: {{.Jobs}}
+{{if .Requested}}The garage will confirm the new time soon.
+{{end}}{{if .GaragePhone}}Phone: {{.GaragePhone}}
+{{end}}{{if .GarageAddress}}Address: {{.GarageAddress}}
+{{end}}
+View or manage your booking: {{.ManageURL}}
+
+VietGara{{end}}
+{{define "html"}}<p>Hello {{.CustomerName}},</p>
+<p>Your booking at <strong>{{.GarageName}}</strong> was moved from {{.PreviousWhen}} to a new time.</p>
+<p>New time: <strong>{{.When}}</strong><br>Vehicle: {{.VehiclePlate}}<br>Services: {{.Jobs}}</p>
+{{if .Requested}}<p>The garage will confirm the new time soon.</p>{{end}}
+{{if .GaragePhone}}<p>Phone: {{.GaragePhone}}</p>{{end}}{{if .GarageAddress}}<p>Address: {{.GarageAddress}}</p>{{end}}
+<p><a href="{{.ManageURL}}" style="display:inline-block;padding:10px 18px;background:#2E74B5;color:#fff;border-radius:8px;text-decoration:none">View booking</a></p>
+<p>VietGara</p>{{end}}

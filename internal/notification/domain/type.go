@@ -34,6 +34,15 @@ const (
 	TypeBookingConfirmed Type = "booking_confirmed"
 	TypeBookingRejected  Type = "booking_rejected"
 	TypeBookingNewStaff  Type = "booking_new_staff"
+	// TypeBookingRescheduled and TypeBookingCancelled tell the customer that their
+	// booking was moved or cancelled, whoever did it; TypeBookingReminder is the
+	// reminder 24 hours before the slot; TypeBookingCancelledStaff tells staff
+	// with booking.write, and the owner, that a customer cancelled (Release 14.2,
+	// LLD 12.8, D32).
+	TypeBookingRescheduled    Type = "booking_rescheduled"
+	TypeBookingCancelled      Type = "booking_cancelled"
+	TypeBookingReminder       Type = "booking_reminder"
+	TypeBookingCancelledStaff Type = "booking_cancelled_staff"
 )
 
 // AllTypes lists the types in the order the settings show them.
@@ -41,6 +50,7 @@ var AllTypes = []Type{
 	TypeQuoteReady, TypeQuoteDecided, TypeVehicleReady, TypePaymentReceived,
 	TypeSettlementReceipt, TypeSettlementPaid, TypeLowStock, TypePaymentReminder,
 	TypeBookingReceived, TypeBookingConfirmed, TypeBookingRejected, TypeBookingNewStaff,
+	TypeBookingRescheduled, TypeBookingCancelled, TypeBookingReminder, TypeBookingCancelledStaff,
 }
 
 // Audience is who an e-mail is for.
@@ -60,6 +70,7 @@ func (t Type) Audience() Audience {
 	if slices.Contains([]Type{
 		TypeQuoteReady, TypeVehicleReady, TypePaymentReceived, TypeSettlementReceipt, TypePaymentReminder,
 		TypeBookingCode, TypeBookingReceived, TypeBookingConfirmed, TypeBookingRejected,
+		TypeBookingRescheduled, TypeBookingCancelled, TypeBookingReminder,
 	}, t) {
 		return AudienceCustomer
 	}
@@ -73,6 +84,7 @@ func (t Type) Audience() Audience {
 func (t Type) Essential() bool {
 	return slices.Contains([]Type{
 		TypeQuoteReady, TypeSettlementReceipt, TypeBookingCode, TypeBookingReceived, TypeBookingConfirmed, TypeBookingRejected,
+		TypeBookingRescheduled, TypeBookingCancelled, TypeBookingReminder,
 	}, t)
 }
 

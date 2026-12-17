@@ -53,7 +53,7 @@ func newPublic(t *testing.T) (*usecase.PublicUseCase, *usecase.UseCase, *publicE
 	e.deps = &deps{
 		Repo: mocks.NewMockBookingRepository(t), Garages: mocks.NewMockBookingGarageReader(t), Customers: mocks.NewMockBookingCustomers(t),
 		Jobs: mocks.NewMockBookingJobs(t), Audit: mocks.NewMockBookingAuditLogger(t), Events: mocks.NewMockBookingEventPublisher(t),
-		Photos: mocks.NewMockBookingPhotos(t),
+		Photos: mocks.NewMockBookingPhotos(t), Documents: mocks.NewMockBookingDocumentCreator(t), Visits: mocks.NewMockBookingVisitStatusReader(t),
 	}
 
 	e.Tx.EXPECT().InGarage(mock.Anything, mock.Anything, mock.Anything).
@@ -72,7 +72,8 @@ func newPublic(t *testing.T) (*usecase.PublicUseCase, *usecase.UseCase, *publicE
 
 	staff := usecase.New(usecase.Deps{
 		Repo: e.Repo, Garages: e.Garages, Customers: e.Customers, Jobs: e.Jobs, Audit: e.Audit, Events: e.Events, Photos: e.Photos,
-		Owners: e.Owners, ManageKey: manageKey, Now: func() time.Time { return now },
+		Owners: e.Owners, Documents: e.Documents, Visits: e.Visits, ManageKey: manageKey, ContactKey: contactKey,
+		Now: func() time.Time { return now },
 	})
 
 	public := usecase.NewPublic(usecase.PublicDeps{

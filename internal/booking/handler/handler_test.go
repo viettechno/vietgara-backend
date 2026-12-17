@@ -59,6 +59,8 @@ type env struct {
 	audit    *mocks.MockBookingAuditLogger
 	events   *mocks.MockBookingEventPublisher
 	photos   *mocks.MockBookingPhotos
+	docs     *mocks.MockBookingDocumentCreator
+	visits   *mocks.MockBookingVisitStatusReader
 }
 
 func newEnv(t *testing.T) *env {
@@ -68,6 +70,7 @@ func newEnv(t *testing.T) *env {
 		repo: mocks.NewMockBookingRepository(t), garages: mocks.NewMockBookingGarageReader(t), jobs: mocks.NewMockBookingJobs(t),
 		custs: mocks.NewMockBookingCustomers(t), audit: mocks.NewMockBookingAuditLogger(t),
 		events: mocks.NewMockBookingEventPublisher(t), photos: mocks.NewMockBookingPhotos(t),
+		docs: mocks.NewMockBookingDocumentCreator(t), visits: mocks.NewMockBookingVisitStatusReader(t),
 	}
 	e.garages.EXPECT().Timezone(mock.Anything, garageID).Return(zoneName, nil).Maybe()
 	e.audit.EXPECT().Record(mock.Anything, mock.Anything).Return(nil).Maybe()
@@ -77,7 +80,7 @@ func newEnv(t *testing.T) *env {
 
 	uc := usecase.New(usecase.Deps{
 		Repo: e.repo, Garages: e.garages, Customers: e.custs, Jobs: e.jobs, Audit: e.audit, Events: e.events, Photos: e.photos,
-		ManageKey: []byte("0123456789abcdef0123456789abcdef"), Now: func() time.Time { return now },
+		Documents: e.docs, Visits: e.visits, ManageKey: []byte("0123456789abcdef0123456789abcdef"), Now: func() time.Time { return now },
 	})
 	e.uc, e.settings, e.srv = uc, handler.NewSettingsServer(uc), handler.NewServer(uc)
 
@@ -126,7 +129,7 @@ func TestPoliciesDeclareThePermissionAndTheFeature(t *testing.T) {
 	staff := handler.Policies()
 
 	assert.Len(t, settings, 6)
-	assert.Len(t, staff, 11)
+	assert.Len(t, staff, 13)
 
 	for method, p := range middleware.Merge(settings, staff) {
 		require.NotNil(t, p.Garage, method)
@@ -146,6 +149,7 @@ func TestPoliciesDeclareThePermissionAndTheFeature(t *testing.T) {
 	for _, name := range []string{
 		bookingv1.BookingService_ListBookingSlots_FullMethodName, bookingv1.BookingService_ListBookings_FullMethodName,
 		bookingv1.BookingService_GetBooking_FullMethodName, bookingv1.BookingService_ListBookableJobs_FullMethodName,
+		bookingv1.BookingService_GetBookingByDocument_FullMethodName,
 	} {
 		assert.Equal(t, access.Requires(access.BookingRead), *staff[name].Garage, name)
 		assert.False(t, staff[name].Idempotent, name)
@@ -155,12 +159,13 @@ func TestPoliciesDeclareThePermissionAndTheFeature(t *testing.T) {
 		bookingv1.BookingService_CreateBooking_FullMethodName, bookingv1.BookingService_ConfirmBooking_FullMethodName,
 		bookingv1.BookingService_RejectBooking_FullMethodName, bookingv1.BookingService_MarkBookingArrived_FullMethodName,
 		bookingv1.BookingService_MarkBookingNoShow_FullMethodName, bookingv1.BookingService_RescheduleBooking_FullMethodName,
-		bookingv1.BookingService_CancelBooking_FullMethodName,
+		bookingv1.BookingService_CancelBooking_FullMethodName, bookingv1.BookingService_ConvertBooking_FullMethodName,
 	} {
 		assert.Equal(t, access.Requires(access.BookingWrite), *staff[name].Garage, name)
 	}
 
 	assert.True(t, staff[bookingv1.BookingService_CreateBooking_FullMethodName].Idempotent, "a manual booking takes an Idempotency-Key")
+	assert.True(t, staff[bookingv1.BookingService_ConvertBooking_FullMethodName].Idempotent, "a conversion takes an Idempotency-Key")
 	assert.False(t, staff[bookingv1.BookingService_ConfirmBooking_FullMethodName].Idempotent)
 }
 

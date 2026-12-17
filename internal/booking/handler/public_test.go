@@ -65,7 +65,7 @@ func newPublicEnv(t *testing.T) *publicEnv {
 
 	staff := usecase.New(usecase.Deps{
 		Repo: e.repo, Garages: e.garages, Customers: e.custs, Jobs: e.jobs, Audit: e.audit, Events: e.events, Photos: e.photos,
-		Owners: e.owners, ManageKey: manageKey, Now: func() time.Time { return now },
+		Owners: e.owners, Documents: e.docs, Visits: e.visits, ManageKey: manageKey, Now: func() time.Time { return now },
 	})
 
 	public := usecase.NewPublic(usecase.PublicDeps{
@@ -99,7 +99,7 @@ func TestPublicPoliciesAreAnonymousAndGatedByTheUseCase(t *testing.T) {
 	t.Parallel()
 
 	policies := handler.PublicPolicies()
-	require.Len(t, policies, 7)
+	require.Len(t, policies, 9)
 
 	for method, p := range policies {
 		assert.True(t, p.Public, method)

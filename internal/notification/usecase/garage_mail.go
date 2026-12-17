@@ -66,6 +66,11 @@ var typeFeature = map[domain.Type]feature.Feature{
 	domain.TypeBookingConfirmed: feature.Booking,
 	domain.TypeBookingRejected:  feature.Booking,
 	domain.TypeBookingNewStaff:  feature.Booking,
+	// Release 14.2.
+	domain.TypeBookingRescheduled:    feature.Booking,
+	domain.TypeBookingCancelled:      feature.Booking,
+	domain.TypeBookingReminder:       feature.Booking,
+	domain.TypeBookingCancelledStaff: feature.Booking,
 }
 
 // planExcludes reports whether the garage's plan excludes the feature of typ.

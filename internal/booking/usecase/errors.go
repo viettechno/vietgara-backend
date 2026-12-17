@@ -16,6 +16,9 @@ const (
 	// ReasonCustomerInactive is the refusal to confirm a booking whose customer is
 	// deactivated: staff reactivate the customer first (D7).
 	ReasonCustomerInactive = "CUSTOMER_INACTIVE"
+	// ReasonVehicleInactive is the refusal to book or convert with a vehicle of
+	// the customer that staff deactivated: they reactivate it first.
+	ReasonVehicleInactive = "VEHICLE_INACTIVE"
 
 	// The reasons of the public flow (API Specification Section 17.4).
 	ReasonPageNotFound       = "BOOKING_PAGE_NOT_FOUND"
@@ -73,7 +76,7 @@ func toAppError(op string, err error) error {
 	case errors.Is(err, domain.ErrCustomerInactive):
 		return apperror.Wrap(apperror.CodeFailedPrecondition, err.Error(), err).WithReason(ReasonCustomerInactive)
 	case errors.Is(err, domain.ErrVehicleInactive):
-		return apperror.Wrap(apperror.CodeFailedPrecondition, err.Error(), err)
+		return apperror.Wrap(apperror.CodeFailedPrecondition, err.Error(), err).WithReason(ReasonVehicleInactive)
 	case errors.Is(err, domain.ErrJobNotFound):
 		return apperror.Wrap(apperror.CodeInvalidArgument, err.Error(), err).WithField("jobIds", apperror.IssueInvalid)
 	case errors.Is(err, domain.ErrJobInactive):

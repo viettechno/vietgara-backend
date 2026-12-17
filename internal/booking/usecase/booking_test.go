@@ -358,7 +358,7 @@ func TestCreateRefusesWhatTheCustomerModuleRefuses(t *testing.T) {
 	d.Customers.EXPECT().Vehicle(mock.Anything, garageID, vehicleID).Return(usecase.VehicleView{ID: vehicleID, CustomerID: customerID}, nil)
 
 	_, err = uc.Create(t.Context(), createRequest())
-	requireApp(t, err, apperror.CodeFailedPrecondition, "")
+	requireApp(t, err, apperror.CodeFailedPrecondition, usecase.ReasonVehicleInactive)
 	require.ErrorIs(t, err, domain.ErrVehicleInactive)
 
 	uc, d = arrange(t)

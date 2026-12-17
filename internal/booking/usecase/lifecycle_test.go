@@ -348,7 +348,7 @@ func TestConvertRefusals(t *testing.T) {
 		d.converting(stored(domain.StatusConfirmed), domain.DocumentQuote)
 		d.Customers.EXPECT().Vehicle(mock.Anything, garageID, vehicleID).Return(gone, nil)
 
-		requireApp(t, convert(uc), apperror.CodeFailedPrecondition, "")
+		requireApp(t, convert(uc), apperror.CodeFailedPrecondition, usecase.ReasonVehicleInactive)
 	})
 
 	t.Run("a refused document leaves the booking unchanged", func(t *testing.T) {

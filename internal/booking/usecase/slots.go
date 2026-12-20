@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/viettechno/vietgara-backend/internal/booking/domain"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 	"github.com/viettechno/vietgara-backend/pkg/baytype"
@@ -32,8 +34,10 @@ type SlotsResult struct {
 // (FR-BKG-02): computed now from the settings, the holidays and the bookings.
 // Staff are not bound by the lead time or the maximum advance (D11). With jobs,
 // and while the garage has bays, a slot lasts as long as the jobs and counts the
-// bays of the type they need (Release 14.3).
-func (uc *UseCase) ListSlots(ctx context.Context, garageID, from, to string, jobIDs []string) (*SlotsResult, error) {
+// bays of the type they need (Release 14.3). The booking excludeBookingID, the one
+// being moved, is left out of the count (empty for none), so that it is not in the
+// way of its own new start.
+func (uc *UseCase) ListSlots(ctx context.Context, garageID, from, to string, jobIDs []string, excludeBookingID string) (*SlotsResult, error) {
 	loc, err := uc.location(ctx, garageID)
 	if err != nil {
 		return nil, toAppError("list booking slots", err)
@@ -52,6 +56,17 @@ func (uc *UseCase) ListSlots(ctx context.Context, garageID, from, to string, job
 	q, err := uc.slotsQueryFor(ctx, settings, loc, first, end, jobIDs, false)
 	if err != nil {
 		return nil, err
+	}
+
+	if excludeBookingID != "" {
+		parsed, err := uuid.Parse(excludeBookingID)
+		if err != nil {
+			return nil, toAppError("list booking slots", &domain.FieldError{
+				Field: "excludeBookingId", Issue: apperror.IssueInvalid, Message: "excludeBookingId is an id",
+			})
+		}
+
+		q.exclude = parsed.String()
 	}
 
 	slots, err := uc.slotsWithTaken(ctx, q)
@@ -139,7 +154,7 @@ func (uc *UseCase) slotsWithTaken(ctx context.Context, q slotsQuery) ([]SlotView
 		}
 
 		out[i].Capacity = domain.BaysOfType(q.res.bays, q.need.BayType)
-		out[i].Taken = out[i].Capacity - len(domain.FreeBays(q.res.bays, held, q.need.BayType, slot.StartsAt, slot.EndsAt))
+		out[i].Taken = out[i].Capacity - len(domain.FreeBays(q.res.bays, held, q.need.BayType, slot.StartsAt, slot.EndsAt, slotStep(q.settings)))
 	}
 
 	return out, nil

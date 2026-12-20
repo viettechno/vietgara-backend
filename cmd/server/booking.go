@@ -254,6 +254,22 @@ func (a bookingJobs) Named(ctx context.Context, garageID string, ids []string) (
 	return out, nil
 }
 
+// Needs returns the duration and bay type of the garage's jobs among ids, in one
+// read.
+func (a bookingJobs) Needs(ctx context.Context, garageID string, ids []string) ([]bookingUsecase.JobNeedView, error) {
+	needs, err := a.jobs.JobNeeds(ctx, garageID, ids)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]bookingUsecase.JobNeedView, len(needs))
+	for i, n := range needs {
+		out[i] = bookingUsecase.JobNeedView{ID: n.ID, DurationMinutes: n.DurationMinutes, BayType: n.BayType}
+	}
+
+	return out, nil
+}
+
 func jobView(j *catalogueDomain.Job) bookingUsecase.JobView {
 	return bookingUsecase.JobView{
 		ID: j.ID, Name: j.Name, Category: j.Category, DurationMinutes: j.DurationMinutes, BayType: j.BayType, LaborPrice: j.LaborPrice,

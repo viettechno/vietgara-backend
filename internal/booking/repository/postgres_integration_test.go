@@ -526,6 +526,10 @@ func (fakeJobs) Active(context.Context, string) ([]usecase.JobView, error) { ret
 
 func (fakeJobs) Named(context.Context, string, []string) ([]usecase.JobView, error) { return nil, nil }
 
+func (fakeJobs) Needs(context.Context, string, []string) ([]usecase.JobNeedView, error) {
+	return nil, nil
+}
+
 // fakeEvents drops the events: this suite looks at the rows.
 type fakeEvents struct{}
 

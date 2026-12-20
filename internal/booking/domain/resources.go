@@ -97,11 +97,15 @@ func TechnicianClash(held []Held, technicianID string, start, end time.Time) (He
 }
 
 // FreeBays returns the bays among bays of the type that a new booking of the type
-// can take over [start, end), in the order given: those that no booking holds,
-// less as many as the bookings that hold no bay but need one of the type, which
-// will take a bay (Release 14.3, a booking made before the garage had the bay).
-// A bay type of None takes every bay and leaves nothing for such bookings.
-func FreeBays(bays []Bay, held []Held, bayType baytype.Type, start, end time.Time) []Bay {
+// can take over [start, end), in the order given. A bay qualifies when no booking
+// holds it over the whole interval and, at every step of the interval (the slots
+// being step long), the other bays of the type that are free then are at least as
+// many as the bookings that hold no bay but need one of the type, which will take
+// a bay (Release 14.3, bookings made before the garage had the bay). The list is
+// cut to the bays left over at the busiest step, so that its length is how many
+// such bookings still fit. A bay type of None takes every bay and leaves nothing
+// for such bookings.
+func FreeBays(bays []Bay, held []Held, bayType baytype.Type, start, end time.Time, step time.Duration) []Bay {
 	var free []Bay
 
 	for _, b := range bays {
@@ -118,54 +122,68 @@ func FreeBays(bays []Bay, held []Held, bayType baytype.Type, start, end time.Tim
 		return free
 	}
 
-	waiting := unassigned(held, bayType, start, end)
-	if waiting >= len(free) {
-		return nil
+	if step <= 0 {
+		step = end.Sub(start)
 	}
 
-	return free[:len(free)-waiting]
+	var (
+		feasible []Bay
+		spare    = len(free)
+	)
+
+	for _, candidate := range free {
+		ok := true
+
+		for at := start; at.Before(end) && ok; at = at.Add(step) {
+			until := at.Add(step)
+			waiting := waitingAt(held, bayType, at, until)
+
+			ok = freeAt(bays, held, bayType, candidate.ID, at, until) >= waiting
+		}
+
+		if ok {
+			feasible = append(feasible, candidate)
+		}
+	}
+
+	for at := start; at.Before(end); at = at.Add(step) {
+		until := at.Add(step)
+		spare = min(spare, freeAt(bays, held, bayType, "", at, until)-waitingAt(held, bayType, at, until))
+	}
+
+	return feasible[:max(0, min(len(feasible), spare))]
 }
 
-// unassigned is the most bookings that hold no bay and need one of the type that
-// are there at one moment of [start, end).
-func unassigned(held []Held, bayType baytype.Type, start, end time.Time) int {
-	var waiting []Held
+// waitingAt counts the bookings that hold no bay and need one of the type over
+// [start, end).
+func waitingAt(held []Held, bayType baytype.Type, start, end time.Time) int {
+	n := 0
 
 	for _, h := range held {
 		if h.BayID == "" && h.NeedsBay == bayType && h.Overlaps(start, end) {
-			waiting = append(waiting, h)
+			n++
 		}
 	}
 
-	most := 0
+	return n
+}
 
-	// The count is highest at the start of the interval or of one of the bookings.
-	for _, at := range append([]time.Time{start}, startsOf(waiting)...) {
-		if at.Before(start) {
+// freeAt counts the bays of the type, leaving out the bay except, that no booking
+// holds over [start, end).
+func freeAt(bays []Bay, held []Held, bayType baytype.Type, except string, start, end time.Time) int {
+	n := 0
+
+	for _, b := range bays {
+		if b.Type != bayType || b.ID == except {
 			continue
 		}
 
-		n := 0
-
-		for _, h := range waiting {
-			if !h.StartsAt.After(at) && h.EndsAt.After(at) {
-				n++
-			}
+		if _, busy := BayClash(held, b.ID, start, end); !busy {
+			n++
 		}
-
-		most = max(most, n)
 	}
 
-	return most
-}
-
-func startsOf(held []Held) []time.Time {
-	out := make([]time.Time, len(held))
-	for i, h := range held {
-		out[i] = h.StartsAt
-	}
-
-	return out
+	return n
 }
 
 // BaysOfType counts the bays of the type.

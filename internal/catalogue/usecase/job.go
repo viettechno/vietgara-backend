@@ -116,6 +116,18 @@ func (uc *UseCase) GetJob(ctx context.Context, garageID, jobID string) (*domain.
 	return job, nil
 }
 
+// JobNeeds returns what a booking asks of the garage for each of the live jobs
+// among ids (their duration and bay type), in one read; an id that is no live job
+// of the garage is left out.
+func (uc *UseCase) JobNeeds(ctx context.Context, garageID string, ids []string) ([]domain.JobNeed, error) {
+	needs, err := uc.repo.JobNeeds(ctx, garageID, ids)
+	if err != nil {
+		return nil, toAppError("read job needs", err)
+	}
+
+	return needs, nil
+}
+
 // ListJobs returns one page of the garage's jobs.
 func (uc *UseCase) ListJobs(ctx context.Context, req ListJobsRequest) (*Page[*domain.Job], error) {
 	page := req.normalize()

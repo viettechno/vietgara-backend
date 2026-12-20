@@ -251,3 +251,77 @@ func (_c *MockBookingJobs_Named_Call) RunAndReturn(run func(ctx context.Context,
 	_c.Call.Return(run)
 	return _c
 }
+
+// Needs provides a mock function for the type MockBookingJobs
+func (_mock *MockBookingJobs) Needs(ctx context.Context, garageID string, ids []string) ([]usecase.JobNeedView, error) {
+	ret := _mock.Called(ctx, garageID, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Needs")
+	}
+
+	var r0 []usecase.JobNeedView
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) ([]usecase.JobNeedView, error)); ok {
+		return returnFunc(ctx, garageID, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) []usecase.JobNeedView); ok {
+		r0 = returnFunc(ctx, garageID, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]usecase.JobNeedView)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []string) error); ok {
+		r1 = returnFunc(ctx, garageID, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBookingJobs_Needs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Needs'
+type MockBookingJobs_Needs_Call struct {
+	*mock.Call
+}
+
+// Needs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - ids []string
+func (_e *MockBookingJobs_Expecter) Needs(ctx any, garageID any, ids any) *MockBookingJobs_Needs_Call {
+	return &MockBookingJobs_Needs_Call{Call: _e.mock.On("Needs", ctx, garageID, ids)}
+}
+
+func (_c *MockBookingJobs_Needs_Call) Run(run func(ctx context.Context, garageID string, ids []string)) *MockBookingJobs_Needs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		if args[2] != nil {
+			arg2 = args[2].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingJobs_Needs_Call) Return(jobNeedViews []usecase.JobNeedView, err error) *MockBookingJobs_Needs_Call {
+	_c.Call.Return(jobNeedViews, err)
+	return _c
+}
+
+func (_c *MockBookingJobs_Needs_Call) RunAndReturn(run func(ctx context.Context, garageID string, ids []string) ([]usecase.JobNeedView, error)) *MockBookingJobs_Needs_Call {
+	_c.Call.Return(run)
+	return _c
+}

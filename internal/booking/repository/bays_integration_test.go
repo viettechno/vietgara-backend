@@ -217,6 +217,15 @@ func (liftJobs) Named(_ context.Context, _ string, ids []string) ([]usecase.JobV
 	return out, nil
 }
 
+func (liftJobs) Needs(_ context.Context, _ string, ids []string) ([]usecase.JobNeedView, error) {
+	out := make([]usecase.JobNeedView, len(ids))
+	for i, id := range ids {
+		out[i] = usecase.JobNeedView{ID: id, DurationMinutes: 60, BayType: baytype.Lift}
+	}
+
+	return out, nil
+}
+
 // TestTwoConcurrentRequestsForTheLastLift is the Definition of Done of Release
 // 14.3: with two lifts and one paint booth, a third request for the hour of the
 // two lifts is refused, and two requests for the last lift produce one booking and

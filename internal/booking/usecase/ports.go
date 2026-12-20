@@ -213,6 +213,19 @@ type Jobs interface {
 	// Named returns the jobs with the ids, active or not, in the order asked; an
 	// id that is no job of the garage is left out.
 	Named(ctx context.Context, garageID string, ids []string) ([]JobView, error)
+	// Needs returns the duration and bay type of the garage's live jobs among ids,
+	// in one read; an id that is no job of the garage is left out, and the order is
+	// not defined.
+	Needs(ctx context.Context, garageID string, ids []string) ([]JobNeedView, error)
+}
+
+// JobNeedView is what a booking asks of the garage for a job (Release 14.3): the
+// only part of a job that placing it needs.
+type JobNeedView struct {
+	ID              string
+	DurationMinutes int
+	// BayType is baytype.None when the job needs no bay.
+	BayType baytype.Type
 }
 
 // Technicians is the port to Tenant that says who can be the technician of a

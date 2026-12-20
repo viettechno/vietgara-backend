@@ -59,7 +59,7 @@ func Policies() middleware.Policies {
 // ListBookingSlots lists the garage's slots with their places taken (FR-BKG-02).
 func (s *Server) ListBookingSlots(ctx context.Context, req *bookingv1.ListBookingSlotsRequest) (*bookingv1.ListBookingSlotsResponse, error) {
 	return run(ctx, func(string) (*bookingv1.ListBookingSlotsResponse, error) {
-		res, err := s.uc.ListSlots(ctx, req.GetGarageId(), req.GetFrom(), req.GetTo(), req.GetJobIds())
+		res, err := s.uc.ListSlots(ctx, req.GetGarageId(), req.GetFrom(), req.GetTo(), req.GetJobIds(), req.GetExcludeBookingId())
 		if err != nil {
 			return nil, err
 		}

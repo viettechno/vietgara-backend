@@ -187,7 +187,18 @@ func (c *Client) MoveBooking(ctx context.Context, garageID, bookingID string, m 
 // a booking of the jobs: as long as they take, with the bays of the type they need
 // as its places.
 func (c *Client) ListBookingSlotsFor(ctx context.Context, garageID, from, to string, jobIDs []string) (*bookingv1.ListBookingSlotsResponse, error) {
+	return c.ListBookingSlotsLeavingOut(ctx, garageID, from, to, jobIDs, "")
+}
+
+// ListBookingSlotsLeavingOut is ListBookingSlotsFor with a booking, the one being
+// moved, left out of the count.
+func (c *Client) ListBookingSlotsLeavingOut(
+	ctx context.Context, garageID, from, to string, jobIDs []string, excludeBookingID string,
+) (*bookingv1.ListBookingSlotsResponse, error) {
 	q := url.Values{fromParam: {from}, "to": {to}, "jobIds": jobIDs}
+	if excludeBookingID != "" {
+		q.Set("excludeBookingId", excludeBookingID)
+	}
 
 	return call[bookingv1.ListBookingSlotsResponse](ctx, c, http.MethodGet, garagePath(garageID)+"/booking-slots?"+q.Encode(), nil)
 }

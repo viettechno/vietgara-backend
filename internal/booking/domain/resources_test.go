@@ -87,12 +87,12 @@ func TestFreeBays(t *testing.T) {
 	}
 	held := []domain.Held{{ID: "a", StartsAt: at10(10, 0), EndsAt: at10(11, 0), BayID: "lift-1"}}
 
-	free := domain.FreeBays(bays, held, baytype.Lift, at10(10, 0), at10(11, 0))
+	free := domain.FreeBays(bays, held, baytype.Lift, at10(10, 0), at10(11, 0), time.Hour)
 	require.Len(t, free, 1)
 	assert.Equal(t, "lift-2", free[0].ID)
 
-	assert.Len(t, domain.FreeBays(bays, held, baytype.None, at10(10, 0), at10(11, 0)), 2, "none takes every type")
-	assert.Len(t, domain.FreeBays(bays, held, baytype.Lift, at10(11, 0), at10(12, 0)), 2)
+	assert.Len(t, domain.FreeBays(bays, held, baytype.None, at10(10, 0), at10(11, 0), time.Hour), 2, "none takes every type")
+	assert.Len(t, domain.FreeBays(bays, held, baytype.Lift, at10(11, 0), at10(12, 0), time.Hour), 2)
 	assert.Equal(t, 2, domain.BaysOfType(bays, baytype.Lift))
 	assert.Zero(t, domain.BaysOfType(bays, baytype.Wash))
 }
@@ -130,15 +130,35 @@ func TestFreeBaysLeavesBaysToTheBookingsThatNeedOneAndHoldNone(t *testing.T) {
 		{"holds a bay already", []domain.Held{
 			{StartsAt: at10(10, 0), EndsAt: at10(12, 0), BayID: "lift-1", NeedsBay: baytype.Lift},
 		}, 1},
+		{"a lift busy in the first hour, a booking waiting in the second: the other lift is for the new one", []domain.Held{
+			{StartsAt: at10(10, 0), EndsAt: at10(11, 0), BayID: "lift-1"}, waiting(at10(11, 0), at10(12, 0), baytype.Lift),
+		}, 1},
+		{"a lift busy in the first hour, a booking waiting through both: no lift is left for the new one", []domain.Held{
+			{StartsAt: at10(10, 0), EndsAt: at10(11, 0), BayID: "lift-1"}, waiting(at10(10, 0), at10(12, 0), baytype.Lift),
+		}, 0},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			assert.Len(t, domain.FreeBays(bays, tt.held, baytype.Lift, at10(10, 0), at10(12, 0)), tt.want)
+			assert.Len(t, domain.FreeBays(bays, tt.held, baytype.Lift, at10(10, 0), at10(12, 0), 30*time.Minute), tt.want)
 		})
 	}
+}
+
+func TestFreeBaysFirstPassingCandidate(t *testing.T) {
+	t.Parallel()
+
+	bays := []domain.Bay{{ID: "lift-1", Type: baytype.Lift}, {ID: "lift-2", Type: baytype.Lift}}
+	held := []domain.Held{
+		{StartsAt: at10(10, 0), EndsAt: at10(11, 0), BayID: "lift-1"},
+		{StartsAt: at10(11, 0), EndsAt: at10(12, 0), NeedsBay: baytype.Lift},
+	}
+
+	free := domain.FreeBays(bays, held, baytype.Lift, at10(10, 0), at10(12, 0), 30*time.Minute)
+	require.Len(t, free, 1)
+	assert.Equal(t, "lift-2", free[0].ID, "lift-1 is busy from 10:00; lift-2 leaves lift-1 for the waiting booking at 11:00")
 }
 
 func TestBaylessTakenCountsOnlyTheBookingsThatNeedNoBay(t *testing.T) {

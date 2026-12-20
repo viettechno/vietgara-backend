@@ -111,6 +111,37 @@ func TestPostgresRepository_JobCreateAndUpdate(t *testing.T) {
 	})
 }
 
+func TestPostgresRepository_JobNeeds(t *testing.T) {
+	t.Parallel()
+
+	tx := dbtest.New(t).
+		ExpectQuery("FROM jobs WHERE garage_id", dbtest.NewRows(
+			[]any{jobID, 90, "lift"}, []any{"22222222-2222-2222-2222-222222222222", 30, (*string)(nil)}), nil).
+		WithArgs(func(args []any) {
+			require.Equal(t, []any{garageID, []string{jobID}}, args, "a malformed id is not asked for")
+		}).
+		ExpectQuery("FROM jobs WHERE garage_id", nil, errBoom).
+		ExpectQuery("FROM jobs WHERE garage_id", dbtest.NewRows([]any{"x"}).WithScanError(errBoom), nil)
+	ctx := tx.Context(t.Context())
+
+	got, err := newRepo().JobNeeds(ctx, garageID, []string{jobID, "bad"})
+	require.NoError(t, err)
+	assert.Equal(t, []domain.JobNeed{
+		{ID: jobID, DurationMinutes: 90, BayType: baytype.Lift},
+		{ID: "22222222-2222-2222-2222-222222222222", DurationMinutes: 30},
+	}, got)
+
+	none, err := newRepo().JobNeeds(ctx, garageID, []string{"bad"})
+	require.NoError(t, err)
+	assert.Empty(t, none, "no valid id, no query")
+
+	_, err = newRepo().JobNeeds(ctx, garageID, []string{jobID})
+	require.ErrorIs(t, err, errBoom)
+
+	_, err = newRepo().JobNeeds(ctx, garageID, []string{jobID})
+	require.ErrorIs(t, err, errBoom)
+}
+
 func TestPostgresRepository_JobReads(t *testing.T) {
 	t.Parallel()
 

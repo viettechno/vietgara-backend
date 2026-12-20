@@ -447,3 +447,41 @@ func TestTheBookableJobsSayTheirBayType(t *testing.T) {
 	assert.Equal(t, paintBay, got[b.PaintJob])
 	assert.Equal(t, commonv1.BayType_BAY_TYPE_UNSPECIFIED, got[b.JobID], "a job with no bay type needs none")
 }
+
+// Proposed scenario (E2E-BKG-059): a booking is never in the way of its own move.
+// With one lift, a booking of 09:00-11:00 holds it; the slot list does not offer
+// 10:00, unless the list leaves that booking out, and the move to 10:00 is
+// accepted and keeps the lift.
+func TestABookingIsNotInTheWayOfItsOwnMove(t *testing.T) {
+	t.Parallel()
+
+	b := newBays(t, "bkg059")
+	only := b.bay(t, "Lift 1", lift, 1)
+
+	nine := at(workingDay(wholeDay), 9, 0)
+	ten := nine.Add(time.Hour)
+
+	booked := b.mustCreate(t, b.bookingOf(nine, b.LiftJobID))
+	assert.Equal(t, only.GetId(), booked.GetBayId())
+
+	offers := func(exclude string) bool {
+		res, err := b.Owner.API.ListBookingSlotsLeavingOut(t.Context(), b.GarageID, dateOf(nine), next(nine), []string{b.LiftJobID}, exclude)
+		require.NoError(t, err)
+
+		for _, s := range res.GetData() {
+			if s.GetStartsAt().AsTime().Equal(ten) {
+				return s.GetTaken() < s.GetCapacity()
+			}
+		}
+
+		return false
+	}
+
+	assert.False(t, offers(""), "the lift is held by the booking itself")
+	assert.True(t, offers(booked.GetId()), "left out, 10:00 is free")
+
+	moved, err := b.Owner.API.MoveBooking(t.Context(), b.GarageID, booked.GetId(), &bookingv1.MoveBookingRequest{StartsAt: timestamppb.New(ten)})
+	require.NoError(t, err)
+	assert.Equal(t, only.GetId(), moved.GetBayId())
+	assert.True(t, moved.GetStartsAt().AsTime().Equal(ten))
+}

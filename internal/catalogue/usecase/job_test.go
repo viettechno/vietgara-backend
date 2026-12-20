@@ -479,3 +479,20 @@ func TestToAppError_InactiveJob(t *testing.T) {
 	assert.Equal(t, apperror.CodeFailedPrecondition, appErr.Code)
 	assert.Equal(t, usecase.ReasonJobInactive, appErr.Reason)
 }
+
+func TestUseCase_JobNeeds(t *testing.T) {
+	t.Parallel()
+
+	uc, d := newUseCase(t)
+	want := []domain.JobNeed{{ID: jobID, DurationMinutes: 90, BayType: baytype.Lift}}
+	d.Repo.EXPECT().JobNeeds(mock.Anything, garageID, []string{jobID}).Return(want, nil).Once()
+
+	got, err := uc.JobNeeds(t.Context(), garageID, []string{jobID})
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+
+	d.Repo.EXPECT().JobNeeds(mock.Anything, garageID, mock.Anything).Return(nil, errBoom).Once()
+
+	_, err = uc.JobNeeds(t.Context(), garageID, []string{jobID})
+	assertAppError(t, err, apperror.CodeInternal)
+}

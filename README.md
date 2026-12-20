@@ -327,8 +327,10 @@ public page does not. A bay with future bookings cannot be deactivated (or chang
 one call: an omitted `bayId` or `technicianId` keeps the current one, an empty string
 clears it; an empty `bayId` on a booking whose jobs need a bay means any free bay, its
 own while that is free (no change, no `bay_changed`), else the first free one.
-`booking-slots` and the public `slots` take `jobIds` to list the starts
-that fit those jobs. `:confirm`, `:reschedule` and create take `bayId` and
+`booking-slots` and the public `slots` take `jobIds` (at most 10) to list the starts
+that fit those jobs; `booking-slots` also takes `excludeBookingId`, the booking being
+moved, which it leaves out of the count (the public list cannot, so it may hide a
+start that overlaps the customer's own booking, which the reschedule accepts). `:confirm`, `:reschedule` and create take `bayId` and
 `technicianId` too. Converting a booking to a repair order assigns its technician to
 every labor line.
 

@@ -38,6 +38,14 @@ type JobPart struct {
 	PartIsActive bool
 }
 
+// JobNeed is what a booking asks of the garage for a job: how long it takes and
+// the type of bay it needs, read without the rest of the job (Release 14.3).
+type JobNeed struct {
+	ID              string
+	DurationMinutes int
+	BayType         baytype.Type
+}
+
 // Job is one type of work of a garage with its standard labor charge and the
 // parts it usually needs (FR-CAT-05).
 type Job struct {

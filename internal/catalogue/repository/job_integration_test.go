@@ -93,6 +93,18 @@ func TestAJobIsFoundOnlyInItsOwnGarage(t *testing.T) {
 		_, err := repo.FindJob(ctx, other, job.ID)
 		require.ErrorIs(t, err, domain.ErrJobNotFound)
 
+		needs, err := repo.JobNeeds(ctx, other, []string{job.ID})
+		require.NoError(t, err)
+		assert.Empty(t, needs, "the needs of a job of another garage are not read either")
+
+		return nil
+	}))
+
+	require.NoError(t, tx.WithTransaction(t.Context(), platformdb.Scope{UserID: owner, GarageID: garage}, func(ctx context.Context) error {
+		needs, err := repo.JobNeeds(ctx, garage, []string{job.ID, uuid.NewString()})
+		require.NoError(t, err)
+		assert.Equal(t, []domain.JobNeed{{ID: job.ID, DurationMinutes: 90, BayType: baytype.Lift}}, needs)
+
 		return nil
 	}))
 }

@@ -56,15 +56,33 @@ func (uc *UseCase) needOf(ctx context.Context, settings domain.Settings, res res
 		return domain.NeedOf(settings.SlotMinutes, false, nil), nil
 	}
 
-	jobs, err := uc.jobs.Named(ctx, settings.GarageID, jobIDs)
+	needs, err := uc.jobs.Needs(ctx, settings.GarageID, jobIDs)
 	if err != nil {
 		return domain.Need{}, err
 	}
 
-	return needOfJobs(settings, res, jobs), nil
+	return needOfJobs(settings, res, inOrder(jobIDs, needs)), nil
 }
 
-func needOfJobs(settings domain.Settings, res resources, jobs []JobView) domain.Need {
+// inOrder puts the needs in the order of the ids, leaving out an id that has none.
+func inOrder(ids []string, needs []JobNeedView) []JobNeedView {
+	byID := make(map[string]JobNeedView, len(needs))
+	for _, n := range needs {
+		byID[n.ID] = n
+	}
+
+	out := make([]JobNeedView, 0, len(ids))
+
+	for _, id := range ids {
+		if n, ok := byID[id]; ok {
+			out = append(out, n)
+		}
+	}
+
+	return out
+}
+
+func needOfJobs(settings domain.Settings, res resources, jobs []JobNeedView) domain.Need {
 	needs := make([]domain.JobNeed, len(jobs))
 
 	for i, j := range jobs {
@@ -106,30 +124,15 @@ func (uc *UseCase) heldOver(
 		return held, nil
 	}
 
-	jobs, err := uc.jobs.Named(ctx, settings.GarageID, slices.Compact(slices.Sorted(slices.Values(ids))))
+	needs, err := uc.jobs.Needs(ctx, settings.GarageID, slices.Compact(slices.Sorted(slices.Values(ids))))
 	if err != nil {
 		return nil, err
 	}
 
-	byID := make(map[string]JobView, len(jobs))
-	for _, j := range jobs {
-		byID[j.ID] = j
-	}
-
 	for i, h := range held {
-		if h.BayID != "" {
-			continue
+		if h.BayID == "" {
+			held[i].NeedsBay = needOfJobs(settings, res, inOrder(h.JobIDs, needs)).BayType
 		}
-
-		var named []JobView
-
-		for _, id := range h.JobIDs {
-			if j, ok := byID[id]; ok {
-				named = append(named, j)
-			}
-		}
-
-		held[i].NeedsBay = needOfJobs(settings, res, named).BayType
 	}
 
 	return held, nil
@@ -284,7 +287,7 @@ func pickBay(in claimInput, slot domain.Slot, held []domain.Held) (*domain.Bay, 
 		return nil, nil
 	}
 
-	free := domain.FreeBays(in.res.bays, held, in.need.BayType, slot.StartsAt, slot.EndsAt)
+	free := domain.FreeBays(in.res.bays, held, in.need.BayType, slot.StartsAt, slot.EndsAt, slotStep(in.settings))
 	if len(free) == 0 {
 		return nil, errNoFreeBay
 	}
@@ -297,7 +300,8 @@ func pickBay(in claimInput, slot domain.Slot, held []domain.Held) (*domain.Bay, 
 // slot, keeps the bay it has, or none. Otherwise, and for a request that names ""
 // when the jobs need a bay (any free bay), it keeps its own bay while that is
 // active, of the type the jobs need and free, so that a booking is never moved
-// from a bay it can keep.
+// from a bay it can keep. A booking whose jobs need no bay lets its bay go when it
+// moves in time.
 func keptBay(in claimInput, slot domain.Slot, held []domain.Held) (*domain.Bay, bool) {
 	if in.moving == nil {
 		return nil, false
@@ -322,8 +326,15 @@ func keptBay(in claimInput, slot domain.Slot, held []domain.Held) (*domain.Bay, 
 		return nil, false
 	}
 
+	if in.need.BayType == baytype.None {
+		// The jobs need no bay now (the job's type was cleared, or the garage has no
+		// bay of it): a booking that moves in time lets go of the bay it holds, and
+		// counts against the capacity of the slots instead.
+		return nil, false
+	}
+
 	bay := in.res.bay(*in.moving.BayID)
-	if bay == nil || (in.need.BayType != baytype.None && bay.Type != in.need.BayType) {
+	if bay == nil || bay.Type != in.need.BayType {
 		return nil, false
 	}
 
@@ -361,26 +372,13 @@ func namedBay(in claimInput, slot domain.Slot, held []domain.Held) (*domain.Bay,
 }
 
 // pickTechnician chooses the booking's technician over the slot: the one the
-// request names, who must be an active member of the staff and free, else the
+// request names, who must be an active member of the staff (unless it is the one
+// the booking has) and free, else the
 // booking's own when it is free. A busy technician is a *domain.ConflictError,
 // unless a customer moves the booking, which clears them.
 func (uc *UseCase) pickTechnician(ctx context.Context, in claimInput, slot domain.Slot, held []domain.Held) (*string, error) {
 	if in.technicianID != nil && *in.technicianID != "" {
-		id, err := canonicalID("technicianId", *in.technicianID)
-		if err != nil {
-			return nil, err
-		}
-
-		active, err := uc.staff.Active(ctx, in.settings.GarageID, id)
-		if err != nil {
-			return nil, err
-		}
-
-		if !active {
-			return nil, domain.ErrTechnicianNotStaff
-		}
-
-		return freeTechnician(id, slot, held)
+		return uc.namedTechnician(ctx, in, slot, held)
 	}
 
 	if in.technicianID != nil || in.moving == nil || in.moving.TechnicianID == nil {
@@ -393,6 +391,30 @@ func (uc *UseCase) pickTechnician(ctx context.Context, in claimInput, slot domai
 	}
 
 	return id, err
+}
+
+// namedTechnician checks the technician the request names: an active member of the
+// staff, unless it is the one the booking has, and free over the slot. The booking's
+// own technician may have left the staff since: keeping them is not a choice, so
+// only the clash in time is checked.
+func (uc *UseCase) namedTechnician(ctx context.Context, in claimInput, slot domain.Slot, held []domain.Held) (*string, error) {
+	id, err := canonicalID("technicianId", *in.technicianID)
+	if err != nil {
+		return nil, err
+	}
+
+	if in.moving == nil || in.moving.TechnicianID == nil || *in.moving.TechnicianID != id {
+		active, err := uc.staff.Active(ctx, in.settings.GarageID, id)
+		if err != nil {
+			return nil, err
+		}
+
+		if !active {
+			return nil, domain.ErrTechnicianNotStaff
+		}
+	}
+
+	return freeTechnician(id, slot, held)
 }
 
 func freeTechnician(id string, slot domain.Slot, held []domain.Held) (*string, error) {

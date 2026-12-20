@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -88,6 +89,51 @@ func (r *PostgresRepository) insertJobParts(ctx context.Context, j *domain.Job) 
 	}
 
 	return nil
+}
+
+// JobNeeds returns the id, duration and bay type of the garage's live jobs among
+// ids; an id that is malformed, unknown or of another garage is left out.
+func (r *PostgresRepository) JobNeeds(ctx context.Context, garageID string, ids []string) ([]domain.JobNeed, error) {
+	valid := make([]string, 0, len(ids))
+
+	for _, id := range ids {
+		if validID(id) {
+			valid = append(valid, id)
+		}
+	}
+
+	if len(valid) == 0 {
+		return nil, nil
+	}
+
+	rows, err := r.q(ctx).Query(ctx,
+		`SELECT id::text, duration_minutes, bay_type FROM jobs WHERE garage_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL`,
+		garageID, valid)
+	if err != nil {
+		return nil, fmt.Errorf("list job needs: %w", err)
+	}
+	defer rows.Close()
+
+	var out []domain.JobNeed
+
+	for rows.Next() {
+		var (
+			n       domain.JobNeed
+			bayType *string
+		)
+
+		if err := rows.Scan(&n.ID, &n.DurationMinutes, &bayType); err != nil {
+			return nil, fmt.Errorf("scan job need: %w", err)
+		}
+
+		if bayType != nil {
+			n.BayType = baytype.Type(*bayType)
+		}
+
+		out = append(out, n)
+	}
+
+	return out, rows.Err()
 }
 
 // FindJob returns the live job with its suggested parts in order.

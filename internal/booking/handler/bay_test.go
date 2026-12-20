@@ -182,7 +182,7 @@ func TestMoveBookingRPC(t *testing.T) {
 	e.repo.EXPECT().ActiveBays(mock.Anything, garageID, mock.Anything).Unset()
 	e.repo.EXPECT().ActiveBays(mock.Anything, garageID, mock.Anything).
 		Return([]domain.Bay{{ID: bayID, GarageID: garageID, Name: "Lift 1", Type: baytype.Lift, IsActive: true}}, nil)
-	e.jobs.EXPECT().Named(mock.Anything, garageID, mock.Anything).Return(nil, nil)
+	e.jobs.EXPECT().Needs(mock.Anything, garageID, mock.Anything).Return(nil, nil)
 	e.staff.EXPECT().Active(mock.Anything, garageID, techID).Return(true, nil)
 	e.repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 

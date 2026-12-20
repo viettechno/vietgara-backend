@@ -247,6 +247,52 @@ func TestConvertCreatesTheDocumentAndLinksTheBooking(t *testing.T) {
 	}
 }
 
+func TestConvertCarriesTheTechnicianOnlyWhileTheyAreStaff(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		active  bool
+		lookup  error
+		want    string
+		wantErr bool
+	}{
+		"still staff":       {active: true, want: techID},
+		"left the staff":    {active: false, want: ""},
+		"the lookup failed": {lookup: errBoom, wantErr: true},
+	} {
+		b := stored(domain.StatusArrived)
+		b.TechnicianID = new(techID)
+
+		uc, d := newUseCaseStrictEvents(t)
+		d.converting(b, domain.DocumentRepairOrder)
+		d.Staff.EXPECT().Active(mock.Anything, garageID, techID).Return(tc.active, tc.lookup)
+		d.Customers.EXPECT().Vehicle(mock.Anything, garageID, vehicleID).Return(vios(), nil)
+
+		if tc.wantErr {
+			_, err := uc.Convert(caller(t, access.RepairOrderWrite), usecase.ConvertRequest{
+				GarageID: garageID, BookingID: bookingID, ActorID: actorID, Target: domain.DocumentRepairOrder,
+			})
+			requireApp(t, err, apperror.CodeInternal, "")
+
+			continue
+		}
+
+		d.Documents.EXPECT().Create(mock.Anything, mock.MatchedBy(func(r usecase.DocumentRequest) bool {
+			return r.TechnicianID == tc.want
+		})).Return(orderID, nil)
+		d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
+		d.audited(usecase.ActionConverted)
+		d.afterwards()
+		d.Visits.EXPECT().Visits(mock.Anything, garageID, mock.Anything).Return(nil, nil)
+		d.published(t, usecase.EventConverted, actorID)
+
+		_, err := uc.Convert(caller(t, access.RepairOrderWrite), usecase.ConvertRequest{
+			GarageID: garageID, BookingID: bookingID, ActorID: actorID, Target: domain.DocumentRepairOrder,
+		})
+		require.NoError(t, err, name)
+	}
+}
+
 func TestConvertChecksThePermissionOfTheTarget(t *testing.T) {
 	t.Parallel()
 

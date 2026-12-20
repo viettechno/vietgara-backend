@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -40,6 +41,16 @@ func liftJob() usecase.JobView {
 	return usecase.JobView{ID: jobID, Name: "Brakes", DurationMinutes: 120, BayType: baytype.Lift}
 }
 
+// needsOf is what the catalogue says of the jobs: their duration and bay type.
+func needsOf(jobs ...usecase.JobView) []usecase.JobNeedView {
+	out := make([]usecase.JobNeedView, len(jobs))
+	for i, j := range jobs {
+		out[i] = usecase.JobNeedView{ID: j.ID, DurationMinutes: j.DurationMinutes, BayType: j.BayType}
+	}
+
+	return out
+}
+
 // resourceShop is the garage with its bays and the job: bookings hold a lift for
 // two hours.
 func resourceShop(t *testing.T, job usecase.JobView, bays ...domain.Bay) (*usecase.UseCase, *deps) {
@@ -47,7 +58,7 @@ func resourceShop(t *testing.T, job usecase.JobView, bays ...domain.Bay) (*useca
 
 	uc, d := newUseCase(t)
 	d.bays = bays
-	d.Jobs.EXPECT().Named(mock.Anything, garageID, []string{jobID}).Return([]usecase.JobView{job}, nil).Maybe()
+	d.Jobs.EXPECT().Needs(mock.Anything, garageID, []string{jobID}).Return(needsOf(job), nil).Maybe()
 	d.timezone(zoneName)
 	d.settings(shop())
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil).Maybe()
@@ -424,7 +435,7 @@ func TestResourceReadFailures(t *testing.T) {
 		uc, d := newUseCase(t)
 		d.bays = garageBays()
 		d.Jobs.EXPECT().CheckActive(mock.Anything, garageID, mock.Anything).Return(nil)
-		d.Jobs.EXPECT().Named(mock.Anything, garageID, mock.Anything).Return(nil, errBoom)
+		d.Jobs.EXPECT().Needs(mock.Anything, garageID, mock.Anything).Return(nil, errBoom)
 		d.timezone(zoneName)
 		d.settings(shop())
 		d.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
@@ -528,7 +539,7 @@ func TestMoveToAnotherBayAtTheSameStartIsPublished(t *testing.T) {
 
 	uc, d := newUseCaseStrictEvents(t)
 	d.bays = garageBays()
-	d.Jobs.EXPECT().Named(mock.Anything, garageID, mock.Anything).Return([]usecase.JobView{liftJob()}, nil).Maybe()
+	d.Jobs.EXPECT().Needs(mock.Anything, garageID, mock.Anything).Return(needsOf(liftJob()), nil).Maybe()
 	d.timezone(zoneName)
 	d.settings(shop())
 	d.moving(onBay(liftA, ""))
@@ -555,7 +566,7 @@ func TestMoveThatChangesNothingChangesNothing(t *testing.T) {
 	d.bays = garageBays()
 	d.timezone(zoneName)
 	d.settings(shop())
-	d.Jobs.EXPECT().Named(mock.Anything, garageID, mock.Anything).Return([]usecase.JobView{liftJob()}, nil)
+	d.Jobs.EXPECT().Needs(mock.Anything, garageID, mock.Anything).Return(needsOf(liftJob()), nil)
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, mock.Anything).Return(onBay(liftA, ""), nil)
 	d.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
 	d.holding()
@@ -567,6 +578,33 @@ func TestMoveThatChangesNothingChangesNothing(t *testing.T) {
 	got, err := uc.Reschedule(t.Context(), req)
 	require.NoError(t, err)
 	assert.Equal(t, liftA, *got.BayID)
+}
+
+func TestNamingTheTechnicianTheBookingHasDoesNotAskTheStaffAgain(t *testing.T) {
+	t.Parallel()
+
+	// The technician left the staff since: the grid sends the booking's technician
+	// back with the new start, and only the clash in time is checked.
+	uc, d := resourceShop(t, liftJob(), garageBays()...)
+	d.moving(onBay(liftA, techID))
+	d.holding()
+	d.Staff.EXPECT().Active(mock.Anything, mock.Anything, mock.Anything).Return(false, nil).Maybe()
+
+	req := moveTo(at(1, 14, 30))
+	req.TechnicianID = new(techID)
+
+	got, err := uc.Reschedule(t.Context(), req)
+	require.NoError(t, err)
+	assert.Equal(t, techID, *got.TechnicianID)
+	d.Staff.AssertNotCalled(t, "Active", mock.Anything, mock.Anything, mock.Anything)
+
+	// A busy one is still refused.
+	uc, d = resourceShop(t, liftJob(), garageBays()...)
+	d.moving(onBay(liftA, techID))
+	d.holding(domain.Held{ID: otherBook, StartsAt: at(1, 14, 30), EndsAt: at(1, 16, 30), BayID: liftB, TechnicianID: techID})
+
+	_, err = uc.Reschedule(t.Context(), req)
+	requireApp(t, err, apperror.CodeFailedPrecondition, usecase.ReasonTechnicianConflict)
 }
 
 func TestMoveClearsOrChangesTheTechnician(t *testing.T) {
@@ -648,6 +686,34 @@ func TestMoveClearsOrChangesTheTechnician(t *testing.T) {
 		got, err := uc.Reschedule(t.Context(), req)
 		require.NoError(t, err)
 		assert.Nil(t, got.BayID)
+	})
+
+	t.Run("a job that needs no bay lets the bay go when it moves in time", func(t *testing.T) {
+		t.Parallel()
+
+		uc, d := resourceShop(t, usecase.JobView{ID: jobID, DurationMinutes: 60}, garageBays()...)
+		d.moving(onBay(liftA, ""))
+		d.holding()
+
+		got, err := uc.Reschedule(t.Context(), moveTo(at(1, 14, 30)))
+		require.NoError(t, err)
+		assert.Nil(t, got.BayID, "the booking counts against the capacity of the slots now")
+	})
+
+	t.Run("a job that needs no bay keeps its bay when it stays at its start", func(t *testing.T) {
+		t.Parallel()
+
+		uc, d := resourceShop(t, usecase.JobView{ID: jobID, DurationMinutes: 60}, garageBays()...)
+		d.moving(onBay(liftA, ""))
+		d.holding()
+		d.Staff.EXPECT().Active(mock.Anything, garageID, techID).Return(true, nil)
+
+		req := moveTo(at(1, 10, 0))
+		req.TechnicianID = new(techID)
+
+		got, err := uc.Reschedule(t.Context(), req)
+		require.NoError(t, err)
+		assert.Equal(t, liftA, *got.BayID, "a job edited since does not plan the booking again")
 	})
 
 	t.Run("the booking's own technician is busy at the new time", func(t *testing.T) {
@@ -738,7 +804,7 @@ func TestStaffSlotsOfAJobSetCountTheBaysOfItsType(t *testing.T) {
 	uc, d := resourceShop(t, liftJob(), garageBays()...)
 	d.holding(busy(otherBook, liftA, ""), busy(otherBook2, boothID, ""))
 
-	res, err := uc.ListSlots(t.Context(), garageID, "2026-12-03", "2026-12-04", []string{jobID})
+	res, err := uc.ListSlots(t.Context(), garageID, "2026-12-03", "2026-12-04", []string{jobID}, "")
 	require.NoError(t, err)
 
 	byStart := map[string]usecase.SlotView{}
@@ -758,7 +824,7 @@ func TestStaffSlotsOfAJobSetCountTheBaysOfItsType(t *testing.T) {
 		uc, d := resourceShop(t, liftJob(), garageBays()...)
 		d.holding(busy(otherBook, liftA, ""))
 
-		res, err := uc.ListSlots(t.Context(), garageID, "2026-12-03", "2026-12-04", nil)
+		res, err := uc.ListSlots(t.Context(), garageID, "2026-12-03", "2026-12-04", nil, "")
 		require.NoError(t, err)
 		require.NotEmpty(t, res.Slots)
 		assert.Equal(t, 2, res.Slots[0].Capacity, "the capacity per slot of the settings")
@@ -773,7 +839,7 @@ func TestStaffSlotsOfAJobSetCountTheBaysOfItsType(t *testing.T) {
 		d.timezone(zoneName)
 		d.settings(shop())
 
-		_, err := uc.ListSlots(t.Context(), garageID, "2026-12-03", "2026-12-04", []string{"x"})
+		_, err := uc.ListSlots(t.Context(), garageID, "2026-12-03", "2026-12-04", []string{"x"}, "")
 		requireField(t, err, "jobIds")
 	})
 }
@@ -911,4 +977,73 @@ func TestRescheduleLocksTheDayTheBookingMovedToFirstWhenRunAgain(t *testing.T) {
 	require.Len(t, locked, 2)
 	assert.True(t, locked[0].Equal(at(2, 0, 0)), "the earlier day first")
 	assert.True(t, locked[1].Equal(at(4, 0, 0)))
+}
+
+func TestAMoveDoesNotCollideWithTheBookingItself(t *testing.T) {
+	t.Parallel()
+
+	own := domain.Held{ID: bookingID, StartsAt: at(1, 9, 0), EndsAt: at(1, 11, 0), BayID: liftA}
+
+	t.Run("the slot list leaves the booking out when asked", func(t *testing.T) {
+		t.Parallel()
+
+		uc, d := resourceShop(t, liftJob(), garageBays()[0])
+		d.holding(own)
+
+		takenAt := func(exclude string) int {
+			res, err := uc.ListSlots(t.Context(), garageID, "2026-12-03", "2026-12-04", []string{jobID}, exclude)
+			require.NoError(t, err)
+
+			for _, s := range res.Slots {
+				if s.StartsAt.Equal(at(1, 10, 0)) {
+					return s.Taken
+				}
+			}
+
+			require.FailNow(t, "10:00 is not a start")
+
+			return 0
+		}
+
+		assert.Equal(t, 1, takenAt(""), "the only lift is held by the booking from 09:00")
+		assert.Zero(t, takenAt(bookingID), "left out, the lift is free at 10:00")
+	})
+
+	t.Run("a malformed id to leave out is refused", func(t *testing.T) {
+		t.Parallel()
+
+		uc, _ := resourceShop(t, liftJob(), garageBays()[0])
+
+		_, err := uc.ListSlots(t.Context(), garageID, "2026-12-03", "2026-12-04", []string{jobID}, "nope")
+		requireField(t, err, "excludeBookingId")
+	})
+
+	t.Run("a move to an overlapping start on the only lift is accepted", func(t *testing.T) {
+		t.Parallel()
+
+		uc, d := resourceShop(t, liftJob(), garageBays()[0])
+		b := onBay(liftA, "")
+		b.StartsAt, b.EndsAt = at(1, 9, 0), at(1, 11, 0)
+		d.moving(b)
+		d.holding(own)
+
+		got, err := uc.Reschedule(t.Context(), moveTo(at(1, 10, 0)))
+		require.NoError(t, err)
+		assert.Equal(t, liftA, *got.BayID, "the lift is still the booking's own")
+		assert.True(t, got.EndsAt.Equal(at(1, 12, 0)))
+	})
+}
+
+func TestStaffSlotsAtMostTenJobs(t *testing.T) {
+	t.Parallel()
+
+	uc, _ := resourceShop(t, liftJob(), garageBays()...)
+
+	ids := make([]string, 11)
+	for i := range ids {
+		ids[i] = uuid.NewString()
+	}
+
+	_, err := uc.ListSlots(t.Context(), garageID, "2026-12-03", "2026-12-04", ids, "")
+	requireField(t, err, "jobIds")
 }

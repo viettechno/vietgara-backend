@@ -54,7 +54,9 @@ func newPublic(t *testing.T) (*usecase.PublicUseCase, *usecase.UseCase, *publicE
 		Repo: mocks.NewMockBookingRepository(t), Garages: mocks.NewMockBookingGarageReader(t), Customers: mocks.NewMockBookingCustomers(t),
 		Jobs: mocks.NewMockBookingJobs(t), Audit: mocks.NewMockBookingAuditLogger(t), Events: mocks.NewMockBookingEventPublisher(t),
 		Photos: mocks.NewMockBookingPhotos(t), Documents: mocks.NewMockBookingDocumentCreator(t), Visits: mocks.NewMockBookingVisitStatusReader(t),
+		Staff: mocks.NewMockBookingTechnicians(t),
 	}
+	e.readsBays()
 
 	e.Tx.EXPECT().InGarage(mock.Anything, mock.Anything, mock.Anything).
 		RunAndReturn(func(ctx context.Context, _ string, fn func(context.Context) error) error { return fn(ctx) }).Maybe()
@@ -72,7 +74,7 @@ func newPublic(t *testing.T) (*usecase.PublicUseCase, *usecase.UseCase, *publicE
 
 	staff := usecase.New(usecase.Deps{
 		Repo: e.Repo, Garages: e.Garages, Customers: e.Customers, Jobs: e.Jobs, Audit: e.Audit, Events: e.Events, Photos: e.Photos,
-		Owners: e.Owners, Documents: e.Documents, Visits: e.Visits, ManageKey: manageKey, ContactKey: contactKey,
+		Owners: e.Owners, Technicians: e.Staff, Documents: e.Documents, Visits: e.Visits, ManageKey: manageKey, ContactKey: contactKey,
 		Now: func() time.Time { return now },
 	})
 
@@ -135,7 +137,7 @@ func (e *publicEnv) expectLocksAndSlot(taken int) {
 	e.Repo.EXPECT().LockContact(mock.Anything, hashOf("visitor@example.test")).Return(nil)
 	e.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
 	e.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	e.Repo.EXPECT().CountHeld(mock.Anything, garageID, is(at(1, 10, 0)), is(at(1, 11, 0)), is(now), "").Return(taken, nil)
+	e.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, is(at(1, 10, 0)), is(at(1, 11, 0)), is(now), "").Return(held(taken), nil)
 }
 
 func TestPublicCreateHoldsTheSlotAndSendsTheCode(t *testing.T) {
@@ -250,7 +252,7 @@ func TestEveryPageThatCannotTakeBookingsAnswersTheSame(t *testing.T) {
 
 		public, _ = closed(change)
 
-		_, err = public.ListSlots(t.Context(), slug, "2026-12-03", "2026-12-04")
+		_, err = public.ListSlots(t.Context(), slug, "2026-12-03", "2026-12-04", nil)
 		requireApp(t, err, apperror.CodeNotFound, usecase.ReasonPageNotFound)
 
 		public, e := closed(change)
@@ -1012,13 +1014,13 @@ func TestPublicListSlotsShowsFreeStartsOnly(t *testing.T) {
 	e.slugKnown()
 	e.pageOpen(openSettings())
 	e.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	e.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now), "").Return([]usecase.Interval{
+	e.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now), "").Return([]domain.Held{
 		{StartsAt: at(1, 10, 0), EndsAt: at(1, 11, 0)},
 		{StartsAt: at(1, 10, 0), EndsAt: at(1, 11, 0)},
 		{StartsAt: at(1, 9, 0), EndsAt: at(1, 10, 0)},
 	}, nil)
 
-	got, err := public.ListSlots(t.Context(), slug, "2026-12-03", "2026-12-04")
+	got, err := public.ListSlots(t.Context(), slug, "2026-12-03", "2026-12-04", nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, zoneName, got.Timezone)
@@ -1032,7 +1034,7 @@ func TestPublicListSlotsShowsFreeStartsOnly(t *testing.T) {
 	e.slugKnown()
 	e.pageOpen(openSettings())
 
-	_, err = public.ListSlots(t.Context(), slug, "2026-12-03", "2026-12-30")
+	_, err = public.ListSlots(t.Context(), slug, "2026-12-03", "2026-12-30", nil)
 	requireField(t, err, "to")
 
 	public, _, e = newPublic(t)
@@ -1040,7 +1042,7 @@ func TestPublicListSlotsShowsFreeStartsOnly(t *testing.T) {
 	e.pageOpen(openSettings())
 	e.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, errBoom)
 
-	_, err = public.ListSlots(t.Context(), slug, "2026-12-03", "2026-12-04")
+	_, err = public.ListSlots(t.Context(), slug, "2026-12-03", "2026-12-04", nil)
 	requireApp(t, err, apperror.CodeInternal, "")
 }
 
@@ -1121,7 +1123,7 @@ func (e *publicEnv) expectVerifyLocks(b *domain.Booking) {
 // expectVerifyChecks expects the capacity and limits checks, the candidate left
 // out of the count (D18).
 func (e *publicEnv) expectVerifyChecks(b *domain.Booking, atGarage, everywhere int) {
-	e.Repo.EXPECT().CountHeld(mock.Anything, garageID, is(b.StartsAt), is(b.EndsAt), is(now), bookingID).Return(0, nil)
+	e.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, is(b.StartsAt), is(b.EndsAt), is(now), bookingID).Return(nil, nil)
 	e.Repo.EXPECT().CountOpen(mock.Anything, garageID, b.ContactHash, bookingID, is(now)).Return(atGarage, nil)
 
 	if atGarage < domain.MaxOpenPerGarage {
@@ -1300,7 +1302,7 @@ func TestPublicVerify(t *testing.T) {
 		b := pending()
 		e.expectVerifyLocks(b)
 		e.storedCode(0)
-		e.Repo.EXPECT().CountHeld(mock.Anything, garageID, is(b.StartsAt), is(b.EndsAt), is(now), bookingID).Return(2, nil)
+		e.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, is(b.StartsAt), is(b.EndsAt), is(now), bookingID).Return(held(2), nil)
 		e.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
 		e.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(nil, nil)
 
@@ -2020,7 +2022,7 @@ func TestPublicVerifyFailuresAlongTheWay(t *testing.T) {
 		"the places cannot be counted": func(e *publicEnv, b *domain.Booking) {
 			e.expectVerifyLocks(b)
 			e.storedCode(0)
-			e.Repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(0, errBoom)
+			e.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(nil, errBoom)
 		},
 		"the booking cannot be saved": func(e *publicEnv, b *domain.Booking) {
 			e.expectVerifyLocks(b)

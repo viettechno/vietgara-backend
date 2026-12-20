@@ -52,7 +52,7 @@ func (e *publicEnv) movable(settings domain.Settings, first, locked *domain.Book
 // held by others.
 func (e *publicEnv) freeSlot(start time.Time, taken int) {
 	e.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	e.Repo.EXPECT().CountHeld(mock.Anything, garageID, is(start), is(start.Add(time.Hour)), is(now), bookingID).Return(taken, nil)
+	e.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, is(start), is(start.Add(time.Hour)), is(now), bookingID).Return(held(taken), nil)
 }
 
 func TestPublicRescheduleByTheCustomer(t *testing.T) {
@@ -112,7 +112,7 @@ func TestPublicRescheduleByTheCustomer(t *testing.T) {
 
 			assert.Equal(t, map[string]any{
 				"booking_id": bookingID, "garage_id": garageID, "status": string(tc.want), "changed_by": "customer",
-				"previous_starts_at": at(1, 10, 0).UTC().Format(time.RFC3339), "starts_at": start.UTC().Format(time.RFC3339),
+				"bay_changed": false, "technician_changed": false, "previous_starts_at": at(1, 10, 0).UTC().Format(time.RFC3339), "starts_at": start.UTC().Format(time.RFC3339),
 				"ends_at": start.Add(time.Hour).UTC().Format(time.RFC3339),
 			}, event, "no booking.requested is published, and no personal data (D9, D30)")
 		})
@@ -245,7 +245,7 @@ func TestPublicRescheduleRefusals(t *testing.T) {
 		e.Repo.EXPECT().LockContact(mock.Anything, mock.Anything).Return(nil)
 		e.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
 		e.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-		e.Repo.EXPECT().CountHeld(mock.Anything, garageID, is(start), is(start.Add(time.Hour)), is(now), bookingID).Return(2, nil)
+		e.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, is(start), is(start.Add(time.Hour)), is(now), bookingID).Return(held(2), nil)
 		e.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(nil, nil)
 
 		_, err := public.Reschedule(t.Context(), token, start)

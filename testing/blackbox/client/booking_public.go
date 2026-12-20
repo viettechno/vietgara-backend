@@ -144,3 +144,13 @@ func (c *Client) AddBookingPhoto(ctx context.Context, manageToken, contentType s
 
 	return nil
 }
+
+// ListPublicSlotsFor returns the free starts of the local days [from, to) for a
+// booking of the jobs (Release 14.3): the starts where the jobs fit in a bay of
+// the type they need.
+func (c *Client) ListPublicSlotsFor(ctx context.Context, slug, from, to string, jobIDs []string) (*bookingv1.ListPublicSlotsResponse, error) {
+	q := url.Values{fromParam: {from}, "to": {to}, "jobIds": jobIDs}
+
+	return call[bookingv1.ListPublicSlotsResponse](ctx, c, http.MethodGet,
+		"/api/v1/public/booking-pages/"+url.PathEscape(slug)+"/slots?"+q.Encode(), nil)
+}

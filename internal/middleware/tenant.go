@@ -70,33 +70,48 @@ func Garage(
 			observability.SetGarage(ctx, scope.GarageID)
 		}
 
-		var resp any
+		run := func() (any, error) {
+			var resp any
 
-		err := tx.WithTransaction(ctx, scope, func(txCtx context.Context) error {
-			if policy.Platform != "" {
+			err := tx.WithTransaction(ctx, scope, func(txCtx context.Context) error {
+				if policy.Platform != "" {
+					var err error
+
+					txCtx, err = authorizePlatform(txCtx, platform, scope.UserID, policy.Platform)
+					if err != nil {
+						return err
+					}
+				}
+
+				if scope.GarageID != "" {
+					var err error
+
+					txCtx, err = authorizeGarage(txCtx, reader, license, support, scope, policy, info.FullMethod, req)
+					if err != nil {
+						return err
+					}
+				}
+
 				var err error
 
-				txCtx, err = authorizePlatform(txCtx, platform, scope.UserID, policy.Platform)
-				if err != nil {
-					return err
-				}
-			}
+				resp, err = handler(txCtx, req)
 
-			if scope.GarageID != "" {
-				var err error
+				return err
+			})
 
-				txCtx, err = authorizeGarage(txCtx, reader, license, support, scope, policy, info.FullMethod, req)
-				if err != nil {
-					return err
-				}
-			}
+			return resp, err
+		}
 
-			var err error
+		// A request of an RPC that opted in, and that asks for it or lost a deadlock,
+		// is run again in a new transaction, once: the first was rolled back, and
+		// what such a handler does is done in the transaction.
+		resp, err := run()
+		if err != nil && policy.RetryTransaction && platformdb.Retryable(err) {
+			slog.WarnContext(ctx, "request run again", "method", info.FullMethod, "error", err)
 
-			resp, err = handler(txCtx, req)
+			resp, err = run()
+		}
 
-			return err
-		})
 		if err != nil {
 			return nil, apperror.ToGRPCError(err)
 		}

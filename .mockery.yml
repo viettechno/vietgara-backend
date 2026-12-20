@@ -737,6 +737,11 @@ packages:
           filename: "booking_usecase_owners.go"
           dir: "./internal/mocks"
           structname: "MockBookingOwners"
+      Technicians:
+        config:
+          filename: "booking_usecase_technicians.go"
+          dir: "./internal/mocks"
+          structname: "MockBookingTechnicians"
       DocumentCreator:
         config:
           filename: "booking_usecase_document_creator.go"

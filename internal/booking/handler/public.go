@@ -83,7 +83,7 @@ func (s *PublicServer) GetPublicBookingPage(ctx context.Context, req *bookingv1.
 // ListPublicSlots returns the free starts of a range of days.
 func (s *PublicServer) ListPublicSlots(ctx context.Context, req *bookingv1.ListPublicSlotsRequest) (*bookingv1.ListPublicSlotsResponse, error) {
 	return publicRun(func() (*bookingv1.ListPublicSlotsResponse, error) {
-		res, err := s.uc.ListSlots(ctx, req.GetSlug(), req.GetFrom(), req.GetTo())
+		res, err := s.uc.ListSlots(ctx, req.GetSlug(), req.GetFrom(), req.GetTo(), req.GetJobIds())
 		if err != nil {
 			return nil, err
 		}

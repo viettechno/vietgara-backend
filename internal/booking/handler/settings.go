@@ -107,6 +107,8 @@ func (s *SettingsServer) UpdateBookingSettings(ctx context.Context, req *booking
 }
 
 // ListBlockedPeriods lists the garage's holidays and closures.
+//
+//nolint:dupl // one list RPC per resource, each with its own request and response types
 func (s *SettingsServer) ListBlockedPeriods(ctx context.Context, req *bookingv1.ListBlockedPeriodsRequest) (*bookingv1.ListBlockedPeriodsResponse, error) {
 	return run(ctx, func(string) (*bookingv1.ListBlockedPeriodsResponse, error) {
 		periods, err := s.uc.ListBlockedPeriods(ctx, req.GetGarageId(), req.GetIncludePast())

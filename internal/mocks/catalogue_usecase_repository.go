@@ -1176,6 +1176,80 @@ func (_c *MockCatalogueRepository_FindUnit_Call) RunAndReturn(run func(ctx conte
 	return _c
 }
 
+// JobNeeds provides a mock function for the type MockCatalogueRepository
+func (_mock *MockCatalogueRepository) JobNeeds(ctx context.Context, garageID string, ids []string) ([]domain.JobNeed, error) {
+	ret := _mock.Called(ctx, garageID, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for JobNeeds")
+	}
+
+	var r0 []domain.JobNeed
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) ([]domain.JobNeed, error)); ok {
+		return returnFunc(ctx, garageID, ids)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) []domain.JobNeed); ok {
+		r0 = returnFunc(ctx, garageID, ids)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.JobNeed)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []string) error); ok {
+		r1 = returnFunc(ctx, garageID, ids)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockCatalogueRepository_JobNeeds_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'JobNeeds'
+type MockCatalogueRepository_JobNeeds_Call struct {
+	*mock.Call
+}
+
+// JobNeeds is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - ids []string
+func (_e *MockCatalogueRepository_Expecter) JobNeeds(ctx any, garageID any, ids any) *MockCatalogueRepository_JobNeeds_Call {
+	return &MockCatalogueRepository_JobNeeds_Call{Call: _e.mock.On("JobNeeds", ctx, garageID, ids)}
+}
+
+func (_c *MockCatalogueRepository_JobNeeds_Call) Run(run func(ctx context.Context, garageID string, ids []string)) *MockCatalogueRepository_JobNeeds_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		if args[2] != nil {
+			arg2 = args[2].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockCatalogueRepository_JobNeeds_Call) Return(jobNeeds []domain.JobNeed, err error) *MockCatalogueRepository_JobNeeds_Call {
+	_c.Call.Return(jobNeeds, err)
+	return _c
+}
+
+func (_c *MockCatalogueRepository_JobNeeds_Call) RunAndReturn(run func(ctx context.Context, garageID string, ids []string) ([]domain.JobNeed, error)) *MockCatalogueRepository_JobNeeds_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListCategories provides a mock function for the type MockCatalogueRepository
 func (_mock *MockCatalogueRepository) ListCategories(ctx context.Context, garageID string, includeInactive bool) ([]*domain.Category, error) {
 	ret := _mock.Called(ctx, garageID, includeInactive)

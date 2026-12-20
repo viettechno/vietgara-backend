@@ -29,10 +29,13 @@ const (
 	ActionRescheduled     = "booking.rescheduled"
 	ActionCancelled       = "booking.cancelled"
 	ActionConverted       = "booking.converted"
+	ActionBayCreated      = "booking.bay_created"
+	ActionBayUpdated      = "booking.bay_updated"
 
 	entitySettings = "booking_settings"
 	entityBlocked  = "booking_blocked_period"
 	entityBooking  = "booking"
+	entityBay      = "booking_bay"
 )
 
 // Deps are the dependencies of UseCase.
@@ -45,6 +48,8 @@ type Deps struct {
 	Events    EventPublisher
 	Photos    Photos
 	Owners    Owners
+	// Technicians says who can be a booking's technician (Release 14.3).
+	Technicians Technicians
 	// Documents creates the quote or repair order of a conversion, and Visits
 	// reads their progress (Release 14.2).
 	Documents DocumentCreator
@@ -68,6 +73,7 @@ type UseCase struct {
 	events     EventPublisher
 	photos     Photos
 	owners     Owners
+	staff      Technicians
 	documents  DocumentCreator
 	visits     VisitStatusReader
 	manageKey  []byte
@@ -84,7 +90,7 @@ func New(d Deps) *UseCase {
 
 	return &UseCase{
 		repo: d.Repo, garages: d.Garages, customers: d.Customers, jobs: d.Jobs, audit: d.Audit, events: d.Events,
-		photos: d.Photos, owners: d.Owners, documents: d.Documents, visits: d.Visits, manageKey: d.ManageKey,
+		photos: d.Photos, owners: d.Owners, staff: d.Technicians, documents: d.Documents, visits: d.Visits, manageKey: d.ManageKey,
 		contactKey: d.ContactKey, now: now,
 	}
 }

@@ -116,6 +116,10 @@ type Repository interface {
 	// FindJob returns the live job with its suggested parts (ids, amounts and
 	// units only), or domain.ErrJobNotFound.
 	FindJob(ctx context.Context, garageID, jobID string) (*domain.Job, error)
+	// JobNeeds returns the id, duration and bay type of the garage's live jobs
+	// among ids, in one query; an id that is no live job of the garage is left
+	// out. The order is not defined.
+	JobNeeds(ctx context.Context, garageID string, ids []string) ([]domain.JobNeed, error)
 	// UpdateJob persists the job's fields and, when replaceParts is true, its
 	// suggested parts.
 	UpdateJob(ctx context.Context, j *domain.Job, replaceParts bool) error

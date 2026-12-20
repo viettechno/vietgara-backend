@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/viettechno/vietgara-backend/internal/catalogue/domain"
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
 	"github.com/viettechno/vietgara-backend/pkg/lifecycle"
 )
 
@@ -25,8 +26,11 @@ type JobFields struct {
 	Category        *string
 	LaborPrice      *int64
 	DurationMinutes *int
-	Parts           *[]JobPartInput
-	IsActive        *bool
+	// BayType sets the type of bay the job needs; the pointer to baytype.None
+	// clears it.
+	BayType  *baytype.Type
+	Parts    *[]JobPartInput
+	IsActive *bool
 }
 
 // CreateJobRequest is the input for UseCase.CreateJob.
@@ -110,6 +114,18 @@ func (uc *UseCase) GetJob(ctx context.Context, garageID, jobID string) (*domain.
 	}
 
 	return job, nil
+}
+
+// JobNeeds returns what a booking asks of the garage for each of the live jobs
+// among ids (their duration and bay type), in one read; an id that is no live job
+// of the garage is left out.
+func (uc *UseCase) JobNeeds(ctx context.Context, garageID string, ids []string) ([]domain.JobNeed, error) {
+	needs, err := uc.repo.JobNeeds(ctx, garageID, ids)
+	if err != nil {
+		return nil, toAppError("read job needs", err)
+	}
+
+	return needs, nil
 }
 
 // ListJobs returns one page of the garage's jobs.
@@ -225,6 +241,14 @@ func applyJobScalars(job *domain.Job, f JobFields) error {
 		}
 
 		job.DurationMinutes = *f.DurationMinutes
+	}
+
+	if f.BayType != nil {
+		if *f.BayType != baytype.None && !f.BayType.IsValid() {
+			return domain.ErrInvalidBayType
+		}
+
+		job.BayType = *f.BayType
 	}
 
 	return nil

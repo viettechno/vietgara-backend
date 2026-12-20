@@ -10,12 +10,13 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/catalogue/domain"
 	"github.com/viettechno/vietgara-backend/internal/catalogue/usecase"
 	"github.com/viettechno/vietgara-backend/internal/platform/db/dbtest"
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
 )
 
 const jobID = "66666666-6666-6666-6666-666666666666"
 
 func jobRow() []any {
-	return []any{jobID, garageID, "Oil change", "Maintenance", int64(200_000), 45, true, nil, nil, now, now}
+	return []any{jobID, garageID, "Oil change", "Maintenance", int64(200_000), 45, true, new("lift"), nil, nil, now, now}
 }
 
 func jobPartRow() []any {
@@ -43,6 +44,25 @@ func TestPostgresRepository_JobCreateAndUpdate(t *testing.T) {
 		job := newJob()
 		require.NoError(t, newRepo().CreateJob(tx.Context(t.Context()), job))
 		assert.Equal(t, now, job.CreatedAt)
+	})
+
+	t.Run("the bay type is stored, none as NULL", func(t *testing.T) {
+		t.Parallel()
+
+		for bayType, want := range map[baytype.Type]any{baytype.None: (*string)(nil), baytype.Lift: new("lift")} {
+			job := newJob()
+			job.Parts, job.BayType = nil, bayType
+
+			tx := dbtest.New(t).ExpectQueryRow("INSERT INTO jobs", dbtest.Row(now, now)).WithArgs(func(args []any) {
+				assert.Equal(t, want, args[7], "bay_type")
+			})
+			require.NoError(t, newRepo().CreateJob(tx.Context(t.Context()), job))
+
+			tx = dbtest.New(t).ExpectQueryRow("UPDATE jobs SET", dbtest.Row(now)).WithArgs(func(args []any) {
+				assert.Equal(t, want, args[7], "bay_type")
+			})
+			require.NoError(t, newRepo().UpdateJob(tx.Context(t.Context()), job, false))
+		}
 	})
 
 	t.Run("create failures", func(t *testing.T) {
@@ -89,6 +109,37 @@ func TestPostgresRepository_JobCreateAndUpdate(t *testing.T) {
 		require.ErrorIs(t, newRepo().UpdateJob(ctx, newJob(), true), domain.ErrJobNameTaken)
 		require.ErrorIs(t, newRepo().UpdateJob(ctx, newJob(), true), errBoom)
 	})
+}
+
+func TestPostgresRepository_JobNeeds(t *testing.T) {
+	t.Parallel()
+
+	tx := dbtest.New(t).
+		ExpectQuery("FROM jobs WHERE garage_id", dbtest.NewRows(
+			[]any{jobID, 90, "lift"}, []any{"22222222-2222-2222-2222-222222222222", 30, (*string)(nil)}), nil).
+		WithArgs(func(args []any) {
+			require.Equal(t, []any{garageID, []string{jobID}}, args, "a malformed id is not asked for")
+		}).
+		ExpectQuery("FROM jobs WHERE garage_id", nil, errBoom).
+		ExpectQuery("FROM jobs WHERE garage_id", dbtest.NewRows([]any{"x"}).WithScanError(errBoom), nil)
+	ctx := tx.Context(t.Context())
+
+	got, err := newRepo().JobNeeds(ctx, garageID, []string{jobID, "bad"})
+	require.NoError(t, err)
+	assert.Equal(t, []domain.JobNeed{
+		{ID: jobID, DurationMinutes: 90, BayType: baytype.Lift},
+		{ID: "22222222-2222-2222-2222-222222222222", DurationMinutes: 30},
+	}, got)
+
+	none, err := newRepo().JobNeeds(ctx, garageID, []string{"bad"})
+	require.NoError(t, err)
+	assert.Empty(t, none, "no valid id, no query")
+
+	_, err = newRepo().JobNeeds(ctx, garageID, []string{jobID})
+	require.ErrorIs(t, err, errBoom)
+
+	_, err = newRepo().JobNeeds(ctx, garageID, []string{jobID})
+	require.ErrorIs(t, err, errBoom)
 }
 
 func TestPostgresRepository_JobReads(t *testing.T) {

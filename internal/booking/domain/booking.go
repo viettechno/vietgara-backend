@@ -115,8 +115,12 @@ type Booking struct {
 	// customer typed, which was not attached to the booking's own customer: staff
 	// decide (Release 14.1, D7, D35).
 	PhoneConflictCustomerID *string
-	CreatedAt               time.Time
-	UpdatedAt               time.Time
+	// BayID is the bay the booking holds over its interval, and TechnicianID the
+	// staff member who does the work (Release 14.3); either may be nil.
+	BayID        *string
+	TechnicianID *string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // ReminderChannel is how the contact receives notices: by e-mail when it has an

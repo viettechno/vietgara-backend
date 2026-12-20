@@ -181,7 +181,7 @@ func (p *PublicUseCase) GetPage(ctx context.Context, slug string) (*PageResult, 
 			return err
 		}
 
-		jobs, err := p.uc.bookableJobs(ctx, garageID, settings)
+		jobs, err := p.uc.bookableJobs(ctx, garageID, settings, false)
 		if err != nil {
 			return err
 		}
@@ -205,8 +205,10 @@ type PublicSlotsResult struct {
 
 // ListSlots returns the free starts in the local days [from, to), at most 14: no
 // counts and no names (FR-BKG-08), after the lead time and within the maximum
-// advance (D11).
-func (p *PublicUseCase) ListSlots(ctx context.Context, slug, from, to string) (*PublicSlotsResult, error) {
+// advance (D11). With the jobs the customer chose, and while the garage has bays,
+// a start is free only when the whole duration of the jobs fits and a bay of the
+// type they need is free (Release 14.3); without jobs every start is one slot.
+func (p *PublicUseCase) ListSlots(ctx context.Context, slug, from, to string, jobIDs []string) (*PublicSlotsResult, error) {
 	garageID, err := p.resolveSlug(ctx, slug)
 	if err != nil {
 		return nil, toAppError("list public slots", err)
@@ -227,7 +229,12 @@ func (p *PublicUseCase) ListSlots(ctx context.Context, slug, from, to string) (*
 			return err
 		}
 
-		slots, err := p.uc.slotsWithTaken(ctx, settings, loc, first, end, "", true)
+		q, err := p.uc.slotsQueryFor(ctx, settings, loc, first, end, jobIDs, true)
+		if err != nil {
+			return err
+		}
+
+		slots, err := p.uc.slotsWithTaken(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -235,7 +242,7 @@ func (p *PublicUseCase) ListSlots(ctx context.Context, slug, from, to string) (*
 		out.Timezone = loc.String()
 
 		for _, s := range slots {
-			if s.Taken < settings.CapacityPerSlot {
+			if s.Free() {
 				out.Starts = append(out.Starts, s.StartsAt.UTC())
 			}
 		}
@@ -398,7 +405,7 @@ func (p *PublicUseCase) hold(ctx context.Context, garageID string, startsAt time
 
 	hash := domain.ContactHash(p.contactKey, in.email)
 
-	slot, err := p.lockAndClaim(ctx, settings, hash, startsAt.UTC())
+	placed, err := p.lockAndClaim(ctx, settings, hash, startsAt.UTC(), in.jobIDs)
 	if err != nil {
 		return CreateResult{}, pendingCode{}, err
 	}
@@ -408,7 +415,8 @@ func (p *PublicUseCase) hold(ctx context.Context, garageID string, startsAt time
 		return CreateResult{}, pendingCode{}, err
 	}
 
-	b := domain.NewPublicBooking(uuid.NewString(), garageID, slot.StartsAt, slot.EndsAt, p.uc.now())
+	b := domain.NewPublicBooking(uuid.NewString(), garageID, placed.slot.StartsAt, placed.slot.EndsAt, p.uc.now())
+	b.BayID = placed.bayID
 	b.ContactName, b.ContactEmail, b.ContactHash = in.name, &in.email, hash
 	b.VehiclePlate, b.JobIDs, b.Description, b.Locale = in.plate, in.jobIDs, in.description, in.locale
 
@@ -433,22 +441,35 @@ func (p *PublicUseCase) hold(ctx context.Context, garageID string, startsAt time
 }
 
 // lockAndClaim takes the locks in their order, the contact's and then the garage
-// and day's (LLD 12.4), and claims the customer's slot at start.
-func (p *PublicUseCase) lockAndClaim(ctx context.Context, settings domain.Settings, hash []byte, start time.Time) (domain.Slot, error) {
+// and day's (LLD 12.4), and claims the customer's slot at start for the jobs: the
+// first free bay of the type they need is the booking's (Release 14.3).
+func (p *PublicUseCase) lockAndClaim(
+	ctx context.Context, settings domain.Settings, hash []byte, start time.Time, jobIDs []string,
+) (claimed, error) {
 	loc, err := p.uc.location(ctx, settings.GarageID)
 	if err != nil {
-		return domain.Slot{}, err
+		return claimed{}, err
 	}
 
 	if err := p.uc.repo.LockContact(ctx, hash); err != nil {
-		return domain.Slot{}, err
+		return claimed{}, err
 	}
 
 	if err := p.uc.repo.LockDay(ctx, settings.GarageID, domain.LocalDay(start, loc)); err != nil {
-		return domain.Slot{}, err
+		return claimed{}, err
 	}
 
-	return p.uc.claimSlot(ctx, settings, loc, start, "", false, true)
+	res, err := p.uc.resourcesOf(ctx, settings.GarageID, true)
+	if err != nil {
+		return claimed{}, err
+	}
+
+	need, err := p.uc.needOf(ctx, settings, res, jobIDs)
+	if err != nil {
+		return claimed{}, err
+	}
+
+	return p.uc.claim(ctx, claimInput{settings: settings, loc: loc, res: res, need: need, start: start, customer: true})
 }
 
 // checkJobs refuses a job that is not an active job of the garage as a bad
@@ -945,27 +966,38 @@ func (p *PublicUseCase) lockPending(ctx context.Context, garageID, bookingID str
 }
 
 // checkVerifiable checks the code, that the slot still has a place for the
-// booking (the others are counted, not the booking itself) and the per-contact
-// limits, which is the authoritative check, with the booking left out of the
-// count (D18).
+// booking (the others are counted, not the booking itself: its bay is checked
+// again, and another free bay of the type is taken if it is not free) and the
+// per-contact limits, which is the authoritative check, with the booking left out
+// of the count (D18).
 func (p *PublicUseCase) checkVerifiable(ctx context.Context, settings domain.Settings, b *domain.Booking, code string) error {
 	if err := p.checkCode(ctx, b.ID, code); err != nil {
 		return err
 	}
 
-	taken, err := p.uc.repo.CountHeld(ctx, b.GarageID, b.StartsAt, b.EndsAt, p.uc.now(), b.ID)
+	loc, err := p.uc.location(ctx, b.GarageID)
 	if err != nil {
 		return err
 	}
 
-	if taken >= settings.CapacityPerSlot {
-		loc, err := p.uc.location(ctx, b.GarageID)
-		if err != nil {
-			return err
-		}
-
-		return p.uc.slotFull(ctx, settings, loc, b.StartsAt, b.ID, true)
+	res, err := p.uc.resourcesOf(ctx, b.GarageID, true)
+	if err != nil {
+		return err
 	}
+
+	need, err := p.uc.needOf(ctx, settings, res, b.JobIDs)
+	if err != nil {
+		return err
+	}
+
+	placed, err := p.uc.claim(ctx, claimInput{
+		settings: settings, loc: loc, res: res, need: need, start: b.StartsAt, moving: b, customer: true,
+	})
+	if err != nil {
+		return err
+	}
+
+	placed.place(b)
 
 	return p.checkLimits(ctx, b.GarageID, b.ContactHash, b.ID)
 }

@@ -3,6 +3,8 @@ package domain
 import (
 	"errors"
 	"time"
+
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
 )
 
 // Limits of the job catalogue (FR-CAT-05).
@@ -36,6 +38,14 @@ type JobPart struct {
 	PartIsActive bool
 }
 
+// JobNeed is what a booking asks of the garage for a job: how long it takes and
+// the type of bay it needs, read without the rest of the job (Release 14.3).
+type JobNeed struct {
+	ID              string
+	DurationMinutes int
+	BayType         baytype.Type
+}
+
 // Job is one type of work of a garage with its standard labor charge and the
 // parts it usually needs (FR-CAT-05).
 type Job struct {
@@ -46,12 +56,15 @@ type Job struct {
 	Category        string
 	LaborPrice      int64
 	DurationMinutes int
-	Parts           []JobPart
-	IsActive        bool
-	CreatedBy       *string
-	UpdatedBy       *string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// BayType is the type of bay the job needs (Release 14.3, R1), baytype.None
+	// when it needs none. The Booking module reads it to hold a bay.
+	BayType   baytype.Type
+	Parts     []JobPart
+	IsActive  bool
+	CreatedBy *string
+	UpdatedBy *string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Sentinel errors for the job catalogue.
@@ -61,6 +74,7 @@ var (
 	ErrJobNameTaken      = errors.New("another job already has this name")
 	ErrInvalidLaborPrice = errors.New("labor price must not be negative")
 	ErrInvalidDuration   = errors.New("duration must not be negative")
+	ErrInvalidBayType    = errors.New("bay type is lift, alignment, wash, paint_booth or inspection")
 	ErrTooManyJobParts   = errors.New("a job suggests at most 30 parts")
 	ErrDuplicateJobPart  = errors.New("a part can be suggested only once in a job")
 	// ErrJobPartUnit is returned for a suggested unit that is not a packaging

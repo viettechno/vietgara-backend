@@ -490,7 +490,7 @@ func TestThePublicFlowEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 
 	// The slot list for the day shows the held place as taken: capacity 5 with one hold.
-	slots, err := p.public.ListSlots(t.Context(), "qa-gara", inDays(2).Format("2006-01-02"), inDays(3).Format("2006-01-02"))
+	slots, err := p.public.ListSlots(t.Context(), "qa-gara", inDays(2).Format("2006-01-02"), inDays(3).Format("2006-01-02"), nil)
 	require.NoError(t, err)
 	assert.Len(t, slots.Starts, 4, "08:00, 09:00, 10:00 and 11:00 all still have places: no counts leak")
 

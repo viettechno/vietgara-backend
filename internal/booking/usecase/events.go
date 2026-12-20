@@ -55,6 +55,10 @@ type rescheduledPayload struct {
 	StartsAt         time.Time `json:"starts_at"`
 	EndsAt           time.Time `json:"ends_at"`
 	ChangedBy        string    `json:"changed_by"`
+	// BayChanged and TechnicianChanged say that the move changed the booking's bay
+	// or technician (Release 14.3). The payload carries no ids of people.
+	BayChanged        bool `json:"bay_changed"`
+	TechnicianChanged bool `json:"technician_changed"`
 }
 
 type cancelledPayload struct {
@@ -116,11 +120,15 @@ func (uc *UseCase) publish(ctx context.Context, eventType, userID, origin string
 }
 
 // publishRescheduled writes booking.rescheduled: previous is the start before
-// the move and changedBy is domain.ByCustomer or domain.ByStaff.
-func (uc *UseCase) publishRescheduled(ctx context.Context, userID, changedBy string, previous time.Time, b *domain.Booking) error {
+// the move, changedBy is domain.ByCustomer or domain.ByStaff, and changes says
+// whether the bay or the technician changed with it.
+func (uc *UseCase) publishRescheduled(
+	ctx context.Context, userID, changedBy string, previous time.Time, b *domain.Booking, changes resourceChanges,
+) error {
 	return uc.emit(ctx, EventRescheduled, b.GarageID, userID, rescheduledPayload{
 		BookingID: b.ID, GarageID: b.GarageID, Status: string(b.Status), PreviousStartsAt: previous.UTC(),
 		StartsAt: b.StartsAt.UTC(), EndsAt: b.EndsAt.UTC(), ChangedBy: changedBy,
+		BayChanged: changes.bay, TechnicianChanged: changes.technician,
 	})
 }
 

@@ -224,6 +224,7 @@ var featureRPCs = map[feature.Feature][]string{
 		"/vietgara.reporting.v1.ReportingService/*",
 	},
 	feature.Booking: {
+		"/vietgara.booking.v1.BayService/*",
 		"/vietgara.booking.v1.BookingService/*",
 		"/vietgara.booking.v1.BookingSettingsService/*",
 	},

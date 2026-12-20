@@ -56,7 +56,7 @@ func (d *deps) lockedDay(offset int) {
 // slotWithTaken expects the check of the 10:00 slot tomorrow, with n places taken.
 func (d *deps) slotWithTaken(n int) {
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, is(at(1, 0, 0)), is(at(2, 0, 0))).Return(nil, nil).Once()
-	d.Repo.EXPECT().CountHeld(mock.Anything, garageID, is(at(1, 10, 0)), is(at(1, 11, 0)), is(now), "").Return(n, nil).Once()
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, is(at(1, 10, 0)), is(at(1, 11, 0)), is(now), "").Return(held(n), nil).Once()
 }
 
 func TestCreateWithACustomerAndVehicle(t *testing.T) {
@@ -155,7 +155,7 @@ func TestCreateFullSlotListsTheNextFreeStarts(t *testing.T) {
 	d.slotWithTaken(2)
 	// The refusal looks for the next free starts from that day on.
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, is(at(1, 0, 0)), is(at(15, 0, 0))).Return(nil, nil)
-	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now), "").Return([]usecase.Interval{
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now), "").Return([]domain.Held{
 		{StartsAt: at(1, 10, 0), EndsAt: at(1, 11, 0)}, {StartsAt: at(1, 10, 0), EndsAt: at(1, 11, 0)}, // the full slot
 		{StartsAt: at(1, 11, 0), EndsAt: at(1, 12, 0)}, {StartsAt: at(1, 11, 0), EndsAt: at(1, 12, 0)}, // the next one is full too
 	}, nil)
@@ -433,7 +433,7 @@ func TestCreateRefusesWhatTheCatalogueAndTheStoreRefuse(t *testing.T) {
 	d.beforeLock()
 	d.lockedDay(1)
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	d.Repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, "").Return(0, errBoom)
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, "").Return(nil, errBoom)
 
 	_, err = uc.Create(t.Context(), createRequest())
 	requireApp(t, err, apperror.CodeInternal, "")
@@ -480,7 +480,7 @@ func TestTransitions(t *testing.T) {
 		do     action
 	}{
 		"confirm": {domain.StatusRequested, domain.StatusConfirmed, usecase.ActionConfirmed, func(uc *usecase.UseCase) (usecase.BookingView, error) {
-			return uc.Confirm(t.Context(), garageID, bookingID, actorID)
+			return uc.Confirm(t.Context(), usecase.ConfirmRequest{GarageID: garageID, BookingID: bookingID, ActorID: actorID})
 		}},
 		"reject": {domain.StatusRequested, domain.StatusRejected, usecase.ActionRejected, func(uc *usecase.UseCase) (usecase.BookingView, error) {
 			return uc.Reject(t.Context(), garageID, bookingID, actorID, " No technician ")
@@ -547,12 +547,12 @@ func TestTransitionRefusals(t *testing.T) {
 	assert.Contains(t, appErr.Message, "rejected")
 
 	uc, _ = newUseCase(t)
-	_, err = uc.Confirm(t.Context(), garageID, "not-an-id", actorID)
+	_, err = uc.Confirm(t.Context(), usecase.ConfirmRequest{GarageID: garageID, BookingID: "not-an-id", ActorID: actorID})
 	requireApp(t, err, apperror.CodeNotFound, "")
 
 	uc, d = newUseCase(t)
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(nil, domain.ErrBookingNotFound)
-	_, err = uc.Confirm(t.Context(), garageID, bookingID, actorID)
+	_, err = uc.Confirm(t.Context(), usecase.ConfirmRequest{GarageID: garageID, BookingID: bookingID, ActorID: actorID})
 	requireApp(t, err, apperror.CodeNotFound, "")
 
 	uc, _ = newUseCase(t)
@@ -568,7 +568,7 @@ func TestTransitionRefusals(t *testing.T) {
 	d.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(an(), nil)
 	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(errBoom)
 
-	_, err = uc.Confirm(t.Context(), garageID, bookingID, actorID)
+	_, err = uc.Confirm(t.Context(), usecase.ConfirmRequest{GarageID: garageID, BookingID: bookingID, ActorID: actorID})
 	requireApp(t, err, apperror.CodeInternal, "")
 
 	uc, d = newUseCase(t)
@@ -577,7 +577,7 @@ func TestTransitionRefusals(t *testing.T) {
 	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 	d.Audit.EXPECT().Record(mock.Anything, mock.Anything).Return(errBoom)
 
-	_, err = uc.Confirm(t.Context(), garageID, bookingID, actorID)
+	_, err = uc.Confirm(t.Context(), usecase.ConfirmRequest{GarageID: garageID, BookingID: bookingID, ActorID: actorID})
 	requireApp(t, err, apperror.CodeInternal, "")
 
 	uc, d = newUseCase(t)
@@ -586,7 +586,7 @@ func TestTransitionRefusals(t *testing.T) {
 	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 	d.audited(usecase.ActionConfirmed)
 	d.Garages.EXPECT().Timezone(mock.Anything, garageID).Return("", errBoom)
-	_, err = uc.Confirm(t.Context(), garageID, bookingID, actorID)
+	_, err = uc.Confirm(t.Context(), usecase.ConfirmRequest{GarageID: garageID, BookingID: bookingID, ActorID: actorID})
 	requireApp(t, err, apperror.CodeInternal, "")
 
 	uc, d = newUseCase(t)
@@ -596,7 +596,7 @@ func TestTransitionRefusals(t *testing.T) {
 	d.audited(usecase.ActionConfirmed)
 	d.timezone(zoneName)
 	d.Repo.EXPECT().GetSettings(mock.Anything, garageID).Return(domain.Settings{}, errBoom)
-	_, err = uc.Confirm(t.Context(), garageID, bookingID, actorID)
+	_, err = uc.Confirm(t.Context(), usecase.ConfirmRequest{GarageID: garageID, BookingID: bookingID, ActorID: actorID})
 	requireApp(t, err, apperror.CodeInternal, "")
 }
 
@@ -618,7 +618,7 @@ func TestRescheduleToAnotherDayLocksBothDaysInOrder(t *testing.T) {
 		func(_ context.Context, _ string, day time.Time) error { order = append(order, day); return nil })
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(domain.StatusConfirmed), nil)
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, is(at(2, 0, 0)), is(at(3, 0, 0))).Return(nil, nil)
-	d.Repo.EXPECT().CountHeld(mock.Anything, garageID, is(at(2, 14, 30)), is(at(2, 15, 30)), is(now), bookingID).Return(1, nil)
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, is(at(2, 14, 30)), is(at(2, 15, 30)), is(now), bookingID).Return(held(1), nil)
 	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.MatchedBy(func(b *domain.Booking) bool {
 		return b.Status == domain.StatusConfirmed && b.StartsAt.Equal(at(2, 14, 30)) && b.RescheduledAt != nil && b.ReminderSentAt == nil
 	})).Return(nil)
@@ -650,7 +650,7 @@ func TestRescheduleBackToAnEarlierDayStillLocksTheEarlierFirst(t *testing.T) {
 		func(_ context.Context, _ string, day time.Time) error { order = append(order, day); return nil })
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(booking, nil)
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	d.Repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(0, nil)
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(nil, nil)
 	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 	d.audited(usecase.ActionRescheduled)
 	d.afterwards()
@@ -674,7 +674,7 @@ func TestRescheduleWithinTheSameDayLocksItOnce(t *testing.T) {
 	d.lockedDay(1)
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(domain.StatusConfirmed), nil)
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	d.Repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(0, nil)
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(nil, nil)
 	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 	d.audited(usecase.ActionRescheduled)
 	d.afterwards()
@@ -702,7 +702,7 @@ func TestRescheduleRefusals(t *testing.T) {
 
 	uc, d := arrange(t, domain.StatusConfirmed)
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	d.Repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(2, nil)
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(held(2), nil).Once()
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
 	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(nil, nil)
 
@@ -745,7 +745,7 @@ func TestRescheduleOverbookedWithTheFlag(t *testing.T) {
 	d.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(domain.StatusConfirmed), nil)
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	d.Repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(5, nil)
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(held(5), nil)
 	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 	d.audited(usecase.ActionRescheduled)
 	d.afterwards()

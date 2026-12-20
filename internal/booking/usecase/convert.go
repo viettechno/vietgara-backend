@@ -75,9 +75,14 @@ func (uc *UseCase) Convert(ctx context.Context, req ConvertRequest) (BookingView
 		return BookingView{}, toAppError("convert booking", err)
 	}
 
+	technicianID, err := uc.technicianToCarry(ctx, b)
+	if err != nil {
+		return BookingView{}, toAppError("convert booking", err)
+	}
+
 	documentID, err := uc.documents.Create(ctx, DocumentRequest{
 		GarageID: b.GarageID, ActorID: req.ActorID, Type: req.Target, CustomerID: *b.CustomerID, VehicleID: vehicleID,
-		JobIDs: b.JobIDs, Note: strings.TrimSpace(b.Description),
+		JobIDs: b.JobIDs, Note: strings.TrimSpace(b.Description), TechnicianID: technicianID,
 	})
 	if err != nil {
 		return BookingView{}, toAppError("convert booking", err)
@@ -159,4 +164,20 @@ func (uc *UseCase) byQuoteOf(ctx context.Context, garageID, repairOrderID string
 	}
 
 	return uc.repo.FindBookingByDocument(ctx, garageID, domain.DocumentQuote, quoteID)
+}
+
+// technicianToCarry is the booking's technician when they are still the owner or an
+// active member of the staff, whom a labor line can be assigned to; otherwise none
+// is carried (the person may have left the staff since the booking was made).
+func (uc *UseCase) technicianToCarry(ctx context.Context, b *domain.Booking) (string, error) {
+	if b.TechnicianID == nil {
+		return "", nil
+	}
+
+	active, err := uc.staff.Active(ctx, b.GarageID, *b.TechnicianID)
+	if err != nil || !active {
+		return "", err
+	}
+
+	return *b.TechnicianID, nil
 }

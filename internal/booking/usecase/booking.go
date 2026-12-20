@@ -224,12 +224,16 @@ type CreateRequest struct {
 	StartsAt     time.Time
 	Description  string
 	Overbook     bool
+	// BayID and TechnicianID are optional (Release 14.3): without a bay, the first
+	// free bay of the type the jobs need is taken (R7).
+	BayID, TechnicianID *string
 }
 
 // Create makes a manual booking, confirmed at once (FR-BKG-05). It runs under
 // the lock of the garage and the local day, so that two requests cannot take
 // the last place (LLD 12.4): a full slot is refused with BOOKING_SLOT_FULL
-// unless the staff member overbooks.
+// unless the staff member overbooks, which never lets two bookings hold one bay
+// or one technician (D10).
 func (uc *UseCase) Create(ctx context.Context, req CreateRequest) (BookingView, error) {
 	jobIDs, description, err := checkBookingInput(req)
 	if err != nil {
@@ -251,13 +255,27 @@ func (uc *UseCase) Create(ctx context.Context, req CreateRequest) (BookingView, 
 		return BookingView{}, toAppError("create booking", err)
 	}
 
-	slot, err := uc.claimSlot(ctx, settings, loc, start, "", req.Overbook, false)
+	res, err := uc.resourcesOf(ctx, req.GarageID, true)
+	if err != nil {
+		return BookingView{}, toAppError("create booking", err)
+	}
+
+	need, err := uc.needOf(ctx, settings, res, jobIDs)
+	if err != nil {
+		return BookingView{}, toAppError("create booking", err)
+	}
+
+	placed, err := uc.claim(ctx, claimInput{
+		settings: settings, loc: loc, res: res, need: need, start: start, overbook: req.Overbook,
+		bayID: req.BayID, technicianID: req.TechnicianID,
+	})
 	if err != nil {
 		return BookingView{}, err
 	}
 
-	b := domain.NewStaffBooking(uuid.NewString(), req.GarageID, slot.StartsAt, slot.EndsAt, uc.now())
+	b := domain.NewStaffBooking(uuid.NewString(), req.GarageID, placed.slot.StartsAt, placed.slot.EndsAt, uc.now())
 	b.JobIDs, b.Description = jobIDs, description
+	b.BayID, b.TechnicianID = placed.bayID, placed.technicianID
 
 	if err := uc.attachCustomer(ctx, b, req); err != nil {
 		return BookingView{}, err
@@ -291,29 +309,6 @@ func (uc *UseCase) rules(ctx context.Context, garageID string) (domain.Settings,
 	}
 
 	return settings, loc, nil
-}
-
-// claimSlot checks that start is a start of the slot list (a customer's, when
-// customer) and that the slot has a free place (ignoring the booking exclude,
-// which is being moved), unless overbook. The caller holds the lock of the day.
-func (uc *UseCase) claimSlot(
-	ctx context.Context, settings domain.Settings, loc *time.Location, start time.Time, exclude string, overbook, customer bool,
-) (domain.Slot, error) {
-	slot, err := uc.slotAt(ctx, settings, loc, start, customer)
-	if err != nil {
-		return domain.Slot{}, err
-	}
-
-	taken, err := uc.repo.CountHeld(ctx, settings.GarageID, slot.StartsAt, slot.EndsAt, uc.now(), exclude)
-	if err != nil {
-		return domain.Slot{}, toAppError("count bookings", err)
-	}
-
-	if taken >= settings.CapacityPerSlot && !overbook {
-		return domain.Slot{}, uc.slotFull(ctx, settings, loc, slot.StartsAt, exclude, customer)
-	}
-
-	return slot, nil
 }
 
 // canonicalJobIDs reads the ids of a request in their canonical form, so that
@@ -476,16 +471,119 @@ func (uc *UseCase) walkIn(ctx context.Context, req CreateRequest) (CustomerView,
 	return customer, nil
 }
 
+// ConfirmRequest is the input of Confirm.
+type ConfirmRequest struct {
+	GarageID  string
+	BookingID string
+	ActorID   string
+	// BayID and TechnicianID set the booking's bay and technician when named
+	// (Release 14.3); nil keeps them.
+	BayID, TechnicianID *string
+}
+
 // Confirm moves a requested booking to confirmed. A booking whose customer is
-// deactivated is refused until staff reactivate the customer (LLD 12.6, D7).
-func (uc *UseCase) Confirm(ctx context.Context, garageID, bookingID, actorID string) (BookingView, error) {
-	return uc.transition(ctx, garageID, bookingID, actorID, ActionConfirmed, func(b *domain.Booking) error {
+// deactivated is refused until staff reactivate the customer (LLD 12.6, D7). A
+// bay or technician named in the request is set, and refused when another
+// booking holds it over the booking's interval.
+func (uc *UseCase) Confirm(ctx context.Context, req ConfirmRequest) (BookingView, error) {
+	if req.BayID != nil || req.TechnicianID != nil {
+		// Placing a resource is a conflict check, under the lock of the day.
+		if err := uc.lockDayOf(ctx, req.GarageID, req.BookingID); err != nil {
+			return BookingView{}, err
+		}
+	}
+
+	return uc.transition(ctx, req.GarageID, req.BookingID, req.ActorID, ActionConfirmed, func(b *domain.Booking) error {
 		if err := b.Confirm(uc.now()); err != nil {
 			return err
 		}
 
-		return uc.requireActiveCustomer(ctx, b)
-	}, func(b *domain.Booking) error { return uc.publish(ctx, EventConfirmed, actorID, OriginStaff, b) })
+		if err := uc.requireActiveCustomer(ctx, b); err != nil {
+			return err
+		}
+
+		return uc.assign(ctx, b, req.BayID, req.TechnicianID)
+	}, func(b *domain.Booking) error { return uc.publish(ctx, EventConfirmed, req.ActorID, OriginStaff, b) })
+}
+
+// lockDayOf takes the lock of the garage and the local day of the booking's
+// start, the first lock of a change of its resources (LLD 12.4). The booking was
+// read without a lock, so it is read again with its row locked, to see that it did
+// not move to another day meanwhile.
+func (uc *UseCase) lockDayOf(ctx context.Context, garageID, bookingID string) error {
+	b, err := uc.find(ctx, garageID, bookingID, false)
+	if err != nil {
+		return err
+	}
+
+	loc, err := uc.location(ctx, garageID)
+	if err != nil {
+		return toAppError("lock booking day", err)
+	}
+
+	day := domain.LocalDay(b.StartsAt, loc)
+	if err := uc.repo.LockDay(ctx, garageID, day); err != nil {
+		return toAppError("lock booking day", err)
+	}
+
+	locked, err := uc.find(ctx, garageID, bookingID, true)
+	if err != nil {
+		return err
+	}
+
+	return uc.checkLockedDays(locked, loc, day)
+}
+
+// checkLockedDays returns bookingMoved unless the day of the booking's start,
+// read under its row lock, is one of the days already locked. A day lock is never
+// taken after a row lock, which would break the order of the locks and could
+// deadlock with a move that holds that day and waits for the row; the whole
+// request is run again instead, and finds the booking on its new day.
+func (uc *UseCase) checkLockedDays(b *domain.Booking, loc *time.Location, locked ...time.Time) error {
+	day := domain.LocalDay(b.StartsAt, loc)
+
+	for _, l := range locked {
+		if l.Equal(day) {
+			return nil
+		}
+	}
+
+	return bookingMoved()
+}
+
+// assign sets the bay and technician a request names on a booking that stays where
+// it is, after checking that they are free over its interval. A request that names
+// neither changes nothing. The caller holds the lock of the day.
+func (uc *UseCase) assign(ctx context.Context, b *domain.Booking, bayID, technicianID *string) error {
+	if bayID == nil && technicianID == nil {
+		return nil
+	}
+
+	settings, loc, err := uc.rules(ctx, b.GarageID)
+	if err != nil {
+		return err
+	}
+
+	res, err := uc.resourcesOf(ctx, b.GarageID, true)
+	if err != nil {
+		return err
+	}
+
+	need, err := uc.needOf(ctx, settings, res, b.JobIDs)
+	if err != nil {
+		return err
+	}
+
+	placed, err := uc.claim(ctx, claimInput{
+		settings: settings, loc: loc, res: res, need: need, start: b.StartsAt, moving: b, bayID: bayID, technicianID: technicianID,
+	})
+	if err != nil {
+		return err
+	}
+
+	placed.place(b)
+
+	return nil
 }
 
 // requireActiveCustomer returns domain.ErrCustomerInactive while the booking's
@@ -615,12 +713,21 @@ type RescheduleRequest struct {
 	ActorID   string
 	StartsAt  time.Time
 	Overbook  bool
+	// BayID and TechnicianID are what the move names (Release 14.3, the grid's
+	// :move): nil keeps the booking's own, "" clears it, an id sets it.
+	BayID, TechnicianID *string
 }
 
-// Reschedule moves a requested or confirmed booking to another slot; staff can
-// do it at any time before the booking arrives, and its status is kept. It
-// takes the lock of the garage and the local day, both days in order when the
-// move crosses days (LLD 12.4).
+// Reschedule moves a requested or confirmed booking to another slot, bay or
+// technician; staff can do it at any time before the booking arrives, and its
+// status is kept. It takes the lock of the garage and the local day, both days in
+// order when the move crosses days (LLD 12.4). A bay or technician that another
+// booking holds over the new interval is refused: a named one with
+// BOOKING_BAY_CONFLICT or BOOKING_TECHNICIAN_CONFLICT, the booking's own
+// technician too (staff choose another), and a bay it kept with BOOKING_SLOT_FULL
+// when no bay of the type is free. A move that changes nothing changes nothing,
+// not even the reminder (D53); one that keeps the start and changes the bay or
+// the technician is published like any other move.
 func (uc *UseCase) Reschedule(ctx context.Context, req RescheduleRequest) (BookingView, error) {
 	if req.StartsAt.IsZero() {
 		return BookingView{}, toAppError("reschedule booking", &domain.FieldError{
@@ -641,20 +748,8 @@ func (uc *UseCase) Reschedule(ctx context.Context, req RescheduleRequest) (Booki
 	start := req.StartsAt.UTC()
 	from, to := domain.LocalDay(current.StartsAt, loc), domain.LocalDay(start, loc)
 
-	if to.Before(from) {
-		from, to = to, from
-	}
-
-	// The earlier day first, and a move within one day takes one lock.
-	days := []time.Time{from}
-	if !to.Equal(from) {
-		days = append(days, to)
-	}
-
-	for _, day := range days {
-		if err := uc.repo.LockDay(ctx, req.GarageID, day); err != nil {
-			return BookingView{}, toAppError("reschedule booking", err)
-		}
+	if err := uc.lockDays(ctx, req.GarageID, from, to); err != nil {
+		return BookingView{}, toAppError("reschedule booking", err)
 	}
 
 	// Read again under the locks: the booking may have changed meanwhile.
@@ -663,30 +758,85 @@ func (uc *UseCase) Reschedule(ctx context.Context, req RescheduleRequest) (Booki
 		return BookingView{}, err
 	}
 
+	// A move that came between the two reads put it on a day not locked.
+	if err := uc.checkLockedDays(b, loc, from, to); err != nil {
+		return BookingView{}, err
+	}
+
 	if err := b.CheckReschedulable(); err != nil {
 		return BookingView{}, toAppError("reschedule booking", err)
 	}
 
-	// A move to the start the booking has changes nothing, the reminder included:
-	// it is neither cleared nor decided again.
-	if start.Equal(b.StartsAt) {
+	// A move to the start the booking has, naming no bay and no technician, changes
+	// nothing, the reminder included: it is neither cleared nor decided again.
+	if start.Equal(b.StartsAt) && req.BayID == nil && req.TechnicianID == nil {
 		return uc.viewOf(ctx, req.GarageID, b)
 	}
 
-	slot, err := uc.claimSlot(ctx, settings, loc, start, b.ID, req.Overbook, false)
+	return uc.moveTo(ctx, req, settings, loc, b)
+}
+
+// moveTo places the locked booking b on the start and the resources req asks for
+// and saves it, once Reschedule has found the move allowed and not a no-op.
+func (uc *UseCase) moveTo(
+	ctx context.Context, req RescheduleRequest, settings domain.Settings, loc *time.Location, b *domain.Booking,
+) (BookingView, error) {
+	start := req.StartsAt.UTC()
+
+	res, err := uc.resourcesOf(ctx, req.GarageID, true)
+	if err != nil {
+		return BookingView{}, toAppError("reschedule booking", err)
+	}
+
+	need, err := uc.needOf(ctx, settings, res, b.JobIDs)
+	if err != nil {
+		return BookingView{}, toAppError("reschedule booking", err)
+	}
+
+	placed, err := uc.claim(ctx, claimInput{
+		settings: settings, loc: loc, res: res, need: need, start: start, moving: b, overbook: req.Overbook,
+		bayID: req.BayID, technicianID: req.TechnicianID,
+	})
 	if err != nil {
 		return BookingView{}, err
 	}
 
 	before, previous := bookingAudit(b), b.StartsAt
+	moved := !start.Equal(b.StartsAt)
+	changes := placed.place(b)
 
-	if err := b.Reschedule(slot.StartsAt, slot.EndsAt, uc.now()); err != nil {
-		return BookingView{}, toAppError("reschedule booking", err)
+	if !moved && !changes.any() {
+		return uc.viewOf(ctx, req.GarageID, b)
+	}
+
+	if moved {
+		if err := b.Reschedule(placed.slot.StartsAt, placed.slot.EndsAt, uc.now()); err != nil {
+			return BookingView{}, toAppError("reschedule booking", err)
+		}
 	}
 
 	return uc.save(ctx, req.GarageID, req.ActorID, ActionRescheduled, b, before, func(b *domain.Booking) error {
-		return uc.publishRescheduled(ctx, req.ActorID, domain.ByStaff, previous, b)
+		return uc.publishRescheduled(ctx, req.ActorID, domain.ByStaff, previous, b, changes)
 	})
+}
+
+// lockDays takes the locks of the garage and the two local days of a move, the
+// earlier day first, so that two moves cannot wait for each other; a move within
+// one day takes one lock.
+func (uc *UseCase) lockDays(ctx context.Context, garageID string, from, to time.Time) error {
+	if to.Before(from) {
+		from, to = to, from
+	}
+
+	if err := uc.repo.LockDay(ctx, garageID, from); err != nil {
+		return err
+	}
+
+	if to.Equal(from) {
+		return nil
+	}
+
+	return uc.repo.LockDay(ctx, garageID, to)
 }
 
 func bookingAudit(b *domain.Booking) map[string]any {
@@ -694,7 +844,7 @@ func bookingAudit(b *domain.Booking) map[string]any {
 		"status": b.Status, "source": b.Source, "starts_at": b.StartsAt, "ends_at": b.EndsAt,
 		"customer_id": b.CustomerID, "vehicle_id": b.VehicleID, "job_ids": b.JobIDs,
 		"status_reason": b.StatusReason, "cancelled_by": b.CancelledBy, "confirmed_at": b.ConfirmedAt,
-		"arrived_at": b.ArrivedAt, "rescheduled_at": b.RescheduledAt,
+		"arrived_at": b.ArrivedAt, "rescheduled_at": b.RescheduledAt, "bay_id": b.BayID, "technician_id": b.TechnicianID,
 	}
 }
 

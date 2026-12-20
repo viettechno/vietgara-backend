@@ -28,11 +28,12 @@ func NewServer(uc *usecase.UseCase) *Server {
 // Policies declares what every RPC of the booking service requires in its
 // garage: booking.read reads, booking.write changes (LLD 12.7). Every RPC is
 // part of the plan feature booking, and a manual booking needs an
-// Idempotency-Key.
+// Idempotency-Key. A request that finds its booking moved, or loses a deadlock, is
+// run again once (everything the handlers do is in the transaction).
 func Policies() middleware.Policies {
 	read, write := access.Requires(access.BookingRead), access.Requires(access.BookingWrite)
 
-	return middleware.InFeature(feature.Booking, middleware.Policies{
+	return middleware.Retrying(middleware.InFeature(feature.Booking, middleware.Policies{
 		bookingv1.BookingService_ListBookingSlots_FullMethodName:   middleware.GarageMethod(read),
 		bookingv1.BookingService_ListBookings_FullMethodName:       middleware.GarageMethod(read),
 		bookingv1.BookingService_GetBooking_FullMethodName:         middleware.GarageMethod(read),
@@ -43,19 +44,22 @@ func Policies() middleware.Policies {
 		bookingv1.BookingService_MarkBookingArrived_FullMethodName: middleware.GarageMethod(write),
 		bookingv1.BookingService_MarkBookingNoShow_FullMethodName:  middleware.GarageMethod(write),
 		bookingv1.BookingService_RescheduleBooking_FullMethodName:  middleware.GarageMethod(write),
-		bookingv1.BookingService_CancelBooking_FullMethodName:      middleware.GarageMethod(write),
+		// The grid's move (Release 14.3, LLD 12.7): booking.write, and no
+		// Idempotency-Key, since repeating it changes nothing.
+		bookingv1.BookingService_MoveBooking_FullMethodName:   middleware.GarageMethod(write),
+		bookingv1.BookingService_CancelBooking_FullMethodName: middleware.GarageMethod(write),
 		// The permission of the document the conversion creates (quote.write or
 		// repair_order.write) is checked by the use case, since the policy is fixed
 		// per method.
 		bookingv1.BookingService_ConvertBooking_FullMethodName:       middleware.IdempotentGarageMethod(write),
 		bookingv1.BookingService_GetBookingByDocument_FullMethodName: middleware.GarageMethod(read),
-	})
+	}))
 }
 
 // ListBookingSlots lists the garage's slots with their places taken (FR-BKG-02).
 func (s *Server) ListBookingSlots(ctx context.Context, req *bookingv1.ListBookingSlotsRequest) (*bookingv1.ListBookingSlotsResponse, error) {
 	return run(ctx, func(string) (*bookingv1.ListBookingSlotsResponse, error) {
-		res, err := s.uc.ListSlots(ctx, req.GetGarageId(), req.GetFrom(), req.GetTo())
+		res, err := s.uc.ListSlots(ctx, req.GetGarageId(), req.GetFrom(), req.GetTo(), req.GetJobIds(), req.GetExcludeBookingId())
 		if err != nil {
 			return nil, err
 		}
@@ -64,7 +68,7 @@ func (s *Server) ListBookingSlots(ctx context.Context, req *bookingv1.ListBookin
 		for _, slot := range res.Slots {
 			resp.Data = append(resp.Data, &bookingv1.BookingSlot{
 				StartsAt: toTimestamp(slot.StartsAt), EndsAt: toTimestamp(slot.EndsAt),
-				Capacity: toInt32(res.Capacity), Taken: toInt32(slot.Taken),
+				Capacity: toInt32(slot.Capacity), Taken: toInt32(slot.Taken),
 			})
 		}
 
@@ -128,7 +132,7 @@ func (s *Server) CreateBooking(ctx context.Context, req *bookingv1.CreateBooking
 			GarageID: req.GetGarageId(), ActorID: actorID, CustomerID: req.GetCustomerId(), VehicleID: req.GetVehicleId(),
 			Contact:      usecase.Contact{Name: contact.GetName(), Email: contact.GetEmail(), Phone: contact.GetPhone()},
 			VehiclePlate: req.GetVehiclePlate(), JobIDs: req.GetJobIds(), StartsAt: timeOf(req.GetStartsAt()),
-			Description: req.GetDescription(), Overbook: req.GetOverbook(),
+			Description: req.GetDescription(), Overbook: req.GetOverbook(), BayID: req.BayId, TechnicianID: req.TechnicianId,
 		})
 		if err != nil {
 			return nil, err
@@ -143,7 +147,9 @@ func (s *Server) CreateBooking(ctx context.Context, req *bookingv1.CreateBooking
 // ConfirmBooking confirms a requested booking.
 func (s *Server) ConfirmBooking(ctx context.Context, req *bookingv1.ConfirmBookingRequest) (*bookingv1.Booking, error) {
 	return run(ctx, func(actorID string) (*bookingv1.Booking, error) {
-		return respond(s.uc.Confirm(ctx, req.GetGarageId(), req.GetBookingId(), actorID))
+		return respond(s.uc.Confirm(ctx, usecase.ConfirmRequest{
+			GarageID: req.GetGarageId(), BookingID: req.GetBookingId(), ActorID: actorID, BayID: req.BayId, TechnicianID: req.TechnicianId,
+		}))
 	})
 }
 
@@ -169,11 +175,26 @@ func (s *Server) MarkBookingNoShow(ctx context.Context, req *bookingv1.MarkBooki
 }
 
 // RescheduleBooking moves a booking to another slot.
+//
+//nolint:dupl // the move and the reschedule differ in their request types, not in the use case
 func (s *Server) RescheduleBooking(ctx context.Context, req *bookingv1.RescheduleBookingRequest) (*bookingv1.Booking, error) {
 	return run(ctx, func(actorID string) (*bookingv1.Booking, error) {
 		return respond(s.uc.Reschedule(ctx, usecase.RescheduleRequest{
 			GarageID: req.GetGarageId(), BookingID: req.GetBookingId(), ActorID: actorID,
-			StartsAt: timeOf(req.GetStartsAt()), Overbook: req.GetOverbook(),
+			StartsAt: timeOf(req.GetStartsAt()), Overbook: req.GetOverbook(), BayID: req.BayId, TechnicianID: req.TechnicianId,
+		}))
+	})
+}
+
+// MoveBooking moves a booking to another slot, bay or technician: the grid's drag
+// and drop (Release 14.3).
+//
+//nolint:dupl // the move and the reschedule differ in their request types, not in the use case
+func (s *Server) MoveBooking(ctx context.Context, req *bookingv1.MoveBookingRequest) (*bookingv1.Booking, error) {
+	return run(ctx, func(actorID string) (*bookingv1.Booking, error) {
+		return respond(s.uc.Reschedule(ctx, usecase.RescheduleRequest{
+			GarageID: req.GetGarageId(), BookingID: req.GetBookingId(), ActorID: actorID,
+			StartsAt: timeOf(req.GetStartsAt()), Overbook: req.GetOverbook(), BayID: req.BayId, TechnicianID: req.TechnicianId,
 		}))
 	})
 }

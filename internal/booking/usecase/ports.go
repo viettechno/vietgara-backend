@@ -12,13 +12,8 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/booking/domain"
 	"github.com/viettechno/vietgara-backend/internal/platform/audit"
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
 )
-
-// Interval is the span of a booking that holds a place.
-type Interval struct {
-	StartsAt time.Time
-	EndsAt   time.Time
-}
 
 // Repository defines the persistence contract of the module. The tables are
 // garage-scoped by row-level security.
@@ -55,21 +50,38 @@ type Repository interface {
 	// first; with an empty status, every status but pending_verification.
 	ListBookings(ctx context.Context, garageID string, from, to time.Time, status domain.Status) ([]*domain.Booking, error)
 
-	// HeldIntervals returns the intervals of the bookings that hold a place
-	// and overlap [from, to): requested, confirmed, arrived or converted
-	// bookings, and unverified ones whose hold is still live at now. The
+	// HeldIntervals returns the bookings that hold a place and overlap [from,
+	// to): requested, confirmed, arrived or converted bookings, and unverified
+	// ones whose hold is still live at now, with their bay and technician. The
 	// booking excludeID (empty for none) is left out: it is being moved.
-	HeldIntervals(ctx context.Context, garageID string, from, to, now time.Time, excludeID string) ([]Interval, error)
+	HeldIntervals(ctx context.Context, garageID string, from, to, now time.Time, excludeID string) ([]domain.Held, error)
 	// AnonymizeCustomer replaces the contact details, the plate and the
 	// description of the customer's bookings with placeholders. Idempotent.
 	AnonymizeCustomer(ctx context.Context, garageID, customerID string) error
-	// CountHeld counts the bookings that hold a place and overlap [start, end),
-	// leaving out the booking excludeID (empty for none).
-	CountHeld(ctx context.Context, garageID string, start, end, now time.Time, excludeID string) (int, error)
 	// LockDay takes a transaction-scoped advisory lock on the garage and the
 	// local day, waiting for it, so that two requests cannot take the last place
 	// of a day (LLD 12.4).
 	LockDay(ctx context.Context, garageID string, day time.Time) error
+
+	// ListBays returns the garage's bays by sort order and name; inactive ones
+	// only when asked.
+	ListBays(ctx context.Context, garageID string, includeInactive bool) ([]domain.Bay, error)
+	// ActiveBays returns the garage's active bays by sort order and name. With
+	// share it takes a shared row lock on them, so that a bay cannot be
+	// deactivated while a booking is being placed on it.
+	ActiveBays(ctx context.Context, garageID string, share bool) ([]domain.Bay, error)
+	// FindBay returns the bay, or domain.ErrBayNotFound; forUpdate locks its row
+	// until the transaction ends.
+	FindBay(ctx context.Context, garageID, id string, forUpdate bool) (*domain.Bay, error)
+	// CreateBay inserts the bay (whose ID the caller generated) and fills its
+	// times; a name another bay of the garage has returns domain.ErrBayNameTaken.
+	CreateBay(ctx context.Context, b *domain.Bay) error
+	// SaveBay writes every mutable column of the bay: name, type, is_active and
+	// sort_order.
+	SaveBay(ctx context.Context, b *domain.Bay) error
+	// FutureBookingIDsOfBay returns up to limit ids of the bookings that hold the
+	// bay and have not ended at now, soonest first (R6).
+	FutureBookingIDsOfBay(ctx context.Context, garageID, bayID string, now time.Time, limit int) ([]string, error)
 
 	// LockContact takes a transaction-scoped advisory lock on a contact, waiting
 	// for it: it serializes the per-contact limits of one e-mail across every
@@ -183,6 +195,9 @@ type JobView struct {
 	Name            string
 	Category        string
 	DurationMinutes int
+	// BayType is the type of bay the job needs, baytype.None when it needs none
+	// (Release 14.3).
+	BayType baytype.Type
 	// LaborPrice is the job's labor charge; Booking shows it only when the
 	// garage has switched on reference prices (D12).
 	LaborPrice int64
@@ -198,6 +213,26 @@ type Jobs interface {
 	// Named returns the jobs with the ids, active or not, in the order asked; an
 	// id that is no job of the garage is left out.
 	Named(ctx context.Context, garageID string, ids []string) ([]JobView, error)
+	// Needs returns the duration and bay type of the garage's live jobs among ids,
+	// in one read; an id that is no job of the garage is left out, and the order is
+	// not defined.
+	Needs(ctx context.Context, garageID string, ids []string) ([]JobNeedView, error)
+}
+
+// JobNeedView is what a booking asks of the garage for a job (Release 14.3): the
+// only part of a job that placing it needs.
+type JobNeedView struct {
+	ID              string
+	DurationMinutes int
+	// BayType is baytype.None when the job needs no bay.
+	BayType baytype.Type
+}
+
+// Technicians is the port to Tenant that says who can be the technician of a
+// booking: any active member of the garage's staff, the owner included (R2).
+type Technicians interface {
+	// Active reports whether the user is an active member of the garage's staff.
+	Active(ctx context.Context, garageID, userID string) (bool, error)
 }
 
 // DocumentRequest is the quote or repair order a booking converts to
@@ -216,6 +251,10 @@ type DocumentRequest struct {
 	// Note is the booking's description, the quote's note. A repair order has no
 	// note.
 	Note string
+	// TechnicianID is the booking's technician, empty when it has none. A repair
+	// order assigns them to each of its labor lines (R5); a quote has no
+	// technician.
+	TechnicianID string
 }
 
 // DocumentCreator creates the document of a conversion in the caller's

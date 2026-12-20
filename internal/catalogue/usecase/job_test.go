@@ -10,6 +10,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/catalogue/domain"
 	"github.com/viettechno/vietgara-backend/internal/catalogue/usecase"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
 	"github.com/viettechno/vietgara-backend/pkg/lifecycle"
 )
 
@@ -245,6 +246,34 @@ func TestUseCase_UpdateJob(t *testing.T) {
 		require.NoError(t, err)
 	})
 
+	t.Run("the bay type is set, cleared and checked (Release 14.3)", func(t *testing.T) {
+		t.Parallel()
+
+		uc, d := newUseCase(t)
+		partsFound(d, samplePart())
+		d.Repo.EXPECT().FindJob(mock.Anything, garageID, jobID).Return(sampleJob(), nil).Twice()
+		d.Repo.EXPECT().UpdateJob(mock.Anything, mock.MatchedBy(func(j *domain.Job) bool { return j.BayType == baytype.Lift }), false).Return(nil).Once()
+
+		job, err := update(t, uc, usecase.JobFields{BayType: new(baytype.Lift)})
+		require.NoError(t, err)
+		assert.Equal(t, baytype.Lift, job.BayType)
+
+		withBay := sampleJob()
+		withBay.BayType = baytype.Wash
+
+		d.Repo.EXPECT().FindJob(mock.Anything, garageID, jobID).Return(withBay, nil).Twice()
+		d.Repo.EXPECT().UpdateJob(mock.Anything, mock.MatchedBy(func(j *domain.Job) bool { return j.BayType == baytype.None }), false).Return(nil).Once()
+
+		job, err = update(t, uc, usecase.JobFields{BayType: new(baytype.None)})
+		require.NoError(t, err)
+		assert.Equal(t, baytype.None, job.BayType)
+
+		d.Repo.EXPECT().FindJob(mock.Anything, garageID, jobID).Return(sampleJob(), nil).Once()
+
+		_, err = update(t, uc, usecase.JobFields{BayType: new(baytype.Type("hoist"))})
+		assertAppError(t, err, apperror.CodeInvalidArgument)
+	})
+
 	t.Run("failures", func(t *testing.T) {
 		t.Parallel()
 
@@ -449,4 +478,21 @@ func TestToAppError_InactiveJob(t *testing.T) {
 	require.ErrorAs(t, err, &appErr)
 	assert.Equal(t, apperror.CodeFailedPrecondition, appErr.Code)
 	assert.Equal(t, usecase.ReasonJobInactive, appErr.Reason)
+}
+
+func TestUseCase_JobNeeds(t *testing.T) {
+	t.Parallel()
+
+	uc, d := newUseCase(t)
+	want := []domain.JobNeed{{ID: jobID, DurationMinutes: 90, BayType: baytype.Lift}}
+	d.Repo.EXPECT().JobNeeds(mock.Anything, garageID, []string{jobID}).Return(want, nil).Once()
+
+	got, err := uc.JobNeeds(t.Context(), garageID, []string{jobID})
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+
+	d.Repo.EXPECT().JobNeeds(mock.Anything, garageID, mock.Anything).Return(nil, errBoom).Once()
+
+	_, err = uc.JobNeeds(t.Context(), garageID, []string{jobID})
+	assertAppError(t, err, apperror.CodeInternal)
 }

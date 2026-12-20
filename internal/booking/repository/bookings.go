@@ -9,13 +9,12 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/viettechno/vietgara-backend/internal/booking/domain"
-	"github.com/viettechno/vietgara-backend/internal/booking/usecase"
 )
 
 const bookingColumns = `id, garage_id, status, source, starts_at, ends_at, customer_id, vehicle_id, contact_name, contact_email,
 	contact_phone, contact_hash, vehicle_plate, job_ids, description, hold_expires_at, locale, confirmed_at, arrived_at,
 	reminder_sent_at, rescheduled_at, cancelled_by, status_reason, converted_to_type, converted_to_id, phone_conflict_customer_id,
-	created_at, updated_at`
+	bay_id, technician_id, created_at, updated_at`
 
 func scanBooking(row pgx.Row) (*domain.Booking, error) {
 	var (
@@ -26,7 +25,7 @@ func scanBooking(row pgx.Row) (*domain.Booking, error) {
 	err := row.Scan(&b.ID, &b.GarageID, &status, &source, &b.StartsAt, &b.EndsAt, &b.CustomerID, &b.VehicleID,
 		&b.ContactName, &b.ContactEmail, &b.ContactPhone, &b.ContactHash, &b.VehiclePlate, &b.JobIDs, &b.Description,
 		&b.HoldExpiresAt, &b.Locale, &b.ConfirmedAt, &b.ArrivedAt, &b.ReminderSentAt, &b.RescheduledAt, &b.CancelledBy,
-		&b.StatusReason, &b.ConvertedToType, &b.ConvertedToID, &b.PhoneConflictCustomerID, &b.CreatedAt, &b.UpdatedAt)
+		&b.StatusReason, &b.ConvertedToType, &b.ConvertedToID, &b.PhoneConflictCustomerID, &b.BayID, &b.TechnicianID, &b.CreatedAt, &b.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -43,13 +42,14 @@ func (r *PostgresRepository) CreateBooking(ctx context.Context, b *domain.Bookin
 		INSERT INTO bookings (id, garage_id, status, source, starts_at, ends_at, customer_id, vehicle_id, contact_name,
 			contact_email, contact_phone, contact_hash, vehicle_plate, job_ids, description, hold_expires_at, locale,
 			confirmed_at, arrived_at, reminder_sent_at, rescheduled_at, cancelled_by, status_reason, converted_to_type,
-			converted_to_id, phone_conflict_customer_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
+			converted_to_id, phone_conflict_customer_id, bay_id, technician_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
+			$27, $28)
 		RETURNING created_at, updated_at`,
 		b.ID, b.GarageID, b.Status, b.Source, b.StartsAt, b.EndsAt, b.CustomerID, b.VehicleID, b.ContactName,
 		b.ContactEmail, b.ContactPhone, b.ContactHash, b.VehiclePlate, b.JobIDs, b.Description, b.HoldExpiresAt, b.Locale,
 		b.ConfirmedAt, b.ArrivedAt, b.ReminderSentAt, b.RescheduledAt, b.CancelledBy, b.StatusReason, b.ConvertedToType,
-		b.ConvertedToID, b.PhoneConflictCustomerID).Scan(&b.CreatedAt, &b.UpdatedAt)
+		b.ConvertedToID, b.PhoneConflictCustomerID, b.BayID, b.TechnicianID).Scan(&b.CreatedAt, &b.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("create booking: %w", err)
 	}
@@ -83,12 +83,12 @@ func (r *PostgresRepository) SaveBooking(ctx context.Context, b *domain.Booking)
 			contact_name = $8, contact_email = $9, contact_phone = $10, contact_hash = $11, vehicle_plate = $12,
 			job_ids = $13, description = $14, hold_expires_at = $15, locale = $16, confirmed_at = $17, arrived_at = $18,
 			reminder_sent_at = $19, rescheduled_at = $20, cancelled_by = $21, status_reason = $22,
-			converted_to_type = $23, converted_to_id = $24, phone_conflict_customer_id = $25
+			converted_to_type = $23, converted_to_id = $24, phone_conflict_customer_id = $25, bay_id = $26, technician_id = $27
 		WHERE garage_id = $1 AND id = $2 RETURNING updated_at`,
 		b.GarageID, b.ID, b.Status, b.StartsAt, b.EndsAt, b.CustomerID, b.VehicleID, b.ContactName, b.ContactEmail,
 		b.ContactPhone, b.ContactHash, b.VehiclePlate, b.JobIDs, b.Description, b.HoldExpiresAt, b.Locale, b.ConfirmedAt,
 		b.ArrivedAt, b.ReminderSentAt, b.RescheduledAt, b.CancelledBy, b.StatusReason, b.ConvertedToType,
-		b.ConvertedToID, b.PhoneConflictCustomerID).Scan(&b.UpdatedAt)
+		b.ConvertedToID, b.PhoneConflictCustomerID, b.BayID, b.TechnicianID).Scan(&b.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrBookingNotFound
 	}
@@ -128,57 +128,39 @@ func (r *PostgresRepository) ListBookings(
 	return out, rows.Err()
 }
 
-// HeldIntervals returns the intervals of the bookings that hold a place and
-// overlap [from, to), leaving out the booking excludeID (empty for none).
+// HeldIntervals returns the bookings that hold a place and overlap [from, to), with
+// their bay and technician, leaving out the booking excludeID (empty for none).
 func (r *PostgresRepository) HeldIntervals(
 	ctx context.Context, garageID string, from, to, now time.Time, excludeID string,
-) ([]usecase.Interval, error) {
+) ([]domain.Held, error) {
 	var exclude *string
 	if excludeID != "" {
 		exclude = &excludeID
 	}
 
 	rows, err := r.q(ctx).Query(ctx, `
-		SELECT starts_at, ends_at FROM bookings
-		WHERE garage_id = $1 AND starts_at < $3 AND ends_at > $2 AND ($5::uuid IS NULL OR id <> $5) AND `+fmt.Sprintf(heldStatuses, 4),
+		SELECT id::text, starts_at, ends_at, COALESCE(bay_id::text, ''), COALESCE(technician_id::text, ''), job_ids::text[] FROM bookings
+		WHERE garage_id = $1 AND starts_at < $3 AND ends_at > $2 AND ($5::uuid IS NULL OR id <> $5) AND `+fmt.Sprintf(heldStatuses, 4)+`
+		ORDER BY starts_at, id`,
 		garageID, from, to, now, exclude)
 	if err != nil {
 		return nil, fmt.Errorf("list held bookings: %w", err)
 	}
 	defer rows.Close()
 
-	var out []usecase.Interval
+	var out []domain.Held
 
 	for rows.Next() {
-		var i usecase.Interval
-		if err := rows.Scan(&i.StartsAt, &i.EndsAt); err != nil {
+		var h domain.Held
+		if err := rows.Scan(&h.ID, &h.StartsAt, &h.EndsAt, &h.BayID, &h.TechnicianID, &h.JobIDs); err != nil {
 			return nil, fmt.Errorf("scan held booking: %w", err)
 		}
 
-		out = append(out, i)
+		h.StartsAt, h.EndsAt = h.StartsAt.UTC(), h.EndsAt.UTC()
+		out = append(out, h)
 	}
 
 	return out, rows.Err()
-}
-
-// CountHeld counts the bookings that hold a place and overlap [start, end).
-func (r *PostgresRepository) CountHeld(ctx context.Context, garageID string, start, end, now time.Time, excludeID string) (int, error) {
-	var exclude *string
-	if excludeID != "" {
-		exclude = &excludeID
-	}
-
-	var n int
-
-	err := r.q(ctx).QueryRow(ctx, `
-		SELECT count(*)::int FROM bookings
-		WHERE garage_id = $1 AND starts_at < $3 AND ends_at > $2 AND ($5::uuid IS NULL OR id <> $5) AND `+fmt.Sprintf(heldStatuses, 4),
-		garageID, start, end, now, exclude).Scan(&n)
-	if err != nil {
-		return 0, fmt.Errorf("count held bookings: %w", err)
-	}
-
-	return n, nil
 }
 
 // LockDay takes a transaction-scoped advisory lock on the garage and the local

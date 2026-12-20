@@ -1,7 +1,9 @@
 package usecase_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -50,6 +52,18 @@ type deps struct {
 	Photos    *mocks.MockBookingPhotos
 	Documents *mocks.MockBookingDocumentCreator
 	Visits    *mocks.MockBookingVisitStatusReader
+	Staff     *mocks.MockBookingTechnicians
+	// bays are the garage's active bays: none unless a test sets them (Release
+	// 14.3).
+	bays []domain.Bay
+	// bayErr fails the read of the bays.
+	bayErr error
+}
+
+// readsBays makes the garage read its bays from d.bays.
+func (d *deps) readsBays() {
+	d.Repo.EXPECT().ActiveBays(mock.Anything, garageID, mock.Anything).
+		RunAndReturn(func(context.Context, string, bool) ([]domain.Bay, error) { return d.bays, d.bayErr }).Maybe()
 }
 
 func newUseCase(t *testing.T) (*usecase.UseCase, *deps) {
@@ -73,7 +87,9 @@ func newUseCaseStrictEvents(t *testing.T) (*usecase.UseCase, *deps) {
 		Customers: mocks.NewMockBookingCustomers(t), Jobs: mocks.NewMockBookingJobs(t), Audit: mocks.NewMockBookingAuditLogger(t),
 		Events: mocks.NewMockBookingEventPublisher(t), Photos: mocks.NewMockBookingPhotos(t),
 		Documents: mocks.NewMockBookingDocumentCreator(t), Visits: mocks.NewMockBookingVisitStatusReader(t),
+		Staff: mocks.NewMockBookingTechnicians(t),
 	}
+	d.readsBays()
 
 	// Reading a booking looks up its customer's state: most tests do not care.
 	d.Customers.EXPECT().InactiveIDs(mock.Anything, garageID, mock.Anything).Return(map[string]bool{}, nil).Maybe()
@@ -81,7 +97,7 @@ func newUseCaseStrictEvents(t *testing.T) (*usecase.UseCase, *deps) {
 
 	uc := usecase.New(usecase.Deps{
 		Repo: d.Repo, Garages: d.Garages, Customers: d.Customers, Jobs: d.Jobs, Audit: d.Audit, Events: d.Events, Photos: d.Photos,
-		Documents: d.Documents, Visits: d.Visits, ManageKey: manageKey, ContactKey: contactKey, Now: func() time.Time { return now },
+		Documents: d.Documents, Visits: d.Visits, Technicians: d.Staff, ManageKey: manageKey, ContactKey: contactKey, Now: func() time.Time { return now },
 	})
 
 	return uc, d
@@ -151,4 +167,17 @@ func requireField(t *testing.T, err error, field string) {
 // name, so a time it passes on is not deeply equal to one built here.
 func is(want time.Time) any {
 	return mock.MatchedBy(func(got time.Time) bool { return got.Equal(want) })
+}
+
+// held is n bookings with no bay that overlap any slot: the places taken.
+func held(n int) []domain.Held {
+	out := make([]domain.Held, n)
+	for i := range out {
+		out[i] = domain.Held{
+			ID: fmt.Sprintf("00000000-0000-0000-0000-%012d", i+1), StartsAt: time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC),
+			EndsAt: time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC),
+		}
+	}
+
+	return out
 }

@@ -115,6 +115,17 @@ func TestHandleBookingRescheduled(t *testing.T) {
 		assert.Contains(t, (*sent)[0].text, "từ 10:00 02/12/2026 (giờ Việt Nam)")
 	})
 
+	t.Run("a change of bay or technician at the same start tells nobody (Release 14.3)", func(t *testing.T) {
+		t.Parallel()
+
+		uc, _ := newGarageUseCase(t)
+		payload := `{"booking_id":"` + bookingID + `","garage_id":"` + garageID + `","status":"confirmed",` +
+			`"previous_starts_at":"2026-12-03T03:00:00Z","starts_at":"2026-12-03T03:00:00Z","bay_changed":true,"changed_by":"staff"}`
+
+		// Nothing is read and nothing is sent: any call fails the test.
+		require.NoError(t, uc.HandleBookingRescheduled(t.Context(), event(garageID, "booking.rescheduled", payload)))
+	})
+
 	t.Run("a switched-off type is skipped and logged, and the marketing opt-out does not stop it", func(t *testing.T) {
 		t.Parallel()
 

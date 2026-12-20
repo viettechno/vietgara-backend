@@ -135,6 +135,7 @@ services:
       GOOGLE_MOBILE_CLIENT_IDS: ${GOOGLE_MOBILE_CLIENT_IDS:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:${KONG_PROXY_PORT:-8000}}
+      ADMIN_APP_BASE_URL: ${ADMIN_APP_BASE_URL:-http://admin.localhost:${KONG_PROXY_PORT:-8000}}
       PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
       REDIS_ADDR: vietgara-redis:6379
       ENTITLEMENT_CACHE_TTL: ${ENTITLEMENT_CACHE_TTL:-5m}
@@ -151,8 +152,15 @@ services:
       SMTP_PORT: 1025
       MAILJET_API_KEY: ${MAILJET_API_KEY:-}
       MAILJET_SECRET_KEY: ${MAILJET_SECRET_KEY:-}
+      MAILJET_WEBHOOK_SECRET: ${MAILJET_WEBHOOK_SECRET:-}
+      EMAIL_OPT_OUT_KEY: ${EMAIL_OPT_OUT_KEY:-}
+      CONTACT_REQUEST_KEY: ${CONTACT_REQUEST_KEY:-}
+      CONTACT_SUPPORT_EMAIL: ${CONTACT_SUPPORT_EMAIL:-support@vietgara.vn}
+      BOOKING_MANAGE_KEY: ${BOOKING_MANAGE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       STORAGE_BACKEND: local
       STORAGE_LOCAL_DIR: /app/data/uploads
+      STORAGE_SIGNING_KEY: ${STORAGE_SIGNING_KEY:-}
     volumes:
       - vietgara-uploads:/app/data/uploads
     # Published on loopback only, to call the API directly. In the full application the gateway

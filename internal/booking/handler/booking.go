@@ -28,11 +28,12 @@ func NewServer(uc *usecase.UseCase) *Server {
 // Policies declares what every RPC of the booking service requires in its
 // garage: booking.read reads, booking.write changes (LLD 12.7). Every RPC is
 // part of the plan feature booking, and a manual booking needs an
-// Idempotency-Key.
+// Idempotency-Key. A request that finds its booking moved, or loses a deadlock, is
+// run again once (everything the handlers do is in the transaction).
 func Policies() middleware.Policies {
 	read, write := access.Requires(access.BookingRead), access.Requires(access.BookingWrite)
 
-	return middleware.InFeature(feature.Booking, middleware.Policies{
+	return middleware.Retrying(middleware.InFeature(feature.Booking, middleware.Policies{
 		bookingv1.BookingService_ListBookingSlots_FullMethodName:   middleware.GarageMethod(read),
 		bookingv1.BookingService_ListBookings_FullMethodName:       middleware.GarageMethod(read),
 		bookingv1.BookingService_GetBooking_FullMethodName:         middleware.GarageMethod(read),
@@ -52,7 +53,7 @@ func Policies() middleware.Policies {
 		// per method.
 		bookingv1.BookingService_ConvertBooking_FullMethodName:       middleware.IdempotentGarageMethod(write),
 		bookingv1.BookingService_GetBookingByDocument_FullMethodName: middleware.GarageMethod(read),
-	})
+	}))
 }
 
 // ListBookingSlots lists the garage's slots with their places taken (FR-BKG-02).

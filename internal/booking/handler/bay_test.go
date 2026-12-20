@@ -40,6 +40,7 @@ func TestBayPolicies(t *testing.T) {
 	for method, p := range policies {
 		require.NotNil(t, p.Garage, method)
 		assert.Equal(t, feature.Booking, p.Feature, method)
+		assert.True(t, p.RetryTransaction, method)
 	}
 
 	assert.Equal(t, access.Requires(access.BookingRead), *policies[bookingv1.BayService_ListBays_FullMethodName].Garage)

@@ -31,15 +31,16 @@ func NewBayServer(uc *usecase.UseCase) *BayServer {
 
 // BayPolicies declares what every RPC of the bay service requires in its garage:
 // booking.read lists the bays and garage.write creates and edits them (LLD
-// 12.7). Every RPC is part of the plan feature booking.
+// 12.7). Every RPC is part of the plan feature booking, and is run again once on a
+// lost deadlock.
 func BayPolicies() middleware.Policies {
 	read, write := access.Requires(access.BookingRead), access.Requires(access.GarageWrite)
 
-	return middleware.InFeature(feature.Booking, middleware.Policies{
+	return middleware.Retrying(middleware.InFeature(feature.Booking, middleware.Policies{
 		bookingv1.BayService_ListBays_FullMethodName:  middleware.GarageMethod(read),
 		bookingv1.BayService_CreateBay_FullMethodName: middleware.GarageMethod(write),
 		bookingv1.BayService_UpdateBay_FullMethodName: middleware.GarageMethod(write),
-	})
+	}))
 }
 
 func bayToProto(b *domain.Bay) *bookingv1.Bay {

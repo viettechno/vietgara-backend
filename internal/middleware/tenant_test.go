@@ -69,28 +69,35 @@ func TestGarage_UserScope(t *testing.T) {
 	requireCode(t, err, codes.Internal, "")
 }
 
-func TestGarage_RunsARequestAgainOnceWhenItAsksForIt(t *testing.T) {
+func TestGarage_RunsAnOptedInRequestAgainOnceWhenItAsksForIt(t *testing.T) {
 	t.Parallel()
 
 	deadlock := &pgconn.PgError{Code: "40P01"}
 
 	tests := []struct {
 		name     string
+		optIn    bool
 		failures []error
 		wantRuns int
 		wantCode codes.Code
 	}{
-		{name: "asked once", failures: []error{platformdb.ErrRetryTransaction}, wantRuns: 2},
-		{name: "deadlock once", failures: []error{deadlock}, wantRuns: 2},
-		{name: "asked twice", failures: []error{platformdb.ErrRetryTransaction, platformdb.ErrRetryTransaction}, wantRuns: 2, wantCode: codes.Internal},
-		{name: "another error is not run again", failures: []error{errMiddlewareHandler}, wantRuns: 1, wantCode: codes.Internal},
+		{name: "asked once", optIn: true, failures: []error{platformdb.ErrRetryTransaction}, wantRuns: 2},
+		{name: "deadlock once", optIn: true, failures: []error{deadlock}, wantRuns: 2},
+		{name: "serialization failure once", optIn: true, failures: []error{&pgconn.PgError{Code: "40001"}}, wantRuns: 2},
+		{name: "asked twice", optIn: true, failures: []error{platformdb.ErrRetryTransaction, platformdb.ErrRetryTransaction}, wantRuns: 2, wantCode: codes.Internal},
+		{name: "another error is not run again", optIn: true, failures: []error{errMiddlewareHandler}, wantRuns: 1, wantCode: codes.Internal},
+		{name: "an RPC that did not opt in is not run again on a deadlock", failures: []error{deadlock}, wantRuns: 1, wantCode: codes.Internal},
+		{name: "an RPC that did not opt in is not run again when asked", failures: []error{platformdb.ErrRetryTransaction}, wantRuns: 1, wantCode: codes.Internal},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			call := garagePipeline(t, &fakeTx{}, nil, nil, middleware.UserMethod(), methodUser)
+			policy := middleware.UserMethod()
+			policy.RetryTransaction = tt.optIn
+
+			call := garagePipeline(t, &fakeTx{}, nil, nil, policy, methodUser)
 
 			runs := 0
 			err := call(nil, func(context.Context) error {
@@ -115,6 +122,19 @@ func TestGarage_RunsARequestAgainOnceWhenItAsksForIt(t *testing.T) {
 			assert.Equal(t, tt.wantCode, status.Code(err))
 		})
 	}
+}
+
+func TestRetrying(t *testing.T) {
+	t.Parallel()
+
+	rule := access.Requires(access.BookingRead)
+	got := middleware.Retrying(middleware.Policies{
+		"garage": middleware.GarageMethod(rule), "user": middleware.UserMethod(), "public": middleware.PublicMethod(),
+	})
+
+	assert.True(t, got["garage"].RetryTransaction)
+	assert.False(t, got["user"].RetryTransaction)
+	assert.False(t, got["public"].RetryTransaction)
 }
 
 func TestGarage_PublicSkipsTransaction(t *testing.T) {

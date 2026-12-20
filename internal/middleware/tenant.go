@@ -102,11 +102,11 @@ func Garage(
 			return resp, err
 		}
 
-		// A request that asks for it, or that lost a deadlock, is run again in a new
-		// transaction, once: the first was rolled back, and what a handler does is
-		// done in the transaction.
+		// A request of an RPC that opted in, and that asks for it or lost a deadlock,
+		// is run again in a new transaction, once: the first was rolled back, and
+		// what such a handler does is done in the transaction.
 		resp, err := run()
-		if err != nil && platformdb.Retryable(err) {
+		if err != nil && policy.RetryTransaction && platformdb.Retryable(err) {
 			slog.WarnContext(ctx, "request run again", "method", info.FullMethod, "error", err)
 
 			resp, err = run()

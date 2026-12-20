@@ -50,6 +50,11 @@ type Policy struct {
 	// Idempotent RPCs require an Idempotency-Key and replay the first
 	// response for a repeated key (see Idempotency). Garage-scoped only.
 	Idempotent bool
+	// RetryTransaction runs a garage-scoped RPC once more, in a new transaction,
+	// when its first run asks for it (platformdb.ErrRetryTransaction) or loses a
+	// deadlock or a serialization failure. Only an RPC whose handler does nothing
+	// outside the transaction opts in: a retry repeats whatever it did.
+	RetryTransaction bool
 }
 
 // Policies maps full gRPC method names to their Policy.
@@ -65,6 +70,19 @@ func InFeature(f feature.Feature, table Policies) Policies {
 		if p.Feature == "" && (p.Garage != nil || p.Public) {
 			p.Feature = f
 		}
+
+		out[method] = p
+	}
+
+	return out
+}
+
+// Retrying returns table with RetryTransaction set on every garage-scoped policy.
+func Retrying(table Policies) Policies {
+	out := make(Policies, len(table))
+
+	for method, p := range table {
+		p.RetryTransaction = p.Garage != nil
 
 		out[method] = p
 	}

@@ -140,6 +140,14 @@ func TestPoliciesDeclareThePermissionAndTheFeature(t *testing.T) {
 		assert.Equal(t, feature.Booking, p.Feature, "%s is part of the booking plan feature", method)
 	}
 
+	for method, p := range staff {
+		assert.True(t, p.RetryTransaction, "%s is run again once on a moved booking or a lost deadlock", method)
+	}
+
+	for method, p := range settings {
+		assert.False(t, p.RetryTransaction, "%s is not part of the booking service", method)
+	}
+
 	assert.Equal(t, access.Member(), *settings[bookingv1.BookingSettingsService_GetBookingSettings_FullMethodName].Garage, "any member reads the settings")
 	assert.Equal(t, access.Member(), *settings[bookingv1.BookingSettingsService_ListBlockedPeriods_FullMethodName].Garage)
 

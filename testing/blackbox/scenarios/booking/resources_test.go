@@ -100,7 +100,7 @@ func publicStarts(res *bookingv1.ListPublicSlotsResponse) []string {
 	return out
 }
 
-// Proposed scenario (E2E-BKG-052): with two lifts and a paint booth a lift is never held twice: the
+// Scenario: E2E-BKG-052: with two lifts and a paint booth a lift is never held twice: the
 // bookings of a job that needs a lift take the lifts in their order, a third at
 // the same time is refused BOOKING_SLOT_FULL even with the overbooking choice, the
 // paint booth stays free for its own jobs, and the bay-aware slot list counts the
@@ -166,7 +166,7 @@ func TestTwoLiftsAndABoothCannotBeDoubleBooked(t *testing.T) {
 	assert.True(t, found, "the start is in the list")
 }
 
-// Proposed scenario (E2E-BKG-053): a booking moved to an occupied bay is refused
+// Scenario: E2E-BKG-053: a booking moved to an occupied bay is refused
 // BOOKING_BAY_CONFLICT, naming the booking in the way; moved to a free bay or
 // another start it keeps its place, and the move is one the calendar can drag.
 func TestMovingABookingToAnOccupiedBayIsRefused(t *testing.T) {
@@ -232,7 +232,7 @@ func TestMovingABookingToAnOccupiedBayIsRefused(t *testing.T) {
 	fixture.RequireAPIError(t, err, http.StatusUnprocessableEntity, "VALIDATION_ERROR")
 }
 
-// Proposed scenario (E2E-BKG-054): a booking with a technician is returned with
+// Scenario: E2E-BKG-054: a booking with a technician is returned with
 // that technician; a technician who is busy at the time is refused
 // BOOKING_TECHNICIAN_CONFLICT, and a user who is no staff of the garage is refused
 // a validation error on technicianId.
@@ -291,7 +291,7 @@ func TestABookingWithATechnician(t *testing.T) {
 	assert.Equal(t, cleared.GetBayId(), again.GetBayId(), "the bay it had")
 }
 
-// Proposed scenario (E2E-BKG-055): a visitor books a job that takes two hours: the
+// Scenario: E2E-BKG-055: a visitor books a job that takes two hours: the
 // public slot list offers the starts where the whole job fits, without counts, the
 // booking lasts as long as its job and holds a bay, and a start that cuts the
 // lunch break is not offered.
@@ -341,7 +341,7 @@ func TestAPublicBookingOfALongJobHoldsSeveralSlots(t *testing.T) {
 	fixture.RequireAPIError(t, err, http.StatusConflict, "BOOKING_SLOT_FULL")
 }
 
-// Proposed scenario (E2E-BKG-056): a bay with future bookings cannot be
+// Scenario: E2E-BKG-056: a bay with future bookings cannot be
 // deactivated: BAY_IN_USE lists the bookings; once they are moved or cancelled it
 // can, and a bay name is unique in the garage.
 func TestDeactivatingABayInUseIsRefused(t *testing.T) {
@@ -396,7 +396,7 @@ func TestDeactivatingABayInUseIsRefused(t *testing.T) {
 	assert.True(t, plain.GetEndsAt().AsTime().Equal(at(workingDay(wholeDay), 11, 0)))
 }
 
-// Proposed scenario (E2E-BKG-057): converting a booking to a repair order gives
+// Scenario: E2E-BKG-057: converting a booking to a repair order gives
 // every labor line the booking's technician.
 func TestConvertingABookingCarriesItsTechnician(t *testing.T) {
 	t.Parallel()
@@ -427,7 +427,7 @@ func TestConvertingABookingCarriesItsTechnician(t *testing.T) {
 	fixture.RequireAPIError(t, err, http.StatusConflict, "BAY_IN_USE")
 }
 
-// Proposed scenario (E2E-BKG-058): the staff list of bookable jobs says the type of
+// Scenario: E2E-BKG-058: the staff list of bookable jobs says the type of
 // bay each job needs, so a client without catalogue.read can tell what a booking
 // asks of the garage.
 func TestTheBookableJobsSayTheirBayType(t *testing.T) {
@@ -448,7 +448,7 @@ func TestTheBookableJobsSayTheirBayType(t *testing.T) {
 	assert.Equal(t, commonv1.BayType_BAY_TYPE_UNSPECIFIED, got[b.JobID], "a job with no bay type needs none")
 }
 
-// Proposed scenario (E2E-BKG-059): a booking is never in the way of its own move.
+// Scenario: E2E-BKG-059: a booking is never in the way of its own move.
 // With one lift, a booking of 09:00-11:00 holds it; the slot list does not offer
 // 10:00, unless the list leaves that booking out, and the move to 10:00 is
 // accepted and keeps the lift.

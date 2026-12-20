@@ -575,6 +575,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	receivablev1.RegisterPayableServiceServer(app.grpcServer, receivable.payablesServer)
 	bookingv1.RegisterBookingSettingsServiceServer(app.grpcServer, booking.settings)
 	bookingv1.RegisterBookingServiceServer(app.grpcServer, booking.server)
+	bookingv1.RegisterBayServiceServer(app.grpcServer, booking.bays)
 	bookingv1.RegisterPublicBookingServiceServer(app.grpcServer, booking.pages)
 	bookingv1.RegisterBookingOwnerServiceServer(app.grpcServer, booking.owner)
 	technicianv1.RegisterTechnicianServiceServer(app.grpcServer, technicianSrv)
@@ -670,7 +671,7 @@ func apiPolicies() middleware.Policies {
 		quoteHandler.Policies(), repairorderHandler.Policies(), inventoryHandler.Policies(), inventoryHandler.PurchaseOrderPolicies(), billingHandler.Policies(),
 		documentHandler.Policies(), reportingHandler.Policies(), supplierHandler.Policies(), fileHandler.Policies(), catalogueHandler.Policies(), catalogueHandler.JobPolicies(),
 		technicianHandler.Policies(), customerportalHandler.Policies(), dataimportHandler.Policies(), notificationHandler.Policies(), receivableHandler.Policies(), receivableHandler.PayablePolicies(),
-		bookingHandler.SettingsPolicies(), bookingHandler.Policies(), bookingHandler.PublicPolicies(), bookingHandler.OwnerPolicies(),
+		bookingHandler.SettingsPolicies(), bookingHandler.Policies(), bookingHandler.BayPolicies(), bookingHandler.PublicPolicies(), bookingHandler.OwnerPolicies(),
 		contactHandler.Policies(),
 	)
 }
@@ -717,7 +718,7 @@ func buildGateway(
 		inventoryv1.RegisterImportServiceHandler,
 		billingv1.RegisterSettlementServiceHandler, documentv1.RegisterDocumentServiceHandler, documentv1.RegisterPrintAgentServiceHandler,
 		reportingv1.RegisterReportingServiceHandler, notificationv1.RegisterNotificationServiceHandler, receivablev1.RegisterReceivableServiceHandler, receivablev1.RegisterPayableServiceHandler,
-		bookingv1.RegisterBookingSettingsServiceHandler, bookingv1.RegisterBookingServiceHandler,
+		bookingv1.RegisterBookingSettingsServiceHandler, bookingv1.RegisterBookingServiceHandler, bookingv1.RegisterBayServiceHandler,
 		bookingv1.RegisterPublicBookingServiceHandler, bookingv1.RegisterBookingOwnerServiceHandler,
 		technicianv1.RegisterTechnicianServiceHandler, customerportalv1.RegisterCustomerPortalServiceHandler,
 	} {

@@ -23,6 +23,7 @@ type lifecyclePayload struct {
 	BookingID        string    `json:"booking_id"`
 	Status           string    `json:"status"`
 	PreviousStartsAt time.Time `json:"previous_starts_at"`
+	StartsAt         time.Time `json:"starts_at"`
 	ChangedBy        string    `json:"changed_by"`
 	CancelledBy      string    `json:"cancelled_by"`
 }
@@ -32,6 +33,13 @@ type lifecyclePayload struct {
 // and, when the customer moved it, the staff who handle bookings and the owner
 // (booking_new_staff, LLD 12.8, D26, D32).
 func (uc *NotificationUseCase) HandleBookingRescheduled(ctx context.Context, event outbox.Event) error {
+	// Staff can change a booking's bay or technician without moving it in time
+	// (Release 14.3): the event is published, but nobody is told of a move.
+	var moved lifecyclePayload
+	if err := json.Unmarshal(event.Data, &moved); err == nil && !moved.StartsAt.IsZero() && moved.StartsAt.Equal(moved.PreviousStartsAt) {
+		return nil
+	}
+
 	return uc.handleLifecycle(ctx, event, func(p lifecyclePayload, b BookingInfo) lifecycleMails {
 		data := map[string]any{
 			"PreviousWhen": formatWhen(p.PreviousStartsAt, b.Timezone, b.Locale),

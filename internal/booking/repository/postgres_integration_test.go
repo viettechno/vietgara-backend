@@ -397,7 +397,7 @@ func TestListAndHeldPlaces(t *testing.T) {
 	w.save(t, w.newBooking(t, w.garageB, domain.StatusConfirmed, day))                  // another garage
 
 	w.in(t, w.garageA, func(ctx context.Context) {
-		n, err := w.repo.CountHeld(ctx, w.garageA, day, day.Add(time.Hour), now, "")
+		n, err := w.countHeld(ctx, w.garageA, day, day.Add(time.Hour), now, "")
 		require.NoError(t, err)
 		assert.Equal(t, 5, n, "requested, confirmed, arrived, converted and one live hold")
 
@@ -406,7 +406,7 @@ func TestListAndHeldPlaces(t *testing.T) {
 		assert.Len(t, held, 6)
 
 		// A booking that ends as the slot starts does not overlap it.
-		n, err = w.repo.CountHeld(ctx, w.garageA, day.Add(time.Hour), day.Add(2*time.Hour), now, "")
+		n, err = w.countHeld(ctx, w.garageA, day.Add(time.Hour), day.Add(2*time.Hour), now, "")
 		require.NoError(t, err)
 		assert.Zero(t, n)
 
@@ -427,13 +427,13 @@ func TestListAndHeldPlaces(t *testing.T) {
 		assert.Empty(t, none)
 
 		excluded := requested[0].ID
-		n, err = w.repo.CountHeld(ctx, w.garageA, day, day.Add(time.Hour), now, excluded)
+		n, err = w.countHeld(ctx, w.garageA, day, day.Add(time.Hour), now, excluded)
 		require.NoError(t, err)
 		assert.Equal(t, 4, n, "a booking being moved does not count against itself")
 	})
 
 	w.in(t, w.garageB, func(ctx context.Context) {
-		n, err := w.repo.CountHeld(ctx, w.garageB, day, day.Add(time.Hour), now, "")
+		n, err := w.countHeld(ctx, w.garageB, day, day.Add(time.Hour), now, "")
 		require.NoError(t, err)
 		assert.Equal(t, 1, n, "only its own")
 	})
@@ -610,7 +610,7 @@ func TestTwoConcurrentRequestsForTheLastPlace(t *testing.T) {
 	assert.Equal(t, 1, full, "one request is refused BOOKING_SLOT_FULL")
 
 	w.in(t, w.garageA, func(ctx context.Context) {
-		n, err := w.repo.CountHeld(ctx, w.garageA, slot, slot.Add(time.Hour), time.Now(), "")
+		n, err := w.countHeld(ctx, w.garageA, slot, slot.Add(time.Hour), time.Now(), "")
 		require.NoError(t, err)
 		assert.Equal(t, 2, n, "the slot holds its capacity and no more")
 	})
@@ -710,4 +710,23 @@ func TestReferencesJobAndHeldIntervalsLeaveOutTheMovedBooking(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, used, "another garage's bookings are not seen")
 	})
+}
+
+// countHeld counts the bookings that hold a place in [from, to), leaving out the
+// booking exclude, from the held intervals the slots are computed from.
+func (w *world) countHeld(ctx context.Context, garageID string, from, to, now time.Time, exclude string) (int, error) {
+	held, err := w.repo.HeldIntervals(ctx, garageID, from, to, now, exclude)
+	if err != nil {
+		return 0, err
+	}
+
+	n := 0
+
+	for _, h := range held {
+		if h.Overlaps(from, to) {
+			n++
+		}
+	}
+
+	return n, nil
 }

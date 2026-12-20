@@ -41,7 +41,37 @@ var (
 	// The lifecycle (Release 14.2).
 	ErrCancelWindowClosed = errors.New("the cancellation window has closed: call the garage to change this booking")
 	ErrAlreadyConverted   = errors.New("the booking was already converted")
+
+	// Resources (Release 14.3).
+	ErrBayNotFound        = errors.New("bay not found")
+	ErrBayNameTaken       = errors.New("another bay of the garage already has this name")
+	ErrBayInUse           = errors.New("the bay has future bookings: move them first")
+	ErrBayConflict        = errors.New("the bay is already booked at this time")
+	ErrTechnicianConflict = errors.New("the technician is already booked at this time")
+	ErrTechnicianNotStaff = errors.New("the technician is not an active member of the garage's staff")
 )
+
+// ConflictError is a bay or a technician that another booking already holds over
+// the interval asked, with the booking that clashes (LLD 12.11). It unwraps to
+// ErrBayConflict or ErrTechnicianConflict.
+type ConflictError struct {
+	// Err is ErrBayConflict or ErrTechnicianConflict.
+	Err error
+	// BookingID is the booking that holds the bay or the technician.
+	BookingID string
+}
+
+func (e *ConflictError) Error() string { return e.Err.Error() }
+func (e *ConflictError) Unwrap() error { return e.Err }
+
+// BayInUseError is ErrBayInUse with up to MaxBayInUseListed of the bookings that
+// hold the bay.
+type BayInUseError struct {
+	BookingIDs []string
+}
+
+func (e *BayInUseError) Error() string { return ErrBayInUse.Error() }
+func (e *BayInUseError) Unwrap() error { return ErrBayInUse }
 
 // FieldError is a request value the rules refuse, with the JSON name of its
 // field and a machine-readable issue (required, invalid, too_long, ...).

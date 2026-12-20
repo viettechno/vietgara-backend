@@ -85,7 +85,21 @@ func (p *PublicUseCase) reschedule(ctx context.Context, first *domain.Booking, g
 		return view, err
 	}
 
-	slot, err := p.uc.claimSlot(ctx, g.Settings, loc, start, b.ID, false, true)
+	res, err := p.uc.resourcesOf(ctx, b.GarageID, true)
+	if err != nil {
+		return PublicBooking{}, err
+	}
+
+	need, err := p.uc.needOf(ctx, g.Settings, res, b.JobIDs)
+	if err != nil {
+		return PublicBooking{}, err
+	}
+
+	// The customer cannot choose another technician: a busy one is cleared, and
+	// the move says so (R2).
+	placed, err := p.uc.claim(ctx, claimInput{
+		settings: g.Settings, loc: loc, res: res, need: need, start: start, moving: b, customer: true, dropBusyTechnician: true,
+	})
 	if err != nil {
 		return PublicBooking{}, err
 	}
@@ -96,8 +110,9 @@ func (p *PublicUseCase) reschedule(ctx context.Context, first *domain.Booking, g
 	}
 
 	before, previous := bookingAudit(b), b.StartsAt
+	changes := placed.place(b)
 
-	if err := b.RescheduleByCustomer(slot.StartsAt, slot.EndsAt, p.uc.now(), stays); err != nil {
+	if err := b.RescheduleByCustomer(placed.slot.StartsAt, placed.slot.EndsAt, p.uc.now(), stays); err != nil {
 		return PublicBooking{}, err
 	}
 
@@ -109,7 +124,7 @@ func (p *PublicUseCase) reschedule(ctx context.Context, first *domain.Booking, g
 		return PublicBooking{}, err
 	}
 
-	if err := p.uc.publishRescheduled(ctx, "", domain.ByCustomer, previous, b); err != nil {
+	if err := p.uc.publishRescheduled(ctx, "", domain.ByCustomer, previous, b, changes); err != nil {
 		return PublicBooking{}, err
 	}
 

@@ -10,6 +10,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/catalogue/domain"
 	"github.com/viettechno/vietgara-backend/internal/catalogue/usecase"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
 	"github.com/viettechno/vietgara-backend/pkg/lifecycle"
 )
 
@@ -243,6 +244,34 @@ func TestUseCase_UpdateJob(t *testing.T) {
 
 		_, err := update(t, uc, usecase.JobFields{Parts: &[]usecase.JobPartInput{}})
 		require.NoError(t, err)
+	})
+
+	t.Run("the bay type is set, cleared and checked (Release 14.3)", func(t *testing.T) {
+		t.Parallel()
+
+		uc, d := newUseCase(t)
+		partsFound(d, samplePart())
+		d.Repo.EXPECT().FindJob(mock.Anything, garageID, jobID).Return(sampleJob(), nil).Twice()
+		d.Repo.EXPECT().UpdateJob(mock.Anything, mock.MatchedBy(func(j *domain.Job) bool { return j.BayType == baytype.Lift }), false).Return(nil).Once()
+
+		job, err := update(t, uc, usecase.JobFields{BayType: new(baytype.Lift)})
+		require.NoError(t, err)
+		assert.Equal(t, baytype.Lift, job.BayType)
+
+		withBay := sampleJob()
+		withBay.BayType = baytype.Wash
+
+		d.Repo.EXPECT().FindJob(mock.Anything, garageID, jobID).Return(withBay, nil).Twice()
+		d.Repo.EXPECT().UpdateJob(mock.Anything, mock.MatchedBy(func(j *domain.Job) bool { return j.BayType == baytype.None }), false).Return(nil).Once()
+
+		job, err = update(t, uc, usecase.JobFields{BayType: new(baytype.None)})
+		require.NoError(t, err)
+		assert.Equal(t, baytype.None, job.BayType)
+
+		d.Repo.EXPECT().FindJob(mock.Anything, garageID, jobID).Return(sampleJob(), nil).Once()
+
+		_, err = update(t, uc, usecase.JobFields{BayType: new(baytype.Type("hoist"))})
+		assertAppError(t, err, apperror.CodeInvalidArgument)
 	})
 
 	t.Run("failures", func(t *testing.T) {

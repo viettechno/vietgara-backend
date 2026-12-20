@@ -10,7 +10,6 @@ import (
 
 	mock "github.com/stretchr/testify/mock"
 	"github.com/viettechno/vietgara-backend/internal/booking/domain"
-	"github.com/viettechno/vietgara-backend/internal/booking/usecase"
 )
 
 // NewMockBookingRepository creates a new instance of MockBookingRepository. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
@@ -47,6 +46,80 @@ type MockBookingRepository_Expecter struct {
 
 func (_m *MockBookingRepository) EXPECT() *MockBookingRepository_Expecter {
 	return &MockBookingRepository_Expecter{mock: &_m.Mock}
+}
+
+// ActiveBays provides a mock function for the type MockBookingRepository
+func (_mock *MockBookingRepository) ActiveBays(ctx context.Context, garageID string, share bool) ([]domain.Bay, error) {
+	ret := _mock.Called(ctx, garageID, share)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ActiveBays")
+	}
+
+	var r0 []domain.Bay
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool) ([]domain.Bay, error)); ok {
+		return returnFunc(ctx, garageID, share)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool) []domain.Bay); ok {
+		r0 = returnFunc(ctx, garageID, share)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.Bay)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, bool) error); ok {
+		r1 = returnFunc(ctx, garageID, share)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBookingRepository_ActiveBays_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ActiveBays'
+type MockBookingRepository_ActiveBays_Call struct {
+	*mock.Call
+}
+
+// ActiveBays is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - share bool
+func (_e *MockBookingRepository_Expecter) ActiveBays(ctx any, garageID any, share any) *MockBookingRepository_ActiveBays_Call {
+	return &MockBookingRepository_ActiveBays_Call{Call: _e.mock.On("ActiveBays", ctx, garageID, share)}
+}
+
+func (_c *MockBookingRepository_ActiveBays_Call) Run(run func(ctx context.Context, garageID string, share bool)) *MockBookingRepository_ActiveBays_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 bool
+		if args[2] != nil {
+			arg2 = args[2].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingRepository_ActiveBays_Call) Return(bays []domain.Bay, err error) *MockBookingRepository_ActiveBays_Call {
+	_c.Call.Return(bays, err)
+	return _c
+}
+
+func (_c *MockBookingRepository_ActiveBays_Call) RunAndReturn(run func(ctx context.Context, garageID string, share bool) ([]domain.Bay, error)) *MockBookingRepository_ActiveBays_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // AnonymizeCustomer provides a mock function for the type MockBookingRepository
@@ -262,96 +335,6 @@ func (_c *MockBookingRepository_BookingIDsOfCustomer_Call) Return(strings []stri
 }
 
 func (_c *MockBookingRepository_BookingIDsOfCustomer_Call) RunAndReturn(run func(ctx context.Context, garageID string, customerID string) ([]string, error)) *MockBookingRepository_BookingIDsOfCustomer_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// CountHeld provides a mock function for the type MockBookingRepository
-func (_mock *MockBookingRepository) CountHeld(ctx context.Context, garageID string, start time.Time, end time.Time, now time.Time, excludeID string) (int, error) {
-	ret := _mock.Called(ctx, garageID, start, end, now, excludeID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for CountHeld")
-	}
-
-	var r0 int
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, time.Time, string) (int, error)); ok {
-		return returnFunc(ctx, garageID, start, end, now, excludeID)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, time.Time, string) int); ok {
-		r0 = returnFunc(ctx, garageID, start, end, now, excludeID)
-	} else {
-		r0 = ret.Get(0).(int)
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, time.Time, time.Time, time.Time, string) error); ok {
-		r1 = returnFunc(ctx, garageID, start, end, now, excludeID)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockBookingRepository_CountHeld_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountHeld'
-type MockBookingRepository_CountHeld_Call struct {
-	*mock.Call
-}
-
-// CountHeld is a helper method to define mock.On call
-//   - ctx context.Context
-//   - garageID string
-//   - start time.Time
-//   - end time.Time
-//   - now time.Time
-//   - excludeID string
-func (_e *MockBookingRepository_Expecter) CountHeld(ctx any, garageID any, start any, end any, now any, excludeID any) *MockBookingRepository_CountHeld_Call {
-	return &MockBookingRepository_CountHeld_Call{Call: _e.mock.On("CountHeld", ctx, garageID, start, end, now, excludeID)}
-}
-
-func (_c *MockBookingRepository_CountHeld_Call) Run(run func(ctx context.Context, garageID string, start time.Time, end time.Time, now time.Time, excludeID string)) *MockBookingRepository_CountHeld_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 string
-		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		var arg2 time.Time
-		if args[2] != nil {
-			arg2 = args[2].(time.Time)
-		}
-		var arg3 time.Time
-		if args[3] != nil {
-			arg3 = args[3].(time.Time)
-		}
-		var arg4 time.Time
-		if args[4] != nil {
-			arg4 = args[4].(time.Time)
-		}
-		var arg5 string
-		if args[5] != nil {
-			arg5 = args[5].(string)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-			arg3,
-			arg4,
-			arg5,
-		)
-	})
-	return _c
-}
-
-func (_c *MockBookingRepository_CountHeld_Call) Return(n int, err error) *MockBookingRepository_CountHeld_Call {
-	_c.Call.Return(n, err)
-	return _c
-}
-
-func (_c *MockBookingRepository_CountHeld_Call) RunAndReturn(run func(ctx context.Context, garageID string, start time.Time, end time.Time, now time.Time, excludeID string) (int, error)) *MockBookingRepository_CountHeld_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -586,6 +569,63 @@ func (_c *MockBookingRepository_CountOpenPlatform_Call) Return(n int, err error)
 }
 
 func (_c *MockBookingRepository_CountOpenPlatform_Call) RunAndReturn(run func(ctx context.Context, contactHash []byte, excludeID string, asOf time.Time) (int, error)) *MockBookingRepository_CountOpenPlatform_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CreateBay provides a mock function for the type MockBookingRepository
+func (_mock *MockBookingRepository) CreateBay(ctx context.Context, b *domain.Bay) error {
+	ret := _mock.Called(ctx, b)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateBay")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *domain.Bay) error); ok {
+		r0 = returnFunc(ctx, b)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockBookingRepository_CreateBay_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateBay'
+type MockBookingRepository_CreateBay_Call struct {
+	*mock.Call
+}
+
+// CreateBay is a helper method to define mock.On call
+//   - ctx context.Context
+//   - b *domain.Bay
+func (_e *MockBookingRepository_Expecter) CreateBay(ctx any, b any) *MockBookingRepository_CreateBay_Call {
+	return &MockBookingRepository_CreateBay_Call{Call: _e.mock.On("CreateBay", ctx, b)}
+}
+
+func (_c *MockBookingRepository_CreateBay_Call) Run(run func(ctx context.Context, b *domain.Bay)) *MockBookingRepository_CreateBay_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *domain.Bay
+		if args[1] != nil {
+			arg1 = args[1].(*domain.Bay)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingRepository_CreateBay_Call) Return(err error) *MockBookingRepository_CreateBay_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockBookingRepository_CreateBay_Call) RunAndReturn(run func(ctx context.Context, b *domain.Bay) error) *MockBookingRepository_CreateBay_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -829,6 +869,86 @@ func (_c *MockBookingRepository_DeleteExpiredUnverified_Call) Return(n int, err 
 }
 
 func (_c *MockBookingRepository_DeleteExpiredUnverified_Call) RunAndReturn(run func(ctx context.Context, cutoff time.Time) (int, error)) *MockBookingRepository_DeleteExpiredUnverified_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// FindBay provides a mock function for the type MockBookingRepository
+func (_mock *MockBookingRepository) FindBay(ctx context.Context, garageID string, id string, forUpdate bool) (*domain.Bay, error) {
+	ret := _mock.Called(ctx, garageID, id, forUpdate)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FindBay")
+	}
+
+	var r0 *domain.Bay
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, bool) (*domain.Bay, error)); ok {
+		return returnFunc(ctx, garageID, id, forUpdate)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, bool) *domain.Bay); ok {
+		r0 = returnFunc(ctx, garageID, id, forUpdate)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*domain.Bay)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, bool) error); ok {
+		r1 = returnFunc(ctx, garageID, id, forUpdate)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBookingRepository_FindBay_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindBay'
+type MockBookingRepository_FindBay_Call struct {
+	*mock.Call
+}
+
+// FindBay is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - id string
+//   - forUpdate bool
+func (_e *MockBookingRepository_Expecter) FindBay(ctx any, garageID any, id any, forUpdate any) *MockBookingRepository_FindBay_Call {
+	return &MockBookingRepository_FindBay_Call{Call: _e.mock.On("FindBay", ctx, garageID, id, forUpdate)}
+}
+
+func (_c *MockBookingRepository_FindBay_Call) Run(run func(ctx context.Context, garageID string, id string, forUpdate bool)) *MockBookingRepository_FindBay_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingRepository_FindBay_Call) Return(bay *domain.Bay, err error) *MockBookingRepository_FindBay_Call {
+	_c.Call.Return(bay, err)
+	return _c
+}
+
+func (_c *MockBookingRepository_FindBay_Call) RunAndReturn(run func(ctx context.Context, garageID string, id string, forUpdate bool) (*domain.Bay, error)) *MockBookingRepository_FindBay_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1267,6 +1387,92 @@ func (_c *MockBookingRepository_FindOwnerGarages_Call) RunAndReturn(run func(ctx
 	return _c
 }
 
+// FutureBookingIDsOfBay provides a mock function for the type MockBookingRepository
+func (_mock *MockBookingRepository) FutureBookingIDsOfBay(ctx context.Context, garageID string, bayID string, now time.Time, limit int) ([]string, error) {
+	ret := _mock.Called(ctx, garageID, bayID, now, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FutureBookingIDsOfBay")
+	}
+
+	var r0 []string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, time.Time, int) ([]string, error)); ok {
+		return returnFunc(ctx, garageID, bayID, now, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, time.Time, int) []string); ok {
+		r0 = returnFunc(ctx, garageID, bayID, now, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, time.Time, int) error); ok {
+		r1 = returnFunc(ctx, garageID, bayID, now, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBookingRepository_FutureBookingIDsOfBay_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FutureBookingIDsOfBay'
+type MockBookingRepository_FutureBookingIDsOfBay_Call struct {
+	*mock.Call
+}
+
+// FutureBookingIDsOfBay is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - bayID string
+//   - now time.Time
+//   - limit int
+func (_e *MockBookingRepository_Expecter) FutureBookingIDsOfBay(ctx any, garageID any, bayID any, now any, limit any) *MockBookingRepository_FutureBookingIDsOfBay_Call {
+	return &MockBookingRepository_FutureBookingIDsOfBay_Call{Call: _e.mock.On("FutureBookingIDsOfBay", ctx, garageID, bayID, now, limit)}
+}
+
+func (_c *MockBookingRepository_FutureBookingIDsOfBay_Call) Run(run func(ctx context.Context, garageID string, bayID string, now time.Time, limit int)) *MockBookingRepository_FutureBookingIDsOfBay_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		var arg4 int
+		if args[4] != nil {
+			arg4 = args[4].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingRepository_FutureBookingIDsOfBay_Call) Return(strings []string, err error) *MockBookingRepository_FutureBookingIDsOfBay_Call {
+	_c.Call.Return(strings, err)
+	return _c
+}
+
+func (_c *MockBookingRepository_FutureBookingIDsOfBay_Call) RunAndReturn(run func(ctx context.Context, garageID string, bayID string, now time.Time, limit int) ([]string, error)) *MockBookingRepository_FutureBookingIDsOfBay_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetOwnerPage provides a mock function for the type MockBookingRepository
 func (_mock *MockBookingRepository) GetOwnerPage(ctx context.Context, ownerUserID string) (string, error) {
 	ret := _mock.Called(ctx, ownerUserID)
@@ -1400,23 +1606,23 @@ func (_c *MockBookingRepository_GetSettings_Call) RunAndReturn(run func(ctx cont
 }
 
 // HeldIntervals provides a mock function for the type MockBookingRepository
-func (_mock *MockBookingRepository) HeldIntervals(ctx context.Context, garageID string, from time.Time, to time.Time, now time.Time, excludeID string) ([]usecase.Interval, error) {
+func (_mock *MockBookingRepository) HeldIntervals(ctx context.Context, garageID string, from time.Time, to time.Time, now time.Time, excludeID string) ([]domain.Held, error) {
 	ret := _mock.Called(ctx, garageID, from, to, now, excludeID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for HeldIntervals")
 	}
 
-	var r0 []usecase.Interval
+	var r0 []domain.Held
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, time.Time, string) ([]usecase.Interval, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, time.Time, string) ([]domain.Held, error)); ok {
 		return returnFunc(ctx, garageID, from, to, now, excludeID)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, time.Time, string) []usecase.Interval); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, time.Time, string) []domain.Held); ok {
 		r0 = returnFunc(ctx, garageID, from, to, now, excludeID)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]usecase.Interval)
+			r0 = ret.Get(0).([]domain.Held)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string, time.Time, time.Time, time.Time, string) error); ok {
@@ -1481,12 +1687,86 @@ func (_c *MockBookingRepository_HeldIntervals_Call) Run(run func(ctx context.Con
 	return _c
 }
 
-func (_c *MockBookingRepository_HeldIntervals_Call) Return(intervals []usecase.Interval, err error) *MockBookingRepository_HeldIntervals_Call {
-	_c.Call.Return(intervals, err)
+func (_c *MockBookingRepository_HeldIntervals_Call) Return(helds []domain.Held, err error) *MockBookingRepository_HeldIntervals_Call {
+	_c.Call.Return(helds, err)
 	return _c
 }
 
-func (_c *MockBookingRepository_HeldIntervals_Call) RunAndReturn(run func(ctx context.Context, garageID string, from time.Time, to time.Time, now time.Time, excludeID string) ([]usecase.Interval, error)) *MockBookingRepository_HeldIntervals_Call {
+func (_c *MockBookingRepository_HeldIntervals_Call) RunAndReturn(run func(ctx context.Context, garageID string, from time.Time, to time.Time, now time.Time, excludeID string) ([]domain.Held, error)) *MockBookingRepository_HeldIntervals_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListBays provides a mock function for the type MockBookingRepository
+func (_mock *MockBookingRepository) ListBays(ctx context.Context, garageID string, includeInactive bool) ([]domain.Bay, error) {
+	ret := _mock.Called(ctx, garageID, includeInactive)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListBays")
+	}
+
+	var r0 []domain.Bay
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool) ([]domain.Bay, error)); ok {
+		return returnFunc(ctx, garageID, includeInactive)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool) []domain.Bay); ok {
+		r0 = returnFunc(ctx, garageID, includeInactive)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.Bay)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, bool) error); ok {
+		r1 = returnFunc(ctx, garageID, includeInactive)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBookingRepository_ListBays_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListBays'
+type MockBookingRepository_ListBays_Call struct {
+	*mock.Call
+}
+
+// ListBays is a helper method to define mock.On call
+//   - ctx context.Context
+//   - garageID string
+//   - includeInactive bool
+func (_e *MockBookingRepository_Expecter) ListBays(ctx any, garageID any, includeInactive any) *MockBookingRepository_ListBays_Call {
+	return &MockBookingRepository_ListBays_Call{Call: _e.mock.On("ListBays", ctx, garageID, includeInactive)}
+}
+
+func (_c *MockBookingRepository_ListBays_Call) Run(run func(ctx context.Context, garageID string, includeInactive bool)) *MockBookingRepository_ListBays_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 bool
+		if args[2] != nil {
+			arg2 = args[2].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingRepository_ListBays_Call) Return(bays []domain.Bay, err error) *MockBookingRepository_ListBays_Call {
+	_c.Call.Return(bays, err)
+	return _c
+}
+
+func (_c *MockBookingRepository_ListBays_Call) RunAndReturn(run func(ctx context.Context, garageID string, includeInactive bool) ([]domain.Bay, error)) *MockBookingRepository_ListBays_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1987,6 +2267,63 @@ func (_c *MockBookingRepository_ReminderGarages_Call) Return(strings []string, e
 }
 
 func (_c *MockBookingRepository_ReminderGarages_Call) RunAndReturn(run func(ctx context.Context, asOf time.Time) ([]string, error)) *MockBookingRepository_ReminderGarages_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SaveBay provides a mock function for the type MockBookingRepository
+func (_mock *MockBookingRepository) SaveBay(ctx context.Context, b *domain.Bay) error {
+	ret := _mock.Called(ctx, b)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SaveBay")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *domain.Bay) error); ok {
+		r0 = returnFunc(ctx, b)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockBookingRepository_SaveBay_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SaveBay'
+type MockBookingRepository_SaveBay_Call struct {
+	*mock.Call
+}
+
+// SaveBay is a helper method to define mock.On call
+//   - ctx context.Context
+//   - b *domain.Bay
+func (_e *MockBookingRepository_Expecter) SaveBay(ctx any, b any) *MockBookingRepository_SaveBay_Call {
+	return &MockBookingRepository_SaveBay_Call{Call: _e.mock.On("SaveBay", ctx, b)}
+}
+
+func (_c *MockBookingRepository_SaveBay_Call) Run(run func(ctx context.Context, b *domain.Bay)) *MockBookingRepository_SaveBay_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *domain.Bay
+		if args[1] != nil {
+			arg1 = args[1].(*domain.Bay)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBookingRepository_SaveBay_Call) Return(err error) *MockBookingRepository_SaveBay_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockBookingRepository_SaveBay_Call) RunAndReturn(run func(ctx context.Context, b *domain.Bay) error) *MockBookingRepository_SaveBay_Call {
 	_c.Call.Return(run)
 	return _c
 }

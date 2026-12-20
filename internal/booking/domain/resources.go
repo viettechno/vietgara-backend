@@ -1,0 +1,141 @@
+package domain
+
+import (
+	"time"
+
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
+)
+
+// JobNeed is what a job asks of the garage's resources: how long it takes and
+// the type of bay it needs, None when it needs no bay (Release 14.3).
+type JobNeed struct {
+	DurationMinutes int
+	BayType         baytype.Type
+}
+
+// Need is what a booking asks of the garage: the length of its interval and the
+// type of bay it holds (LLD 12.11, R3, R4).
+type Need struct {
+	Span time.Duration
+	// BayType is the type of the booking's bay, None when it holds none.
+	BayType baytype.Type
+}
+
+// NeedOf is the need of a booking for jobs, in the order they were named. While
+// the garage has an active bay, its interval lasts the larger of one slot and the
+// jobs' total duration, rounded up to a whole number of slots (R3), and it holds a
+// bay of the type of the first job that needs one (R4). Without resources every
+// booking is one slot and holds no bay.
+func NeedOf(slotMinutes int, resourcesOn bool, jobs []JobNeed) Need {
+	need := Need{Span: time.Duration(slotMinutes) * time.Minute}
+	if !resourcesOn || slotMinutes <= 0 {
+		return need
+	}
+
+	total := 0
+
+	for _, j := range jobs {
+		total += j.DurationMinutes
+
+		if need.BayType == baytype.None && j.BayType.IsValid() {
+			need.BayType = j.BayType
+		}
+	}
+
+	if slots := (total + slotMinutes - 1) / slotMinutes; slots > 1 {
+		need.Span = time.Duration(slots*slotMinutes) * time.Minute
+	}
+
+	return need
+}
+
+// Held is a booking that holds a place: it is occupied, in the sense of LLD
+// 12.11, and so counts against the capacity, its bay and its technician.
+type Held struct {
+	ID       string
+	StartsAt time.Time
+	EndsAt   time.Time
+	// BayID and TechnicianID are empty when the booking has none.
+	BayID        string
+	TechnicianID string
+}
+
+// Overlaps reports whether the booking overlaps [start, end).
+func (h Held) Overlaps(start, end time.Time) bool {
+	return h.StartsAt.Before(end) && h.EndsAt.After(start)
+}
+
+// BayClash returns a booking that holds the bay over [start, end), if any.
+func BayClash(held []Held, bayID string, start, end time.Time) (Held, bool) {
+	for _, h := range held {
+		if h.BayID == bayID && h.Overlaps(start, end) {
+			return h, true
+		}
+	}
+
+	return Held{}, false
+}
+
+// TechnicianClash returns a booking of the technician over [start, end), if any.
+func TechnicianClash(held []Held, technicianID string, start, end time.Time) (Held, bool) {
+	for _, h := range held {
+		if h.TechnicianID == technicianID && h.Overlaps(start, end) {
+			return h, true
+		}
+	}
+
+	return Held{}, false
+}
+
+// FreeBays returns the bays among bays of the type that are free over [start,
+// end), in the order given. A bay type of None takes every bay.
+func FreeBays(bays []Bay, held []Held, bayType baytype.Type, start, end time.Time) []Bay {
+	var free []Bay
+
+	for _, b := range bays {
+		if bayType != baytype.None && b.Type != bayType {
+			continue
+		}
+
+		if _, busy := BayClash(held, b.ID, start, end); !busy {
+			free = append(free, b)
+		}
+	}
+
+	return free
+}
+
+// BaysOfType counts the bays of the type.
+func BaysOfType(bays []Bay, bayType baytype.Type) int {
+	n := 0
+
+	for _, b := range bays {
+		if b.Type == bayType {
+			n++
+		}
+	}
+
+	return n
+}
+
+// BaylessTaken is the most bookings with no bay that overlap any one slot of
+// [start, end), the slots being step long: the places the capacity per slot
+// counts (LLD 12.11). With a step as long as the interval it is the count of the
+// bookings that overlap it.
+func BaylessTaken(held []Held, start, end time.Time, step time.Duration) int {
+	most := 0
+
+	for slot := start; slot.Before(end); slot = slot.Add(step) {
+		n := 0
+
+		for _, h := range held {
+			if h.BayID == "" && h.Overlaps(slot, slot.Add(step)) {
+				n++
+			}
+		}
+
+		most = max(most, n)
+	}
+
+	return most
+}

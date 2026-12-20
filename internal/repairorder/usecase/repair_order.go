@@ -81,6 +81,9 @@ type LineInput struct {
 	JobID *string
 	// NonBillable makes the line a hidden consumable (FR-CAT-08).
 	NonBillable bool
+	// AssignedTechnicianIDs are the users the line is assigned to from the start
+	// (Release 14.3: a converted booking's technician).
+	AssignedTechnicianIDs []string
 }
 
 // CreateRepairOrderRequest is the input for RepairOrderUseCase.Create.
@@ -363,7 +366,7 @@ func (uc *RepairOrderUseCase) buildLine(ctx context.Context, garageID string, in
 		UnitAbbreviation: stored.UnitAbbreviation,
 		UnitPrice:        price,
 		LineTotal:        domain.LineTotal(scaled, price), Status: domain.LineNotStarted,
-		JobID: jobID, NonBillable: in.NonBillable,
+		JobID: jobID, NonBillable: in.NonBillable, AssignedTechnicianIDs: in.AssignedTechnicianIDs,
 	}, nil
 }
 

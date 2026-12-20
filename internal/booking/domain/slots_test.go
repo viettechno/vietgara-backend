@@ -62,6 +62,17 @@ func TestSlotsLongerThanAnHourDropTheStartThatDoesNotFit(t *testing.T) {
 	assert.Equal(t, []string{"12-02 08:00", "12-02 09:30", "12-02 13:30", "12-02 15:00"}, starts(got), "08:00 to 12:00 holds two 90-minute slots")
 }
 
+func TestSlotsOfALongBookingStartEverySlotAndMustFit(t *testing.T) {
+	t.Parallel()
+
+	q := query(shopHours())
+	q.Span = 3 * time.Hour
+
+	got := domain.Slots(q)
+	assert.Equal(t, []string{"12-02 08:00", "12-02 09:00", "12-02 13:30", "12-02 14:30"}, starts(got), "the end must fit the working hours")
+	assert.Equal(t, 3*time.Hour, got[0].EndsAt.Sub(got[0].StartsAt))
+}
+
 func TestSlotsSpanSeveralDaysAndSkipClosedOnes(t *testing.T) {
 	t.Parallel()
 

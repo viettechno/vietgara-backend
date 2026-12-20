@@ -65,7 +65,7 @@ func newPublicEnv(t *testing.T) *publicEnv {
 
 	staff := usecase.New(usecase.Deps{
 		Repo: e.repo, Garages: e.garages, Customers: e.custs, Jobs: e.jobs, Audit: e.audit, Events: e.events, Photos: e.photos,
-		Owners: e.owners, Documents: e.docs, Visits: e.visits, ManageKey: manageKey, Now: func() time.Time { return now },
+		Owners: e.owners, Technicians: e.staff, Documents: e.docs, Visits: e.visits, ManageKey: manageKey, Now: func() time.Time { return now },
 	})
 
 	public := usecase.NewPublic(usecase.PublicDeps{
@@ -165,7 +165,7 @@ func TestPublicCreateVerifyAndManage(t *testing.T) {
 	e.repo.EXPECT().LockContact(mock.Anything, mock.Anything).Return(nil)
 	e.repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
 	e.repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	e.repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, "").Return(0, nil)
+	e.repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, "").Return(nil, nil)
 	e.repo.EXPECT().CountOpen(mock.Anything, garageID, mock.Anything, "", mock.Anything).Return(0, nil)
 	e.repo.EXPECT().CountOpenPlatform(mock.Anything, mock.Anything, "", mock.Anything).Return(0, nil)
 	e.repo.EXPECT().CreateBooking(mock.Anything, mock.Anything).Return(nil)

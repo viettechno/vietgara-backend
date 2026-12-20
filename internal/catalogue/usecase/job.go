@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/viettechno/vietgara-backend/internal/catalogue/domain"
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
 	"github.com/viettechno/vietgara-backend/pkg/lifecycle"
 )
 
@@ -25,8 +26,11 @@ type JobFields struct {
 	Category        *string
 	LaborPrice      *int64
 	DurationMinutes *int
-	Parts           *[]JobPartInput
-	IsActive        *bool
+	// BayType sets the type of bay the job needs; the pointer to baytype.None
+	// clears it.
+	BayType  *baytype.Type
+	Parts    *[]JobPartInput
+	IsActive *bool
 }
 
 // CreateJobRequest is the input for UseCase.CreateJob.
@@ -225,6 +229,14 @@ func applyJobScalars(job *domain.Job, f JobFields) error {
 		}
 
 		job.DurationMinutes = *f.DurationMinutes
+	}
+
+	if f.BayType != nil {
+		if *f.BayType != baytype.None && !f.BayType.IsValid() {
+			return domain.ErrInvalidBayType
+		}
+
+		job.BayType = *f.BayType
 	}
 
 	return nil

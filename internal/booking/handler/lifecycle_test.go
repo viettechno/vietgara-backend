@@ -162,7 +162,7 @@ func TestPublicRescheduleAndCancelRPCs(t *testing.T) {
 	e = open(t, stored(domain.StatusConfirmed))
 	e.repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
 	e.repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	e.repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(0, nil)
+	e.repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(nil, nil)
 	e.repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 
 	moved, err := e.public.ReschedulePublicBooking(t.Context(), &bookingv1.ReschedulePublicBookingRequest{

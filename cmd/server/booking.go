@@ -23,6 +23,7 @@ import (
 	identityUsecase "github.com/viettechno/vietgara-backend/internal/identity/usecase"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	notificationUsecase "github.com/viettechno/vietgara-backend/internal/notification/usecase"
+	"github.com/viettechno/vietgara-backend/internal/platform/access"
 	"github.com/viettechno/vietgara-backend/internal/platform/audit"
 	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/outbox"
@@ -48,6 +49,7 @@ type bookingModule struct {
 	reminder *bookingUsecase.ReminderJob
 	settings *bookingHandler.SettingsServer
 	server   *bookingHandler.Server
+	bays     *bookingHandler.BayServer
 	pages    *bookingHandler.PublicServer
 	owner    *bookingHandler.OwnerServer
 }
@@ -88,9 +90,11 @@ func buildBooking(d bookingDeps) *bookingModule {
 		Events:    d.events,
 		Photos:    bookingPhotos{files: d.files},
 		Owners:    d.accessReader,
-		Documents: bookingDocuments{quotes: d.quotes.uc, orders: d.repairOrders.uc, jobs: d.catalogue},
-		Visits:    bookingVisits{quotes: d.quotes.quotes, orders: d.repairOrders.repo},
-		ManageKey: manageKey, ContactKey: contactKey,
+		// The technician of a booking is any active member of the staff (R2).
+		Technicians: bookingTechnicians{access: d.accessReader},
+		Documents:   bookingDocuments{quotes: d.quotes.uc, orders: d.repairOrders.uc, jobs: d.catalogue},
+		Visits:      bookingVisits{quotes: d.quotes.quotes, orders: d.repairOrders.repo},
+		ManageKey:   manageKey, ContactKey: contactKey,
 	})
 
 	var bursts bookingUsecase.Bursts = bookingRepository.NewMemoryBursts(nil)
@@ -120,7 +124,7 @@ func buildBooking(d bookingDeps) *bookingModule {
 	})
 
 	return &bookingModule{
-		uc: uc, public: public, reminder: reminder, settings: bookingHandler.NewSettingsServer(uc), server: bookingHandler.NewServer(uc),
+		uc: uc, public: public, reminder: reminder, settings: bookingHandler.NewSettingsServer(uc), server: bookingHandler.NewServer(uc), bays: bookingHandler.NewBayServer(uc),
 		pages: bookingHandler.NewPublicServer(public), owner: bookingHandler.NewOwnerServer(public),
 	}
 }
@@ -251,7 +255,25 @@ func (a bookingJobs) Named(ctx context.Context, garageID string, ids []string) (
 }
 
 func jobView(j *catalogueDomain.Job) bookingUsecase.JobView {
-	return bookingUsecase.JobView{ID: j.ID, Name: j.Name, Category: j.Category, DurationMinutes: j.DurationMinutes, LaborPrice: j.LaborPrice}
+	return bookingUsecase.JobView{
+		ID: j.ID, Name: j.Name, Category: j.Category, DurationMinutes: j.DurationMinutes, BayType: j.BayType, LaborPrice: j.LaborPrice,
+	}
+}
+
+// bookingTechnicians says who can be the technician of a booking: the owner, or an
+// active member of the garage's staff, the people a repair-order line can be
+// assigned to (R2).
+type bookingTechnicians struct {
+	access *tenantRepo.PostgresAccessReader
+}
+
+func (a bookingTechnicians) Active(ctx context.Context, garageID, userID string) (bool, error) {
+	_, err := a.access.GarageAccess(ctx, garageID, userID)
+	if errors.Is(err, access.ErrNoMembership) {
+		return false, nil
+	}
+
+	return err == nil, err
 }
 
 // bookingCustomers gives Booking the customers and vehicles of the garage, and
@@ -614,6 +636,11 @@ func (a bookingDocuments) Create(ctx context.Context, req bookingUsecase.Documen
 			inputs[i] = repairorderUsecase.LineInput{
 				ItemType: itemType, ItemRefID: l.partID, Description: l.description, Quantity: l.quantity, UnitID: l.unitID,
 				EnteredQuantity: l.enteredQuantity, UnitPrice: l.unitPrice, JobID: &lines[i].jobID, NonBillable: l.nonBillable,
+			}
+
+			// The booking's technician does the work: every labor line is theirs (R5).
+			if !l.part && req.TechnicianID != "" {
+				inputs[i].AssignedTechnicianIDs = []string{req.TechnicianID}
 			}
 		}
 

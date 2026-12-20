@@ -52,7 +52,7 @@ flowchart LR
 | License | `internal/license` | Plans, per-user subscriptions, entitlements, plan limits |
 | Customer | `internal/customer` | Customers, vehicles |
 | Supplier | `internal/supplier` | The garage's suppliers with contact and bank details (FR-SUP-01) |
-| Booking | `internal/booking` | The booking settings and holidays of a garage, the slots computed from them in its time zone, and the staff side of bookings: manual booking under a lock of the garage and the day, confirm, reject, arrived, no-show, reschedule, cancel, the calendar (Release 14.0, FR-BKG-01, 02, 05), the public page (14.1) and the lifecycle: customer reschedule and cancel, reminders, convert and visit status (14.2). It is the plan feature `booking` |
+| Booking | `internal/booking` | The booking settings and holidays of a garage, the slots computed from them in its time zone, and the staff side of bookings: manual booking under a lock of the garage and the day, confirm, reject, arrived, no-show, reschedule, cancel, the calendar (Release 14.0, FR-BKG-01, 02, 05), the public page (14.1) and the lifecycle: customer reschedule and cancel, reminders, convert and visit status (14.2), and the bays, technicians and the grid's move (14.3). It is the plan feature `booking` |
 | Data Import | `internal/dataimport` | Excel templates, preview and all-or-nothing confirm for parts, goods receipts and stock counts (FR-INV-14); the `import_runs` history that makes a confirmed file idempotent. Parts barcodes (FR-INV-13) belong to Catalogue |
 
 Shared infrastructure (db, access, mail, storage, kafka, outbox, audit,
@@ -290,6 +290,28 @@ document in `visit`. The reminder job (`BOOKING_REMINDER_JOB_INTERVAL`) e-mails
 confirmed bookings 24 hours before the slot, once. The booking events are
 `booking.requested`, `confirmed`, `rejected`, `rescheduled`, `cancelled`,
 `no_show` and `converted`; none carries free text.
+
+
+#### Bays, technicians and move (Release 14.3)
+
+A garage lists its bays (a lift, an alignment bench, a wash bay, a paint booth or an
+inspection bay) in `GET/POST /api/v1/garages/{id}/bays` and `PATCH .../bays/{bayId}`;
+listing needs `booking.read`, changing `garage.write`. A job names the type of bay it
+needs (`bayType` in the catalogue). While the garage has an active bay a booking lasts
+as long as its jobs (rounded up to whole slots) and holds the first free bay of the
+type, by sort order and name; a job whose type has no active bay holds no bay and
+counts against the capacity per slot. A bay and a technician (any active member of
+the staff, or the owner) are never held twice, even with `overbook`:
+`409 BOOKING_BAY_CONFLICT` or `BOOKING_TECHNICIAN_CONFLICT` name the booking in the way
+(detail `conflictBookingId`), and a start with no free bay is `409 BOOKING_SLOT_FULL`.
+A bay with future bookings cannot be deactivated (or change type):
+`409 BAY_IN_USE` lists up to 20 of them (details `bookingIds`).
+`PATCH bookings/{id}:move` (`booking.write`) changes the start, bay and technician in
+one call: an omitted `bayId` or `technicianId` keeps the current one, an empty string
+clears it. `booking-slots` and the public `slots` take `jobIds` to list the starts
+that fit those jobs. `:confirm`, `:reschedule` and create take `bayId` and
+`technicianId` too. Converting a booking to a repair order assigns its technician to
+every labor line.
 
 ### E-mails of a garage (Release 10.1)
 

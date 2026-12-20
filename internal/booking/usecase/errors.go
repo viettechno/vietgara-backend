@@ -13,6 +13,10 @@ const (
 	ReasonSlotFull          = "BOOKING_SLOT_FULL"
 	ReasonInvalidTransition = "BOOKING_INVALID_TRANSITION"
 	ReasonJobInactive       = "JOB_INACTIVE"
+	// The refusals of resources (Release 14.3, API Specification Section 17.4).
+	ReasonBayConflict        = "BOOKING_BAY_CONFLICT"
+	ReasonTechnicianConflict = "BOOKING_TECHNICIAN_CONFLICT"
+	ReasonBayInUse           = "BAY_IN_USE"
 	// ReasonCustomerInactive is the refusal to confirm a booking whose customer is
 	// deactivated: staff reactivate the customer first (D7).
 	ReasonCustomerInactive = "CUSTOMER_INACTIVE"
@@ -59,7 +63,7 @@ func toAppError(op string, err error) error {
 			WithReason(ReasonOTPResendTooSoon).WithField("resendAvailableAt", tooSoon.resendAt.UTC().Format(time.RFC3339))
 	}
 
-	if appErr := publicError(err); appErr != nil {
+	if appErr := classified(err); appErr != nil {
 		return appErr
 	}
 
@@ -84,6 +88,16 @@ func toAppError(op string, err error) error {
 	default:
 		return apperror.Wrap(apperror.CodeInternal, op, err)
 	}
+}
+
+// classified is the refusal err stands for in the public flow or in the
+// resources, nil for any other error.
+func classified(err error) *apperror.AppError {
+	if appErr := publicError(err); appErr != nil {
+		return appErr
+	}
+
+	return resourceError(err)
 }
 
 // publicRule says how a refusal of the public flow reaches the client.
@@ -143,4 +157,40 @@ func publicError(err error) *apperror.AppError {
 	}
 
 	return nil
+}
+
+// resourceError classifies a refusal of bays and technicians (Release 14.3), or
+// returns nil. A conflict names the booking that holds the bay or the technician
+// in the detail conflictBookingId; a bay in use lists up to 20 of its bookings in
+// details with the field bookingIds, one id each.
+func resourceError(err error) *apperror.AppError {
+	if conflict, ok := errors.AsType[*domain.ConflictError](err); ok {
+		reason := ReasonBayConflict
+		if errors.Is(conflict.Err, domain.ErrTechnicianConflict) {
+			reason = ReasonTechnicianConflict
+		}
+
+		return apperror.Wrap(apperror.CodeFailedPrecondition, err.Error(), err).WithReason(reason).
+			WithField("conflictBookingId", conflict.BookingID)
+	}
+
+	if inUse, ok := errors.AsType[*domain.BayInUseError](err); ok {
+		appErr := apperror.Wrap(apperror.CodeFailedPrecondition, err.Error(), err).WithReason(ReasonBayInUse)
+		for _, id := range inUse.BookingIDs {
+			appErr = appErr.WithField("bookingIds", id)
+		}
+
+		return appErr
+	}
+
+	switch {
+	case errors.Is(err, domain.ErrBayNotFound):
+		return apperror.Wrap(apperror.CodeNotFound, err.Error(), err)
+	case errors.Is(err, domain.ErrBayNameTaken):
+		return apperror.Wrap(apperror.CodeAlreadyExists, err.Error(), err).WithField("bay.name", apperror.IssueTaken)
+	case errors.Is(err, domain.ErrTechnicianNotStaff):
+		return apperror.Validation("technicianId", apperror.IssueInvalid, err.Error())
+	default:
+		return nil
+	}
 }

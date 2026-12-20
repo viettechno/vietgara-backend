@@ -202,6 +202,7 @@ func bookingToProto(v usecase.BookingView) *bookingv1.Booking {
 		OutsideWorkingHours: v.OutsideWorkingHours, ReminderChannel: b.ReminderChannel(),
 		PhoneConflictCustomerId: derefString(b.PhoneConflictCustomerID), CustomerDeactivated: v.CustomerDeactivated,
 		PhotoFileIds: v.PhotoFileIDs, Visit: visitToProto(v.Visit),
+		BayId: derefString(b.BayID), TechnicianId: derefString(b.TechnicianID),
 		CreatedAt: converter.TimeToProto(b.CreatedAt), UpdatedAt: converter.TimeToProto(b.UpdatedAt),
 	}
 }

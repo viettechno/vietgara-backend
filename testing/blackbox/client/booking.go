@@ -146,3 +146,54 @@ func (c *Client) GetBookingByDocument(
 
 	return call[bookingv1.Booking](ctx, c, http.MethodGet, garagePath(garageID)+"/bookings:by-document?"+q.Encode(), nil)
 }
+
+// ---- Bays, technicians and move (Release 14.3) -----------------------------
+
+// ListBays lists the garage's bays; inactive ones only when asked.
+func (c *Client) ListBays(ctx context.Context, garageID string, includeInactive bool) ([]*bookingv1.Bay, error) {
+	path := garagePath(garageID) + "/bays"
+	if includeInactive {
+		path += "?" + url.Values{"includeInactive": {"true"}}.Encode()
+	}
+
+	resp, err := call[bookingv1.ListBaysResponse](ctx, c, http.MethodGet, path, nil)
+
+	return resp.GetData(), err
+}
+
+// CreateBay adds a bay to the garage.
+func (c *Client) CreateBay(ctx context.Context, garageID string, b *bookingv1.Bay) (*bookingv1.Bay, error) {
+	return call[bookingv1.Bay](ctx, c, http.MethodPost, garagePath(garageID)+"/bays", b)
+}
+
+// UpdateBay patches a bay (mask paths are proto field names: "name", "type",
+// "is_active", "sort_order").
+func (c *Client) UpdateBay(ctx context.Context, garageID, bayID string, b *bookingv1.Bay, paths ...string) (*bookingv1.Bay, error) {
+	path := garagePath(garageID) + "/bays/" + url.PathEscape(bayID)
+	if len(paths) > 0 {
+		path += "?updateMask=" + url.QueryEscape(strings.Join(paths, ","))
+	}
+
+	return call[bookingv1.Bay](ctx, c, http.MethodPatch, path, b)
+}
+
+// MoveBooking moves a booking to another start, bay or technician: the calendar's
+// drag and drop.
+func (c *Client) MoveBooking(ctx context.Context, garageID, bookingID string, m *bookingv1.MoveBookingRequest) (*bookingv1.Booking, error) {
+	return call[bookingv1.Booking](ctx, c, http.MethodPatch, garagePath(garageID)+"/bookings/"+url.PathEscape(bookingID)+":move", m)
+}
+
+// ListBookingSlotsFor returns the garage's slots in the local days [from, to) for
+// a booking of the jobs: as long as they take, with the bays of the type they need
+// as its places.
+func (c *Client) ListBookingSlotsFor(ctx context.Context, garageID, from, to string, jobIDs []string) (*bookingv1.ListBookingSlotsResponse, error) {
+	q := url.Values{fromParam: {from}, "to": {to}, "jobIds": jobIDs}
+
+	return call[bookingv1.ListBookingSlotsResponse](ctx, c, http.MethodGet, garagePath(garageID)+"/booking-slots?"+q.Encode(), nil)
+}
+
+// ConfirmBookingWith confirms a requested booking and gives it a bay and a
+// technician.
+func (c *Client) ConfirmBookingWith(ctx context.Context, garageID, bookingID string, r *bookingv1.ConfirmBookingRequest) (*bookingv1.Booking, error) {
+	return call[bookingv1.Booking](ctx, c, http.MethodPost, garagePath(garageID)+"/bookings/"+url.PathEscape(bookingID)+":confirm", r)
+}

@@ -139,7 +139,7 @@ func TestStaffReschedulePublishesTheMove(t *testing.T) {
 	d.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(domain.StatusConfirmed), nil)
 	d.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	d.Repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, is(now), bookingID).Return(0, nil)
+	d.Repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, is(now), bookingID).Return(nil, nil)
 	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 	d.audited(usecase.ActionRescheduled)
 	d.afterwards()
@@ -154,7 +154,7 @@ func TestStaffReschedulePublishesTheMove(t *testing.T) {
 
 	assert.Equal(t, map[string]any{
 		"booking_id": bookingID, "garage_id": garageID, "status": "confirmed", "changed_by": "staff",
-		"previous_starts_at": at(1, 10, 0).UTC().Format(time.RFC3339), "starts_at": at(2, 14, 30).UTC().Format(time.RFC3339),
+		"bay_changed": false, "technician_changed": false, "previous_starts_at": at(1, 10, 0).UTC().Format(time.RFC3339), "starts_at": at(2, 14, 30).UTC().Format(time.RFC3339),
 		"ends_at": at(2, 15, 30).UTC().Format(time.RFC3339),
 	}, *event)
 }

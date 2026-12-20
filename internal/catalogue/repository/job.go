@@ -9,6 +9,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/catalogue/domain"
 	"github.com/viettechno/vietgara-backend/internal/catalogue/usecase"
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
 )
 
 const (
@@ -16,19 +17,37 @@ const (
 	pgRestrictViolation = "23001"
 
 	jobColumns = `j.id, j.garage_id, j.name, j.category, j.labor_price, j.duration_minutes, j.is_active,
-		j.created_by, j.updated_by, j.created_at, j.updated_at`
+		j.bay_type, j.created_by, j.updated_by, j.created_at, j.updated_at`
 )
 
 func scanJob(row pgx.Row) (*domain.Job, error) {
-	var j domain.Job
+	var (
+		j       domain.Job
+		bayType *string
+	)
 
 	err := row.Scan(&j.ID, &j.GarageID, &j.Name, &j.Category, &j.LaborPrice, &j.DurationMinutes, &j.IsActive,
-		&j.CreatedBy, &j.UpdatedBy, &j.CreatedAt, &j.UpdatedAt)
+		&bayType, &j.CreatedBy, &j.UpdatedBy, &j.CreatedAt, &j.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
 
+	if bayType != nil {
+		j.BayType = baytype.Type(*bayType)
+	}
+
 	return &j, nil
+}
+
+// nullBayType is the stored bay type of a job: NULL when it needs none.
+func nullBayType(t baytype.Type) *string {
+	if t == baytype.None {
+		return nil
+	}
+
+	v := string(t)
+
+	return &v
 }
 
 // translateJob maps a foreign key violation on the suggested packaging unit to
@@ -46,10 +65,10 @@ func translateJob(err error) error {
 // CreateJob inserts j with its suggested parts.
 func (r *PostgresRepository) CreateJob(ctx context.Context, j *domain.Job) error {
 	err := r.q(ctx).QueryRow(ctx, `
-		INSERT INTO jobs (id, garage_id, name, category, labor_price, duration_minutes, is_active, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO jobs (id, garage_id, name, category, labor_price, duration_minutes, is_active, bay_type, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING created_at, updated_at`,
-		j.ID, j.GarageID, j.Name, j.Category, j.LaborPrice, j.DurationMinutes, j.IsActive, j.CreatedBy, j.UpdatedBy,
+		j.ID, j.GarageID, j.Name, j.Category, j.LaborPrice, j.DurationMinutes, j.IsActive, nullBayType(j.BayType), j.CreatedBy, j.UpdatedBy,
 	).Scan(&j.CreatedAt, &j.UpdatedAt)
 	if err != nil {
 		return translateJob(err)
@@ -131,10 +150,10 @@ func (r *PostgresRepository) jobParts(ctx context.Context, garageID string, jobI
 // UpdateJob persists the job's fields and, when asked, replaces its parts.
 func (r *PostgresRepository) UpdateJob(ctx context.Context, j *domain.Job, replaceParts bool) error {
 	err := r.q(ctx).QueryRow(ctx, `
-		UPDATE jobs SET name = $3, category = $4, labor_price = $5, duration_minutes = $6, is_active = $7, updated_by = $8
+		UPDATE jobs SET name = $3, category = $4, labor_price = $5, duration_minutes = $6, is_active = $7, bay_type = $8, updated_by = $9
 		WHERE garage_id = $1 AND id = $2 AND deleted_at IS NULL
 		RETURNING updated_at`,
-		j.GarageID, j.ID, j.Name, j.Category, j.LaborPrice, j.DurationMinutes, j.IsActive, j.UpdatedBy).Scan(&j.UpdatedAt)
+		j.GarageID, j.ID, j.Name, j.Category, j.LaborPrice, j.DurationMinutes, j.IsActive, nullBayType(j.BayType), j.UpdatedBy).Scan(&j.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrJobNotFound
 	}

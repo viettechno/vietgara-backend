@@ -77,6 +77,20 @@ func TestJobCRUD(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	e.repo.EXPECT().UpdateJob(anyArg, anyArg, false).Return(nil).Once()
+
+	_, err = e.jobs.UpdateJob(ctx, &cataloguev1.UpdateJobRequest{
+		GarageId: garageID, JobId: jobID, Job: &cataloguev1.Job{BayType: commonv1.BayType_BAY_TYPE_LIFT},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"bay_type"}},
+	})
+	require.NoError(t, err)
+
+	_, err = e.jobs.UpdateJob(ctx, &cataloguev1.UpdateJobRequest{
+		GarageId: garageID, JobId: jobID, Job: &cataloguev1.Job{BayType: commonv1.BayType(99)},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"bay_type"}},
+	})
+	assert.Equal(t, codes.InvalidArgument, status.Code(err))
+
 	_, err = e.jobs.UpdateJob(ctx, &cataloguev1.UpdateJobRequest{
 		GarageId: garageID, JobId: jobID, Job: &cataloguev1.Job{}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"id"}},
 	})

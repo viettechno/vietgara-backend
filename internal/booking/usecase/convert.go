@@ -77,7 +77,7 @@ func (uc *UseCase) Convert(ctx context.Context, req ConvertRequest) (BookingView
 
 	documentID, err := uc.documents.Create(ctx, DocumentRequest{
 		GarageID: b.GarageID, ActorID: req.ActorID, Type: req.Target, CustomerID: *b.CustomerID, VehicleID: vehicleID,
-		JobIDs: b.JobIDs, Note: strings.TrimSpace(b.Description),
+		JobIDs: b.JobIDs, Note: strings.TrimSpace(b.Description), TechnicianID: derefString(b.TechnicianID),
 	})
 	if err != nil {
 		return BookingView{}, toAppError("convert booking", err)

@@ -10,6 +10,8 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/platform/access"
 	"github.com/viettechno/vietgara-backend/internal/platform/feature"
+	"github.com/viettechno/vietgara-backend/pkg/apperror"
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
 	"github.com/viettechno/vietgara-backend/pkg/converter"
 )
 
@@ -43,7 +45,7 @@ func JobPolicies() middleware.Policies {
 func jobToProto(j *domain.Job) *cataloguev1.Job {
 	out := &cataloguev1.Job{
 		Id: j.ID, GarageId: j.GarageID, Name: j.Name, Category: j.Category, LaborPrice: j.LaborPrice,
-		DurationMinutes: toInt32(j.DurationMinutes), IsActive: j.IsActive,
+		DurationMinutes: toInt32(j.DurationMinutes), IsActive: j.IsActive, BayType: j.BayType.ToProto(),
 		Parts:     make([]*cataloguev1.JobPart, 0, len(j.Parts)),
 		CreatedAt: converter.TimeToProto(j.CreatedAt), UpdatedAt: converter.TimeToProto(j.UpdatedAt),
 	}
@@ -77,7 +79,7 @@ func jobFields(job *cataloguev1.Job, paths []string) (usecase.JobFields, error) 
 	var f usecase.JobFields
 
 	if len(paths) == 0 {
-		paths = []string{pathName, "category", "labor_price", "duration_minutes", "parts"}
+		paths = []string{pathName, "category", "labor_price", "duration_minutes", "bay_type", "parts"}
 	}
 
 	for _, path := range paths {
@@ -90,6 +92,13 @@ func jobFields(job *cataloguev1.Job, paths []string) (usecase.JobFields, error) 
 			f.LaborPrice = new(job.GetLaborPrice())
 		case "duration_minutes":
 			f.DurationMinutes = new(int(job.GetDurationMinutes()))
+		case "bay_type":
+			bayType, ok := baytype.FromProto(job.GetBayType())
+			if !ok {
+				return f, apperror.Validation("job.bayType", apperror.IssueInvalid, domain.ErrInvalidBayType.Error())
+			}
+
+			f.BayType = &bayType
 		case "parts":
 			f.Parts = jobPartInputs(job.GetParts())
 		case pathIsActive:
@@ -139,7 +148,7 @@ func (s *JobServer) CreateJob(ctx context.Context, req *cataloguev1.CreateJobReq
 	return run(ctx, func(actorID string) (*cataloguev1.CreateJobResponse, error) {
 		in := req.GetJob()
 
-		fields, err := jobFields(in, []string{pathName, "category", "labor_price", "duration_minutes", "parts"})
+		fields, err := jobFields(in, []string{pathName, "category", "labor_price", "duration_minutes", "bay_type", "parts"})
 		if err != nil {
 			return nil, err
 		}

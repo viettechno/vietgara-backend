@@ -24,6 +24,7 @@ const (
 	garageID  = "g-1"
 	bookingID = "b-1"
 	periodID  = "p-1"
+	bayID     = "bay-1"
 )
 
 func repo() *repository.PostgresRepository { return repository.NewPostgresRepository(nil) }
@@ -213,7 +214,7 @@ func bookingRow() []any {
 	return []any{
 		bookingID, garageID, "confirmed", "staff", start, start.Add(time.Hour), new("c-1"), new("v-1"), "An", &email, nil, nil, "51A-111.11",
 		[]string{"j-1", "j-2"},
-		"Brake noise", nil, "vi", &now, nil, nil, nil, nil, nil, nil, nil, new("c-2"), now, now,
+		"Brake noise", nil, "vi", &now, nil, nil, nil, nil, nil, nil, nil, new("c-2"), new(bayID), new("t-1"), now, now,
 	}
 }
 
@@ -232,6 +233,8 @@ func TestBookings(t *testing.T) {
 		assert.Equal(t, "c-1", *b.CustomerID)
 		assert.Nil(t, b.ContactPhone)
 		assert.Equal(t, start, b.StartsAt)
+		assert.Equal(t, bayID, *b.BayID)
+		assert.Equal(t, "t-1", *b.TechnicianID)
 
 		tx = dbtest.New(t).ExpectQueryRow("FOR UPDATE", dbtest.Row(bookingRow()...))
 		_, err = repo().FindBooking(tx.Context(t.Context()), garageID, bookingID, true)
@@ -253,7 +256,7 @@ func TestBookings(t *testing.T) {
 		b.CustomerID, b.JobIDs = new("c-1"), []string{"j-1"}
 
 		tx := dbtest.New(t).ExpectQueryRow("INSERT INTO bookings", dbtest.Row(now, now)).WithArgs(func(args []any) {
-			require.Len(t, args, 26)
+			require.Len(t, args, 28)
 			require.Equal(t, domain.StatusConfirmed, args[2])
 		})
 		require.NoError(t, repo().CreateBooking(tx.Context(t.Context()), b))
@@ -269,7 +272,7 @@ func TestBookings(t *testing.T) {
 		b := domain.NewStaffBooking(bookingID, garageID, start, start.Add(time.Hour), now)
 
 		tx := dbtest.New(t).ExpectQueryRow("UPDATE bookings SET", dbtest.Row(now)).WithArgs(func(args []any) {
-			require.Len(t, args, 25, "the keys and the 23 mutable columns")
+			require.Len(t, args, 27, "the keys and the 25 mutable columns")
 		})
 		require.NoError(t, repo().SaveBooking(tx.Context(t.Context()), b))
 
@@ -300,16 +303,17 @@ func TestBookings(t *testing.T) {
 	})
 }
 
-func TestHeldIntervalsAndCounts(t *testing.T) {
+func TestHeldIntervals(t *testing.T) {
 	t.Parallel()
 
-	tx := dbtest.New(t).ExpectQuery("pending_verification", dbtest.NewRows([]any{start, start.Add(time.Hour)}), nil).WithArgs(func(args []any) {
+	tx := dbtest.New(t).ExpectQuery("pending_verification", dbtest.NewRows([]any{bookingID, start, start.Add(time.Hour), bayID, ""}), nil).WithArgs(func(args []any) {
 		require.Equal(t, []any{garageID, start, start.Add(2 * time.Hour), now, (*string)(nil)}, args)
 	})
 	got, err := repo().HeldIntervals(tx.Context(t.Context()), garageID, start, start.Add(2*time.Hour), now, "")
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	require.Equal(t, start.Add(time.Hour), got[0].EndsAt)
+	require.Equal(t, domain.Held{ID: bookingID, StartsAt: start, EndsAt: start.Add(time.Hour), BayID: bayID}, got[0], "the bay, no technician")
 
 	tx = dbtest.New(t).ExpectQuery("pending_verification", dbtest.NewRows(), nil).WithArgs(func(args []any) {
 		require.Equal(t, new(bookingID), args[4], "the booking being moved is left out")
@@ -323,23 +327,6 @@ func TestHeldIntervalsAndCounts(t *testing.T) {
 
 	tx = dbtest.New(t).ExpectQuery("pending_verification", dbtest.NewRows([]any{"x"}).WithScanError(errBoom), nil)
 	_, err = repo().HeldIntervals(tx.Context(t.Context()), garageID, start, start, now, "")
-	require.ErrorIs(t, err, errBoom)
-
-	tx = dbtest.New(t).ExpectQueryRow("count(*)", dbtest.Row(2)).WithArgs(func(args []any) {
-		require.Equal(t, (*string)(nil), args[4], "no booking left out")
-	})
-	n, err := repo().CountHeld(tx.Context(t.Context()), garageID, start, start.Add(time.Hour), now, "")
-	require.NoError(t, err)
-	require.Equal(t, 2, n)
-
-	tx = dbtest.New(t).ExpectQueryRow("count(*)", dbtest.Row(0)).WithArgs(func(args []any) {
-		require.Equal(t, new(bookingID), args[4])
-	})
-	_, err = repo().CountHeld(tx.Context(t.Context()), garageID, start, start.Add(time.Hour), now, bookingID)
-	require.NoError(t, err)
-
-	tx = dbtest.New(t).ExpectQueryRow("count(*)", dbtest.ErrRow(errBoom))
-	_, err = repo().CountHeld(tx.Context(t.Context()), garageID, start, start, now, "")
 	require.ErrorIs(t, err, errBoom)
 }
 

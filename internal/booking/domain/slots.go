@@ -22,6 +22,10 @@ type SlotQuery struct {
 	From time.Time
 	To   time.Time
 	Now  time.Time
+	// Span is how long a booking lasts, so how much of a range a start needs; zero
+	// is one slot of Settings.SlotMinutes. Starts are still every slot_minutes
+	// (Release 14.3, LLD 12.11, R3).
+	Span time.Duration
 	// Customer applies what binds a customer and not staff: the minimum lead
 	// time and the maximum advance (LLD 12.3, D11).
 	Customer bool
@@ -29,17 +33,24 @@ type SlotQuery struct {
 
 // Slots lists the starts of the query, earliest first. For each local day it
 // takes the ranges of the weekday and cuts each into starts every
-// slot_minutes, keeping a start only when its whole slot fits in the range. It
-// drops the starts already past (before now, for a customer before now plus the
+// slot_minutes, keeping a start only when its whole interval (one slot, or the
+// query's Span) fits in the range. It drops the starts already past (before now, for a customer before now plus the
 // lead time), those beyond the maximum advance (customers only) and those that
 // overlap a blocked period.
 func Slots(q SlotQuery) []Slot {
 	var (
 		out      []Slot
 		slotSpan = time.Duration(q.Settings.SlotMinutes) * time.Minute
+		span     = slotSpan
 		earliest = q.Now
 		latest   time.Time
 	)
+
+	if q.Span > span {
+		span = q.Span
+	}
+
+	spanMinutes := int(span / time.Minute)
 
 	if q.Customer {
 		earliest = q.Now.Add(time.Duration(q.Settings.MinLeadMinutes) * time.Minute)
@@ -48,9 +59,9 @@ func Slots(q SlotQuery) []Slot {
 
 	for day := q.From; day.Before(q.To); day = nextLocalDay(day) {
 		for _, r := range q.Settings.WorkingHours[day.Weekday()] {
-			for start := r.Start; start+q.Settings.SlotMinutes <= r.End; start += q.Settings.SlotMinutes {
+			for start := r.Start; start+spanMinutes <= r.End; start += q.Settings.SlotMinutes {
 				startsAt := atMinute(day, start)
-				endsAt := startsAt.Add(slotSpan)
+				endsAt := startsAt.Add(span)
 
 				if startsAt.Before(earliest) || (q.Customer && startsAt.After(latest)) || blockedBy(q.Blocked, startsAt, endsAt) {
 					continue

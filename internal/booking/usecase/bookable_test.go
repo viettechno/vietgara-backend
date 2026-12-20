@@ -106,14 +106,14 @@ func TestConfirmRefusesWhileTheCustomerIsDeactivated(t *testing.T) {
 	inactive.Active = false
 	d.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(inactive, nil)
 
-	_, err := uc.Confirm(t.Context(), garageID, bookingID, actorID)
+	_, err := uc.Confirm(t.Context(), usecase.ConfirmRequest{GarageID: garageID, BookingID: bookingID, ActorID: actorID})
 	requireApp(t, err, apperror.CodeFailedPrecondition, usecase.ReasonCustomerInactive)
 
 	uc, d = newUseCase(t)
 	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(domain.StatusRequested), nil)
 	d.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(usecase.CustomerView{}, domain.ErrCustomerNotFound)
 
-	_, err = uc.Confirm(t.Context(), garageID, bookingID, actorID)
+	_, err = uc.Confirm(t.Context(), usecase.ConfirmRequest{GarageID: garageID, BookingID: bookingID, ActorID: actorID})
 	requireApp(t, err, apperror.CodeNotFound, "")
 
 	// A booking with no customer yet has nothing to check.
@@ -125,7 +125,7 @@ func TestConfirmRefusesWhileTheCustomerIsDeactivated(t *testing.T) {
 	d.audited(usecase.ActionConfirmed)
 	d.afterwards()
 
-	_, err = uc.Confirm(t.Context(), garageID, bookingID, actorID)
+	_, err = uc.Confirm(t.Context(), usecase.ConfirmRequest{GarageID: garageID, BookingID: bookingID, ActorID: actorID})
 	require.NoError(t, err)
 }
 
@@ -166,7 +166,7 @@ func TestChangesPublishTheirEvents(t *testing.T) {
 		d.audited(usecase.ActionConfirmed)
 		d.afterwards()
 
-		_, err := uc.Confirm(t.Context(), garageID, bookingID, actorID)
+		_, err := uc.Confirm(t.Context(), usecase.ConfirmRequest{GarageID: garageID, BookingID: bookingID, ActorID: actorID})
 		require.NoError(t, err)
 		assert.Equal(t, payload{BookingID: bookingID, GarageID: garageID, Status: "confirmed", Origin: "staff"}, *got)
 	})

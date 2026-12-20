@@ -61,6 +61,7 @@ type env struct {
 	photos   *mocks.MockBookingPhotos
 	docs     *mocks.MockBookingDocumentCreator
 	visits   *mocks.MockBookingVisitStatusReader
+	staff    *mocks.MockBookingTechnicians
 }
 
 func newEnv(t *testing.T) *env {
@@ -71,7 +72,10 @@ func newEnv(t *testing.T) *env {
 		custs: mocks.NewMockBookingCustomers(t), audit: mocks.NewMockBookingAuditLogger(t),
 		events: mocks.NewMockBookingEventPublisher(t), photos: mocks.NewMockBookingPhotos(t),
 		docs: mocks.NewMockBookingDocumentCreator(t), visits: mocks.NewMockBookingVisitStatusReader(t),
+		staff: mocks.NewMockBookingTechnicians(t),
 	}
+	// The garage has no bay unless a test says so (Release 14.3).
+	e.repo.EXPECT().ActiveBays(mock.Anything, garageID, mock.Anything).Return(nil, nil).Maybe()
 	e.garages.EXPECT().Timezone(mock.Anything, garageID).Return(zoneName, nil).Maybe()
 	e.audit.EXPECT().Record(mock.Anything, mock.Anything).Return(nil).Maybe()
 	e.events.EXPECT().Publish(mock.Anything, mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil).Maybe()
@@ -80,7 +84,7 @@ func newEnv(t *testing.T) *env {
 
 	uc := usecase.New(usecase.Deps{
 		Repo: e.repo, Garages: e.garages, Customers: e.custs, Jobs: e.jobs, Audit: e.audit, Events: e.events, Photos: e.photos,
-		Documents: e.docs, Visits: e.visits, ManageKey: []byte("0123456789abcdef0123456789abcdef"), Now: func() time.Time { return now },
+		Documents: e.docs, Visits: e.visits, Technicians: e.staff, ManageKey: []byte("0123456789abcdef0123456789abcdef"), Now: func() time.Time { return now },
 	})
 	e.uc, e.settings, e.srv = uc, handler.NewSettingsServer(uc), handler.NewServer(uc)
 
@@ -129,7 +133,7 @@ func TestPoliciesDeclareThePermissionAndTheFeature(t *testing.T) {
 	staff := handler.Policies()
 
 	assert.Len(t, settings, 6)
-	assert.Len(t, staff, 13)
+	assert.Len(t, staff, 14)
 
 	for method, p := range middleware.Merge(settings, staff) {
 		require.NotNil(t, p.Garage, method)
@@ -160,6 +164,7 @@ func TestPoliciesDeclareThePermissionAndTheFeature(t *testing.T) {
 		bookingv1.BookingService_RejectBooking_FullMethodName, bookingv1.BookingService_MarkBookingArrived_FullMethodName,
 		bookingv1.BookingService_MarkBookingNoShow_FullMethodName, bookingv1.BookingService_RescheduleBooking_FullMethodName,
 		bookingv1.BookingService_CancelBooking_FullMethodName, bookingv1.BookingService_ConvertBooking_FullMethodName,
+		bookingv1.BookingService_MoveBooking_FullMethodName,
 	} {
 		assert.Equal(t, access.Requires(access.BookingWrite), *staff[name].Garage, name)
 	}
@@ -330,7 +335,7 @@ func TestSlotsAndCalendar(t *testing.T) {
 	e.repo.EXPECT().GetSettings(mock.Anything, garageID).Return(shop(), nil)
 	e.repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
 	e.repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, "").Return(
-		[]usecase.Interval{{StartsAt: at(1, 10, 0), EndsAt: at(1, 11, 0)}}, nil)
+		[]domain.Held{{StartsAt: at(1, 10, 0), EndsAt: at(1, 11, 0)}}, nil)
 
 	slots, err := e.srv.ListBookingSlots(signedIn(t), &bookingv1.ListBookingSlotsRequest{GarageId: garageID, From: "2026-12-03", To: "2026-12-04"})
 	require.NoError(t, err)
@@ -388,7 +393,7 @@ func TestCreateBookingRPC(t *testing.T) {
 	e.jobs.EXPECT().CheckActive(mock.Anything, garageID, []string{jobID}).Return(nil)
 	e.repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
 	e.repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	e.repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, "").Return(0, nil)
+	e.repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, "").Return(nil, nil)
 	e.custs.EXPECT().Vehicle(mock.Anything, garageID, vehicleID).Return(usecase.VehicleView{ID: vehicleID, CustomerID: customerID, Plate: "51A", Active: true}, nil)
 	e.custs.EXPECT().Customer(mock.Anything, garageID, customerID).Return(usecase.CustomerView{ID: customerID, Name: "An", Active: true}, nil)
 	e.repo.EXPECT().CreateBooking(mock.Anything, mock.Anything).Return(nil)
@@ -462,7 +467,7 @@ func TestActionRPCs(t *testing.T) {
 	e.repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).Return(nil)
 	e.repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(stored(domain.StatusConfirmed), nil)
 	e.repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
-	e.repo.EXPECT().CountHeld(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(0, nil)
+	e.repo.EXPECT().HeldIntervals(mock.Anything, garageID, mock.Anything, mock.Anything, mock.Anything, bookingID).Return(nil, nil)
 	e.repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
 	got, err = e.srv.RescheduleBooking(signedIn(t), &bookingv1.RescheduleBookingRequest{
 		GarageId: garageID, BookingId: bookingID, StartsAt: timestamppb.New(at(1, 14, 30)),

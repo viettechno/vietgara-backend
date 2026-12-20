@@ -128,6 +128,7 @@ func scanBlocked(row pgx.Row) (*domain.BlockedPeriod, error) {
 	return &p, nil
 }
 
+//nolint:dupl // each resource has its own rows
 func (r *PostgresRepository) queryBlocked(ctx context.Context, sql string, args ...any) ([]domain.BlockedPeriod, error) {
 	rows, err := r.q(ctx).Query(ctx, sql, args...)
 	if err != nil {

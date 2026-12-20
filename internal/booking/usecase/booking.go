@@ -507,7 +507,10 @@ func (uc *UseCase) Confirm(ctx context.Context, req ConfirmRequest) (BookingView
 }
 
 // lockDayOf takes the lock of the garage and the local day of the booking's
-// start, the first lock of a change of its resources (LLD 12.4).
+// start, the first lock of a change of its resources (LLD 12.4). The booking was
+// read without a lock, so it is read again with its row locked: a move that came
+// between moved it to another day, whose lock is taken too. The row lock keeps it
+// from moving again, so the two locks are enough.
 func (uc *UseCase) lockDayOf(ctx context.Context, garageID, bookingID string) error {
 	b, err := uc.find(ctx, garageID, bookingID, false)
 	if err != nil {
@@ -519,7 +522,31 @@ func (uc *UseCase) lockDayOf(ctx context.Context, garageID, bookingID string) er
 		return toAppError("lock booking day", err)
 	}
 
-	if err := uc.repo.LockDay(ctx, garageID, domain.LocalDay(b.StartsAt, loc)); err != nil {
+	day := domain.LocalDay(b.StartsAt, loc)
+	if err := uc.repo.LockDay(ctx, garageID, day); err != nil {
+		return toAppError("lock booking day", err)
+	}
+
+	locked, err := uc.find(ctx, garageID, bookingID, true)
+	if err != nil {
+		return err
+	}
+
+	return uc.lockMovedDay(ctx, locked, loc, day)
+}
+
+// lockMovedDay takes the lock of the day of the booking's start, read under its
+// row lock, unless that is one of the days already locked.
+func (uc *UseCase) lockMovedDay(ctx context.Context, b *domain.Booking, loc *time.Location, locked ...time.Time) error {
+	day := domain.LocalDay(b.StartsAt, loc)
+
+	for _, l := range locked {
+		if l.Equal(day) {
+			return nil
+		}
+	}
+
+	if err := uc.repo.LockDay(ctx, b.GarageID, day); err != nil {
 		return toAppError("lock booking day", err)
 	}
 
@@ -721,14 +748,20 @@ func (uc *UseCase) Reschedule(ctx context.Context, req RescheduleRequest) (Booki
 	}
 
 	start := req.StartsAt.UTC()
+	from, to := domain.LocalDay(current.StartsAt, loc), domain.LocalDay(start, loc)
 
-	if err := uc.lockDays(ctx, req.GarageID, domain.LocalDay(current.StartsAt, loc), domain.LocalDay(start, loc)); err != nil {
+	if err := uc.lockDays(ctx, req.GarageID, from, to); err != nil {
 		return BookingView{}, toAppError("reschedule booking", err)
 	}
 
 	// Read again under the locks: the booking may have changed meanwhile.
 	b, err := uc.find(ctx, req.GarageID, req.BookingID, true)
 	if err != nil {
+		return BookingView{}, err
+	}
+
+	// A move that came between the two reads put it on another day: lock that too.
+	if err := uc.lockMovedDay(ctx, b, loc, from, to); err != nil {
 		return BookingView{}, err
 	}
 

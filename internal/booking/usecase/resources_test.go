@@ -678,3 +678,120 @@ func TestStaffSlotsOfAJobSetCountTheBaysOfItsType(t *testing.T) {
 		requireField(t, err, "jobIds")
 	})
 }
+
+func TestAConfirmOrMoveThatNamesOnlyATechnicianKeepsTheBay(t *testing.T) {
+	t.Parallel()
+
+	t.Run("confirming a booking that has no bay", func(t *testing.T) {
+		t.Parallel()
+
+		// Requested before the garage had bays, and both lifts are busy then: it is
+		// not refused and does not take a bay for its one-slot interval.
+		uc, d := resourceShop(t, liftJob(), garageBays()...)
+		b := stored(domain.StatusRequested)
+		d.moving(b)
+		d.holding(busy(otherBook, liftA, ""), busy(otherBook2, liftB, ""))
+		d.Staff.EXPECT().Active(mock.Anything, garageID, techID).Return(true, nil)
+		d.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(an(), nil)
+
+		got, err := uc.Confirm(t.Context(), usecase.ConfirmRequest{
+			GarageID: garageID, BookingID: bookingID, ActorID: actorID, TechnicianID: new(techID),
+		})
+		require.NoError(t, err)
+		assert.Equal(t, domain.StatusConfirmed, got.Status)
+		assert.Nil(t, got.BayID)
+		assert.Equal(t, techID, *got.TechnicianID)
+		assert.True(t, got.EndsAt.Equal(at(1, 11, 0)), "its interval is not stretched")
+	})
+
+	t.Run("a technician-only move at the same start", func(t *testing.T) {
+		t.Parallel()
+
+		uc, d := resourceShop(t, liftJob(), garageBays()...)
+		d.moving(onBay(liftA, ""))
+		d.holding(busy(otherBook, liftB, ""))
+		d.Staff.EXPECT().Active(mock.Anything, garageID, techID).Return(true, nil)
+
+		req := moveTo(at(1, 10, 0))
+		req.TechnicianID = new(techID)
+
+		got, err := uc.Reschedule(t.Context(), req)
+		require.NoError(t, err)
+		assert.Equal(t, liftA, *got.BayID)
+		assert.Equal(t, techID, *got.TechnicianID)
+	})
+
+	t.Run("and one with no bay stays with none", func(t *testing.T) {
+		t.Parallel()
+
+		uc, d := resourceShop(t, liftJob(), garageBays()...)
+		b := onBay("", "")
+		b.EndsAt = at(1, 11, 0)
+		d.moving(b)
+		d.holding(busy(otherBook, liftA, ""), busy(otherBook2, liftB, ""))
+		d.Staff.EXPECT().Active(mock.Anything, garageID, techID).Return(true, nil)
+
+		req := moveTo(at(1, 10, 0))
+		req.TechnicianID = new(techID)
+
+		got, err := uc.Reschedule(t.Context(), req)
+		require.NoError(t, err)
+		assert.Nil(t, got.BayID)
+		assert.Equal(t, techID, *got.TechnicianID)
+	})
+}
+
+func TestConfirmLocksTheDayAConcurrentMoveBroughtTheBookingTo(t *testing.T) {
+	t.Parallel()
+
+	uc, d := resourceShop(t, liftJob(), garageBays()...)
+
+	read := stored(domain.StatusRequested) // tomorrow, as first read
+	moved := stored(domain.StatusRequested)
+	moved.StartsAt, moved.EndsAt = at(3, 10, 0), at(3, 12, 0) // where a move left it
+
+	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, false).Return(read, nil)
+	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(moved, nil)
+	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
+	d.Audit.EXPECT().Record(mock.Anything, mock.Anything).Return(nil).Maybe()
+	d.Customers.EXPECT().Customer(mock.Anything, garageID, customerID).Return(an(), nil)
+	d.holding()
+
+	var locked []time.Time
+
+	d.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).RunAndReturn(
+		func(_ context.Context, _ string, day time.Time) error { locked = append(locked, day); return nil })
+
+	got, err := uc.Confirm(t.Context(), usecase.ConfirmRequest{GarageID: garageID, BookingID: bookingID, ActorID: actorID, BayID: new(liftA)})
+	require.NoError(t, err)
+	assert.Equal(t, liftA, *got.BayID)
+	require.Len(t, locked, 2, "the day it was read on, then the day it is on")
+	assert.True(t, locked[0].Equal(at(1, 0, 0)))
+	assert.True(t, locked[1].Equal(at(3, 0, 0)))
+}
+
+func TestRescheduleLocksTheDayAConcurrentMoveBroughtTheBookingTo(t *testing.T) {
+	t.Parallel()
+
+	uc, d := resourceShop(t, liftJob(), garageBays()...)
+
+	read := onBay(liftA, "")
+	moved := onBay(liftA, "")
+	moved.StartsAt, moved.EndsAt = at(4, 10, 0), at(4, 12, 0)
+
+	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, false).Return(read, nil)
+	d.Repo.EXPECT().FindBooking(mock.Anything, garageID, bookingID, true).Return(moved, nil)
+	d.Repo.EXPECT().SaveBooking(mock.Anything, mock.Anything).Return(nil)
+	d.Audit.EXPECT().Record(mock.Anything, mock.Anything).Return(nil).Maybe()
+	d.holding()
+
+	var locked []time.Time
+
+	d.Repo.EXPECT().LockDay(mock.Anything, garageID, mock.Anything).RunAndReturn(
+		func(_ context.Context, _ string, day time.Time) error { locked = append(locked, day); return nil })
+
+	_, err := uc.Reschedule(t.Context(), moveTo(at(2, 10, 0)))
+	require.NoError(t, err)
+	require.Len(t, locked, 3, "the two days of the move, then the day it is really on")
+	assert.True(t, locked[2].Equal(at(4, 0, 0)))
+}

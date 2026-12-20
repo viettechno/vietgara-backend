@@ -299,8 +299,17 @@ inspection bay) in `GET/POST /api/v1/garages/{id}/bays` and `PATCH .../bays/{bay
 listing needs `booking.read`, changing `garage.write`. A job names the type of bay it
 needs (`bayType` in the catalogue). While the garage has an active bay a booking lasts
 as long as its jobs (rounded up to whole slots) and holds the first free bay of the
-type, by sort order and name; a job whose type has no active bay holds no bay and
-counts against the capacity per slot. A bay and a technician (any active member of
+type, by sort order and name. With several jobs the booking holds one bay, of the
+first job (in job order) whose type has an active bay; the other types are not
+checked. A job whose type has no active bay holds no bay, counts against the
+capacity per slot and keeps its duration. Changing or clearing a job's `bayType`
+does not plan existing bookings again: they keep their bay, or none. A booking that
+stays at its start and names no bay (a technician-only change, a confirm) keeps the
+bay it has, or none. The slot lists without `jobIds` are one-slot starts with bays
+not checked, so on a garage with bays a create may still answer
+`409 BOOKING_SLOT_FULL` with `nextFreeStarts`: clients send `jobIds`. A customer's
+reschedule clears a technician who is busy at the new time (the event tells the
+staff) and never answers `BOOKING_TECHNICIAN_CONFLICT`. A bay and a technician (any active member of
 the staff, or the owner) are never held twice, even with `overbook`:
 `409 BOOKING_BAY_CONFLICT` or `BOOKING_TECHNICIAN_CONFLICT` name the booking in the way
 (detail `conflictBookingId`), and a start with no free bay is `409 BOOKING_SLOT_FULL`.

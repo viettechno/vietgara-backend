@@ -134,13 +134,14 @@ func (r *PostgresRepository) SaveBay(ctx context.Context, b *domain.Bay) error {
 }
 
 // FutureBookingIDsOfBay returns up to limit ids of the bookings on the bay that
-// have not ended at now and are requested, confirmed or arrived, or unverified
-// with a live hold, soonest first (R6).
+// have not ended at now and hold their place like any held booking (heldStatuses:
+// requested, confirmed, arrived or converted, or unverified with a live hold),
+// soonest first (R6).
 func (r *PostgresRepository) FutureBookingIDsOfBay(ctx context.Context, garageID, bayID string, now time.Time, limit int) ([]string, error) {
 	rows, err := r.q(ctx).Query(ctx, `
 		SELECT id::text FROM bookings
 		WHERE garage_id = $1 AND bay_id = $2 AND ends_at > $3
-			AND (status IN ('requested', 'confirmed', 'arrived') OR (status = 'pending_verification' AND hold_expires_at > $3))
+			AND `+fmt.Sprintf(heldStatuses, 3)+`
 		ORDER BY starts_at, id LIMIT $4`, garageID, bayID, now, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list bookings of bay: %w", err)

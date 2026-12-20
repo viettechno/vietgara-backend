@@ -281,6 +281,14 @@ func TestABookingWithATechnician(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, cleared.GetTechnicianId())
 	assert.NotEmpty(t, cleared.GetBayId(), "the bay stays")
+
+	// Naming only a technician at the same start keeps the bay.
+	again, err := b.Owner.API.MoveBooking(t.Context(), b.GarageID, first.GetId(), &bookingv1.MoveBookingRequest{
+		StartsAt: timestamppb.New(start), TechnicianId: &techID,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, techID, again.GetTechnicianId())
+	assert.Equal(t, cleared.GetBayId(), again.GetBayId(), "the bay it had")
 }
 
 // Proposed scenario (E2E-BKG-055): a visitor books a job that takes two hours: the
@@ -394,7 +402,7 @@ func TestConvertingABookingCarriesItsTechnician(t *testing.T) {
 	t.Parallel()
 
 	b := newBays(t, "bkg057")
-	b.bay(t, "Lift 1", lift, 1)
+	bay := b.bay(t, "Lift 1", lift, 1)
 
 	tech := b.AddStaff(t, "Technician")
 	techID := tech.Session.GetUser().GetId()
@@ -413,4 +421,8 @@ func TestConvertingABookingCarriesItsTechnician(t *testing.T) {
 	for _, line := range order.GetLines() {
 		assert.Equal(t, []string{techID}, line.GetAssignedTechnicianIds(), "the booking's technician does the work")
 	}
+
+	// A converted booking still holds its bay: it cannot be deactivated.
+	_, err = b.Owner.API.UpdateBay(t.Context(), b.GarageID, bay.GetId(), &bookingv1.Bay{IsActive: false}, "is_active")
+	fixture.RequireAPIError(t, err, http.StatusConflict, "BAY_IN_USE")
 }

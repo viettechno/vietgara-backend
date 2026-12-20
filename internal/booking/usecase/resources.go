@@ -170,6 +170,13 @@ func (uc *UseCase) claim(ctx context.Context, in claimInput) (claimed, error) {
 	return out, nil
 }
 
+// keepsBay says whether a booking that is not moved in time keeps its bay when
+// the request names none: any booking placed and verified. An unverified booking
+// is checked again, and takes another free bay when its own is gone.
+func (in claimInput) keepsBay() bool {
+	return in.sameSlot() && in.moving.Status != domain.StatusPendingVerification
+}
+
 // checksCapacity says whether a booking with no bay has to find a place under the
 // capacity: a new one, one that moves in time, one that is verified, and one that
 // gives up its bay. A booking that stays in its slot with no bay was counted when
@@ -197,7 +204,8 @@ func (in claimInput) query(after time.Time) slotsQuery {
 }
 
 // pickBay chooses the booking's bay over the slot: the bay the request names, else
-// the booking's own when it is still free, else the first free bay of the type the
+// the booking's own when it stays in its slot (or none), else its own when it is
+// still free, else the first free bay of the type the
 // jobs need (R7), else none for a booking that needs no bay. A named bay that is
 // busy is a *domain.ConflictError.
 func pickBay(in claimInput, slot domain.Slot, held []domain.Held) (*domain.Bay, error) {
@@ -205,12 +213,8 @@ func pickBay(in claimInput, slot domain.Slot, held []domain.Held) (*domain.Bay, 
 		return namedBay(in, slot, held)
 	}
 
-	if in.bayID == nil && in.moving != nil && in.moving.BayID != nil {
-		if bay := in.res.bay(*in.moving.BayID); bay != nil && (in.need.BayType == baytype.None || bay.Type == in.need.BayType) {
-			if _, busy := domain.BayClash(held, bay.ID, slot.StartsAt, slot.EndsAt); !busy {
-				return bay, nil
-			}
-		}
+	if kept, ok := keptBay(in, slot, held); ok {
+		return kept, nil
 	}
 
 	if in.need.BayType == baytype.None {
@@ -223,6 +227,40 @@ func pickBay(in claimInput, slot domain.Slot, held []domain.Held) (*domain.Bay, 
 	}
 
 	return &free[0], nil
+}
+
+// keptBay is the bay a booking keeps when the request names none (ok is false when
+// it takes another): the bay it has, or none, when it stays in its slot, and else
+// its own bay when that is still free and fits the jobs.
+func keptBay(in claimInput, slot domain.Slot, held []domain.Held) (*domain.Bay, bool) {
+	if in.bayID != nil || in.moving == nil {
+		return nil, false
+	}
+
+	if in.keepsBay() {
+		// A technician-only change, or a job whose bay type was edited since, does
+		// not plan the booking again.
+		if in.moving.BayID == nil {
+			return nil, true
+		}
+
+		return &domain.Bay{ID: *in.moving.BayID}, true
+	}
+
+	if in.moving.BayID == nil {
+		return nil, false
+	}
+
+	bay := in.res.bay(*in.moving.BayID)
+	if bay == nil || (in.need.BayType != baytype.None && bay.Type != in.need.BayType) {
+		return nil, false
+	}
+
+	if _, busy := domain.BayClash(held, bay.ID, slot.StartsAt, slot.EndsAt); busy {
+		return nil, false
+	}
+
+	return bay, true
 }
 
 // namedBay checks the bay the request names: an active bay of the garage, of the

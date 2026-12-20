@@ -171,10 +171,15 @@ func TestBookingsKeepTheirBayAndTechnician(t *testing.T) {
 		live.BayID, live.CustomerID, live.HoldExpiresAt = &bay.ID, nil, new(now.Add(10*time.Minute))
 		w.save(t, live)
 
+		// A converted booking holds its bay like any held one (heldStatuses).
+		converted := w.newBooking(t, w.garageA, domain.StatusConverted, day.Add(4*time.Hour))
+		converted.BayID, converted.ConvertedToType, converted.ConvertedToID = &bay.ID, new("repair_order"), new(uuid.NewString())
+		w.save(t, converted)
+
 		w.in(t, w.garageA, func(ctx context.Context) {
 			ids, err := w.repo.FutureBookingIDsOfBay(ctx, w.garageA, bay.ID, now, 20)
 			require.NoError(t, err)
-			assert.Equal(t, []string{b.ID, live.ID}, ids, "soonest first")
+			assert.Equal(t, []string{b.ID, live.ID, converted.ID}, ids, "soonest first, the converted one too")
 
 			ids, err = w.repo.FutureBookingIDsOfBay(ctx, w.garageA, bay.ID, now, 1)
 			require.NoError(t, err)
@@ -328,4 +333,49 @@ func TestADeactivatedBayIsNotPlacedOn(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, active)
 	})
+}
+
+// TestAConvertedBookingKeepsItsBay: a booking converted to a repair order still
+// holds its bay (heldStatuses), so the bay can be neither deactivated nor given
+// another type while it is in the future (BAY_IN_USE); once the booking has ended
+// it can.
+func TestAConvertedBookingKeepsItsBay(t *testing.T) {
+	t.Parallel()
+
+	w := newWorld(t)
+	bay := w.newBay(t, w.garageA, "Lift 1", baytype.Lift, 1)
+
+	audit := mocks.NewMockBookingAuditLogger(t)
+	audit.EXPECT().Record(mock.Anything, mock.Anything).Return(nil).Maybe()
+
+	uc := usecase.New(usecase.Deps{Repo: w.repo, Audit: audit, Jobs: fakeJobs{}, Events: fakeEvents{}})
+
+	converted := w.newBooking(t, w.garageA, domain.StatusConverted, time.Now().Add(48*time.Hour).Truncate(time.Hour))
+	converted.BayID, converted.ConvertedToType, converted.ConvertedToID = &bay.ID, new("repair_order"), new(uuid.NewString())
+	w.save(t, converted)
+
+	update := func(fields usecase.BayFields) error {
+		return w.try(t, w.garageA, func(ctx context.Context) error {
+			_, err := uc.UpdateBay(ctx, usecase.UpdateBayRequest{GarageID: w.garageA, BayID: bay.ID, ActorID: w.owner, Fields: fields})
+
+			return err
+		})
+	}
+
+	for name, fields := range map[string]usecase.BayFields{
+		"deactivate":  {IsActive: new(false)},
+		"change type": {Type: new(baytype.Wash)},
+	} {
+		err := update(fields)
+		appErr, ok := apperror.As(err)
+		require.True(t, ok, "%s: %v", name, err)
+		assert.Equal(t, usecase.ReasonBayInUse, appErr.ReasonOrDefault(), name)
+		assert.Equal(t, []apperror.FieldViolation{{Field: "bookingIds", Issue: converted.ID}}, appErr.Details, name)
+	}
+
+	// Once it has ended nothing holds the bay.
+	_, err := w.pg.Admin.ExecContext(t.Context(),
+		`UPDATE bookings SET starts_at = now() - interval '3 hours', ends_at = now() - interval '2 hours' WHERE id = $1`, converted.ID)
+	require.NoError(t, err)
+	require.NoError(t, update(usecase.BayFields{IsActive: new(false)}))
 }

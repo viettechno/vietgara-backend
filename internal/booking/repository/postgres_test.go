@@ -306,14 +306,14 @@ func TestBookings(t *testing.T) {
 func TestHeldIntervals(t *testing.T) {
 	t.Parallel()
 
-	tx := dbtest.New(t).ExpectQuery("pending_verification", dbtest.NewRows([]any{bookingID, start, start.Add(time.Hour), bayID, ""}), nil).WithArgs(func(args []any) {
+	tx := dbtest.New(t).ExpectQuery("pending_verification", dbtest.NewRows([]any{bookingID, start, start.Add(time.Hour), bayID, "", []string{"job-1"}}), nil).WithArgs(func(args []any) {
 		require.Equal(t, []any{garageID, start, start.Add(2 * time.Hour), now, (*string)(nil)}, args)
 	})
 	got, err := repo().HeldIntervals(tx.Context(t.Context()), garageID, start, start.Add(2*time.Hour), now, "")
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	require.Equal(t, start.Add(time.Hour), got[0].EndsAt)
-	require.Equal(t, domain.Held{ID: bookingID, StartsAt: start, EndsAt: start.Add(time.Hour), BayID: bayID}, got[0], "the bay, no technician")
+	require.Equal(t, domain.Held{ID: bookingID, StartsAt: start, EndsAt: start.Add(time.Hour), BayID: bayID, JobIDs: []string{"job-1"}}, got[0], "the bay, no technician")
 
 	tx = dbtest.New(t).ExpectQuery("pending_verification", dbtest.NewRows(), nil).WithArgs(func(args []any) {
 		require.Equal(t, new(bookingID), args[4], "the booking being moved is left out")

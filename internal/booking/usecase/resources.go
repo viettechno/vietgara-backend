@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -60,6 +61,10 @@ func (uc *UseCase) needOf(ctx context.Context, settings domain.Settings, res res
 		return domain.Need{}, err
 	}
 
+	return needOfJobs(settings, res, jobs), nil
+}
+
+func needOfJobs(settings domain.Settings, res resources, jobs []JobView) domain.Need {
 	needs := make([]domain.JobNeed, len(jobs))
 
 	for i, j := range jobs {
@@ -69,7 +74,65 @@ func (uc *UseCase) needOf(ctx context.Context, settings domain.Settings, res res
 		}
 	}
 
-	return domain.NeedOf(settings.SlotMinutes, true, needs), nil
+	return domain.NeedOf(settings.SlotMinutes, true, needs)
+}
+
+// heldOver returns the bookings that hold a place over [from, to), each of those
+// that hold no bay with the type of bay its jobs need now. They are the bookings
+// made before the garage had a bay of the type or before the job needed one: they
+// take a bay of the type when they are placed again, so they count against the
+// bays of the type, not against the capacity of the slots (Release 14.3).
+func (uc *UseCase) heldOver(
+	ctx context.Context, settings domain.Settings, res resources, from, to time.Time, excludeID string,
+) ([]domain.Held, error) {
+	held, err := uc.repo.HeldIntervals(ctx, settings.GarageID, from, to, uc.now(), excludeID)
+	if err != nil {
+		return nil, err
+	}
+
+	if !res.on() {
+		return held, nil
+	}
+
+	var ids []string
+
+	for _, h := range held {
+		if h.BayID == "" {
+			ids = append(ids, h.JobIDs...)
+		}
+	}
+
+	if len(ids) == 0 {
+		return held, nil
+	}
+
+	jobs, err := uc.jobs.Named(ctx, settings.GarageID, slices.Compact(slices.Sorted(slices.Values(ids))))
+	if err != nil {
+		return nil, err
+	}
+
+	byID := make(map[string]JobView, len(jobs))
+	for _, j := range jobs {
+		byID[j.ID] = j
+	}
+
+	for i, h := range held {
+		if h.BayID != "" {
+			continue
+		}
+
+		var named []JobView
+
+		for _, id := range h.JobIDs {
+			if j, ok := byID[id]; ok {
+				named = append(named, j)
+			}
+		}
+
+		held[i].NeedsBay = needOfJobs(settings, res, named).BayType
+	}
+
+	return held, nil
 }
 
 // slotStep is the length of one slot of the garage.
@@ -140,7 +203,7 @@ func (uc *UseCase) claim(ctx context.Context, in claimInput) (claimed, error) {
 		return claimed{}, err
 	}
 
-	held, err := uc.repo.HeldIntervals(ctx, in.settings.GarageID, slot.StartsAt, slot.EndsAt, uc.now(), in.excludeID())
+	held, err := uc.heldOver(ctx, in.settings, in.res, slot.StartsAt, slot.EndsAt, in.excludeID())
 	if err != nil {
 		return claimed{}, toAppError("count bookings", err)
 	}
@@ -205,9 +268,9 @@ func (in claimInput) query(after time.Time) slotsQuery {
 
 // pickBay chooses the booking's bay over the slot: the bay the request names, else
 // the booking's own when it stays in its slot (or none), else its own when it is
-// still free, else the first free bay of the type the
-// jobs need (R7), else none for a booking that needs no bay. A named bay that is
-// busy is a *domain.ConflictError.
+// still free, else the first free bay of the type the jobs need (R7), else none
+// for a booking that needs no bay. A named bay that is busy is a
+// *domain.ConflictError.
 func pickBay(in claimInput, slot domain.Slot, held []domain.Held) (*domain.Bay, error) {
 	if in.bayID != nil && *in.bayID != "" {
 		return namedBay(in, slot, held)
@@ -230,14 +293,22 @@ func pickBay(in claimInput, slot domain.Slot, held []domain.Held) (*domain.Bay, 
 }
 
 // keptBay is the bay a booking keeps when the request names none (ok is false when
-// it takes another): the bay it has, or none, when it stays in its slot, and else
-// its own bay when that is still free and fits the jobs.
+// it takes another). A request that names no bay, for a booking that stays in its
+// slot, keeps the bay it has, or none. Otherwise, and for a request that names ""
+// when the jobs need a bay (any free bay), it keeps its own bay while that is
+// active, of the type the jobs need and free, so that a booking is never moved
+// from a bay it can keep.
 func keptBay(in claimInput, slot domain.Slot, held []domain.Held) (*domain.Bay, bool) {
-	if in.bayID != nil || in.moving == nil {
+	if in.moving == nil {
 		return nil, false
 	}
 
-	if in.keepsBay() {
+	anyBay := in.bayID != nil && in.need.BayType != baytype.None // "": any free bay, the own one first
+	if in.bayID != nil && !anyBay {
+		return nil, false
+	}
+
+	if in.bayID == nil && in.keepsBay() {
 		// A technician-only change, or a job whose bay type was edited since, does
 		// not plan the booking again.
 		if in.moving.BayID == nil {

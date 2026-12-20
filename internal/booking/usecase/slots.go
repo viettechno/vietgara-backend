@@ -105,7 +105,8 @@ type slotsQuery struct {
 // customer's slots follow the lead time and the maximum advance; staff's do not
 // (D11, D37). For jobs that need a bay a place is a bay of its type, busy while
 // another booking holds it; otherwise a place is one of the capacity per slot, used
-// by the bookings that hold no bay.
+// by the bookings that need no bay and hold none. A booking that needs a bay of
+// the type and holds none is counted against the bays of the type.
 func (uc *UseCase) slotsWithTaken(ctx context.Context, q slotsQuery) ([]SlotView, error) {
 	now := uc.now()
 
@@ -121,7 +122,7 @@ func (uc *UseCase) slotsWithTaken(ctx context.Context, q slotsQuery) ([]SlotView
 		return nil, nil
 	}
 
-	held, err := uc.repo.HeldIntervals(ctx, q.settings.GarageID, slots[0].StartsAt, slots[len(slots)-1].EndsAt, now, q.exclude)
+	held, err := uc.heldOver(ctx, q.settings, q.res, slots[0].StartsAt, slots[len(slots)-1].EndsAt, q.exclude)
 	if err != nil {
 		return nil, err
 	}

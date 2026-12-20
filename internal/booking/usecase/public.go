@@ -181,7 +181,7 @@ func (p *PublicUseCase) GetPage(ctx context.Context, slug string) (*PageResult, 
 			return err
 		}
 
-		jobs, err := p.uc.bookableJobs(ctx, garageID, settings)
+		jobs, err := p.uc.bookableJobs(ctx, garageID, settings, false)
 		if err != nil {
 			return err
 		}

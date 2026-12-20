@@ -6,6 +6,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/booking/domain"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
 )
 
 // BookableJob is an active job a booking can name (LLD 12.7, D12).
@@ -16,22 +17,27 @@ type BookableJob struct {
 	DurationMinutes int
 	// LaborPrice is nil unless the garage shows reference prices.
 	LaborPrice *int64
+	// BayType is the type of bay the job needs, None when it needs none. Only the
+	// staff list sets it; the public page does not show it.
+	BayType baytype.Type
 }
 
 // ListBookableJobs lists the active jobs a booking can name, by name: the staff
 // booking form and the public page read the same list. A labor price is on a job
 // only while the garage has switched on reference prices (D12), whoever asks, so
-// that creating a booking needs no quote permission.
+// that creating a booking needs no quote permission. The staff list also says the
+// type of bay each job needs (Release 14.3), so that a client without the
+// catalogue permission can tell what a booking asks of the garage.
 func (uc *UseCase) ListBookableJobs(ctx context.Context, garageID string) ([]BookableJob, error) {
 	settings, err := uc.repo.GetSettings(ctx, garageID)
 	if err != nil {
 		return nil, toAppError("list bookable jobs", err)
 	}
 
-	return uc.bookableJobs(ctx, garageID, settings)
+	return uc.bookableJobs(ctx, garageID, settings, true)
 }
 
-func (uc *UseCase) bookableJobs(ctx context.Context, garageID string, settings domain.Settings) ([]BookableJob, error) {
+func (uc *UseCase) bookableJobs(ctx context.Context, garageID string, settings domain.Settings, withBayType bool) ([]BookableJob, error) {
 	jobs, err := uc.jobs.Active(ctx, garageID)
 	if err != nil {
 		return nil, toAppError("list bookable jobs", err)
@@ -41,6 +47,10 @@ func (uc *UseCase) bookableJobs(ctx context.Context, garageID string, settings d
 
 	for i, j := range jobs {
 		out[i] = BookableJob{ID: j.ID, Name: j.Name, Category: j.Category, DurationMinutes: j.DurationMinutes}
+		if withBayType {
+			out[i].BayType = j.BayType
+		}
+
 		if settings.ShowReferencePrices {
 			price := j.LaborPrice
 			out[i].LaborPrice = &price

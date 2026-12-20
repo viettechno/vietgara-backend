@@ -58,6 +58,15 @@ type Held struct {
 	// BayID and TechnicianID are empty when the booking has none.
 	BayID        string
 	TechnicianID string
+	// JobIDs are the booking's jobs: what a booking that holds no bay needs of the
+	// garage is read from them.
+	JobIDs []string
+	// NeedsBay is the type of bay a booking that holds none needs by its jobs as
+	// they are now, None when it needs none. It is set by the use case, which knows
+	// the jobs and the garage's bays; the bookings made before the garage had a bay
+	// of the type, or before the job needed one, are the ones that need a bay and
+	// hold none.
+	NeedsBay baytype.Type
 }
 
 // Overlaps reports whether the booking overlaps [start, end).
@@ -87,8 +96,11 @@ func TechnicianClash(held []Held, technicianID string, start, end time.Time) (He
 	return Held{}, false
 }
 
-// FreeBays returns the bays among bays of the type that are free over [start,
-// end), in the order given. A bay type of None takes every bay.
+// FreeBays returns the bays among bays of the type that a new booking of the type
+// can take over [start, end), in the order given: those that no booking holds,
+// less as many as the bookings that hold no bay but need one of the type, which
+// will take a bay (Release 14.3, a booking made before the garage had the bay).
+// A bay type of None takes every bay and leaves nothing for such bookings.
 func FreeBays(bays []Bay, held []Held, bayType baytype.Type, start, end time.Time) []Bay {
 	var free []Bay
 
@@ -102,7 +114,58 @@ func FreeBays(bays []Bay, held []Held, bayType baytype.Type, start, end time.Tim
 		}
 	}
 
-	return free
+	if bayType == baytype.None {
+		return free
+	}
+
+	waiting := unassigned(held, bayType, start, end)
+	if waiting >= len(free) {
+		return nil
+	}
+
+	return free[:len(free)-waiting]
+}
+
+// unassigned is the most bookings that hold no bay and need one of the type that
+// are there at one moment of [start, end).
+func unassigned(held []Held, bayType baytype.Type, start, end time.Time) int {
+	var waiting []Held
+
+	for _, h := range held {
+		if h.BayID == "" && h.NeedsBay == bayType && h.Overlaps(start, end) {
+			waiting = append(waiting, h)
+		}
+	}
+
+	most := 0
+
+	// The count is highest at the start of the interval or of one of the bookings.
+	for _, at := range append([]time.Time{start}, startsOf(waiting)...) {
+		if at.Before(start) {
+			continue
+		}
+
+		n := 0
+
+		for _, h := range waiting {
+			if !h.StartsAt.After(at) && h.EndsAt.After(at) {
+				n++
+			}
+		}
+
+		most = max(most, n)
+	}
+
+	return most
+}
+
+func startsOf(held []Held) []time.Time {
+	out := make([]time.Time, len(held))
+	for i, h := range held {
+		out[i] = h.StartsAt
+	}
+
+	return out
 }
 
 // BaysOfType counts the bays of the type.
@@ -118,10 +181,10 @@ func BaysOfType(bays []Bay, bayType baytype.Type) int {
 	return n
 }
 
-// BaylessTaken is the most bookings with no bay that overlap any one slot of
-// [start, end), the slots being step long: the places the capacity per slot
-// counts (LLD 12.11). With a step as long as the interval it is the count of the
-// bookings that overlap it.
+// BaylessTaken is the most bookings that need no bay and hold none that overlap
+// any one slot of [start, end), the slots being step long: the places the
+// capacity per slot counts (LLD 12.11). With a step as long as the interval it is
+// the count of the bookings that overlap it.
 func BaylessTaken(held []Held, start, end time.Time, step time.Duration) int {
 	most := 0
 
@@ -129,7 +192,7 @@ func BaylessTaken(held []Held, start, end time.Time, step time.Duration) int {
 		n := 0
 
 		for _, h := range held {
-			if h.BayID == "" && h.Overlaps(slot, slot.Add(step)) {
+			if h.BayID == "" && h.NeedsBay == baytype.None && h.Overlaps(slot, slot.Add(step)) {
 				n++
 			}
 		}

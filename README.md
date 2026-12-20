@@ -313,11 +313,21 @@ staff) and never answers `BOOKING_TECHNICIAN_CONFLICT`. A bay and a technician (
 the staff, or the owner) are never held twice, even with `overbook`:
 `409 BOOKING_BAY_CONFLICT` or `BOOKING_TECHNICIAN_CONFLICT` name the booking in the way
 (detail `conflictBookingId`), and a start with no free bay is `409 BOOKING_SLOT_FULL`.
-A bay with future bookings cannot be deactivated (or change type):
+A booking that needs a bay of a type by its jobs but holds none (made before the
+garage had the bay) counts against the bays of that type, not against the capacity
+per slot, so the first lift does not make room for more lift bookings than it has
+lifts. Changes of a booking's bay or time take the locks of the garage and the days
+in order, before the booking's row; a booking found on a day not locked (a move came
+between the reads) makes the request run again once in a new transaction (so does a lost
+deadlock); should the booking have moved again, the answer is `503 UNAVAILABLE`, for
+the client to retry. `GET bookable-jobs` (staff) says the `bayType` of each job; the
+public page does not. A bay with future bookings cannot be deactivated (or change type):
 `409 BAY_IN_USE` lists up to 20 of them (details `bookingIds`).
 `PATCH bookings/{id}:move` (`booking.write`) changes the start, bay and technician in
 one call: an omitted `bayId` or `technicianId` keeps the current one, an empty string
-clears it. `booking-slots` and the public `slots` take `jobIds` to list the starts
+clears it; an empty `bayId` on a booking whose jobs need a bay means any free bay, its
+own while that is free (no change, no `bay_changed`), else the first free one.
+`booking-slots` and the public `slots` take `jobIds` to list the starts
 that fit those jobs. `:confirm`, `:reschedule` and create take `bayId` and
 `technicianId` too. Converting a booking to a repair order assigns its technician to
 every labor line.

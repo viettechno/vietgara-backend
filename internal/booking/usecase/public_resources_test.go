@@ -75,6 +75,34 @@ func TestPublicSlotsOfAJobSetListTheStartsWhereItFits(t *testing.T) {
 	assert.Equal(t, []string{"08:00", "13:30", "14:30", "15:30"}, starts, "the lift is busy from 10:00, and two hours must fit the hours")
 }
 
+func TestPublicSlotsIgnoreAJobOfAnotherGarage(t *testing.T) {
+	t.Parallel()
+
+	const foreignJob = "99999999-9999-9999-9999-999999999999"
+
+	public, _, e := newPublic(t)
+	e.slugKnown()
+	e.pageOpen(openSettings())
+	e.bays = garageBays()[:1]
+	// The jobs are looked up in the garage of the page: a job of another garage is
+	// not found there, like an unknown id.
+	e.Jobs.EXPECT().Named(mock.Anything, garageID, []string{foreignJob}).Return(nil, nil)
+	e.Repo.EXPECT().BlockedOverlapping(mock.Anything, garageID, mock.Anything, mock.Anything).Return(nil, nil)
+	e.holding()
+
+	got, err := public.ListSlots(t.Context(), slug, "2026-12-03", "2026-12-04", []string{foreignJob})
+	require.NoError(t, err)
+
+	var starts []string
+
+	for _, s := range got.Starts {
+		starts = append(starts, s.In(hcm).Format("15:04"))
+	}
+
+	assert.Contains(t, starts, "10:00", "no job is known: slots of one slot, no bay checked")
+	assert.Len(t, starts, 8, "every start of the day: 08:00-11:00 and 13:30-17:30")
+}
+
 func TestPublicSlotsOfAJobSetRefuseAnIdThatIsNone(t *testing.T) {
 	t.Parallel()
 

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/viettechno/vietgara-backend/internal/booking/domain"
+	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 )
 
@@ -46,6 +47,15 @@ const (
 	// accept: nothing was counted, so the visitor can ask again at once.
 	ReasonEmailSendFailed = "EMAIL_SEND_FAILED"
 )
+
+// bookingMoved is the error returned when a booking, read under its row lock, is on a day
+// whose lock the request does not hold: a move came between the reads. The
+// request is run again in a new transaction (platformdb.ErrRetryTransaction) and
+// takes the locks of the days in order; should the booking move again, the client
+// is told to try again.
+func bookingMoved() error {
+	return apperror.Wrap(apperror.CodeUnavailable, "the booking was moved meanwhile, try again", platformdb.ErrRetryTransaction)
+}
 
 // toAppError classifies err into an *apperror.AppError; op names the failed
 // operation for unexpected (internal) errors.

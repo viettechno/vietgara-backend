@@ -139,7 +139,7 @@ func (r *PostgresRepository) HeldIntervals(
 	}
 
 	rows, err := r.q(ctx).Query(ctx, `
-		SELECT id::text, starts_at, ends_at, COALESCE(bay_id::text, ''), COALESCE(technician_id::text, '') FROM bookings
+		SELECT id::text, starts_at, ends_at, COALESCE(bay_id::text, ''), COALESCE(technician_id::text, ''), job_ids::text[] FROM bookings
 		WHERE garage_id = $1 AND starts_at < $3 AND ends_at > $2 AND ($5::uuid IS NULL OR id <> $5) AND `+fmt.Sprintf(heldStatuses, 4)+`
 		ORDER BY starts_at, id`,
 		garageID, from, to, now, exclude)
@@ -152,7 +152,7 @@ func (r *PostgresRepository) HeldIntervals(
 
 	for rows.Next() {
 		var h domain.Held
-		if err := rows.Scan(&h.ID, &h.StartsAt, &h.EndsAt, &h.BayID, &h.TechnicianID); err != nil {
+		if err := rows.Scan(&h.ID, &h.StartsAt, &h.EndsAt, &h.BayID, &h.TechnicianID, &h.JobIDs); err != nil {
 			return nil, fmt.Errorf("scan held booking: %w", err)
 		}
 

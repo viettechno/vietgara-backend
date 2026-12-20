@@ -213,6 +213,7 @@ func bookableJobsToProto(jobs []usecase.BookableJob) []*bookingv1.BookableJob {
 	for _, j := range jobs {
 		out = append(out, &bookingv1.BookableJob{
 			Id: j.ID, Name: j.Name, Category: j.Category, DurationMinutes: toInt32(j.DurationMinutes), LaborPrice: j.LaborPrice,
+			BayType: j.BayType.ToProto(),
 		})
 	}
 

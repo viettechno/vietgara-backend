@@ -97,6 +97,61 @@ func TestFreeBays(t *testing.T) {
 	assert.Zero(t, domain.BaysOfType(bays, baytype.Wash))
 }
 
+func TestFreeBaysLeavesBaysToTheBookingsThatNeedOneAndHoldNone(t *testing.T) {
+	t.Parallel()
+
+	bays := []domain.Bay{
+		{ID: "lift-1", Type: baytype.Lift}, {ID: "lift-2", Type: baytype.Lift}, {ID: "booth", Type: baytype.PaintBooth},
+	}
+	waiting := func(start, end time.Time, needs baytype.Type) domain.Held {
+		return domain.Held{StartsAt: start, EndsAt: end, NeedsBay: needs}
+	}
+
+	tests := []struct {
+		name string
+		held []domain.Held
+		want int
+	}{
+		{"none waiting", nil, 2},
+		{"one waiting", []domain.Held{waiting(at10(10, 0), at10(12, 0), baytype.Lift)}, 1},
+		{"as many as bays", []domain.Held{
+			waiting(at10(10, 0), at10(12, 0), baytype.Lift), waiting(at10(10, 0), at10(11, 0), baytype.Lift),
+		}, 0},
+		{"more than bays", []domain.Held{
+			waiting(at10(10, 0), at10(12, 0), baytype.Lift), waiting(at10(10, 0), at10(12, 0), baytype.Lift),
+			waiting(at10(10, 0), at10(12, 0), baytype.Lift),
+		}, 0},
+		{"one after the other needs one bay", []domain.Held{
+			waiting(at10(8, 0), at10(10, 30), baytype.Lift), waiting(at10(10, 30), at10(13, 0), baytype.Lift),
+		}, 1},
+		{"before the interval", []domain.Held{waiting(at10(8, 0), at10(10, 0), baytype.Lift)}, 2},
+		{"another type", []domain.Held{waiting(at10(10, 0), at10(12, 0), baytype.PaintBooth)}, 2},
+		{"needs no bay", []domain.Held{waiting(at10(10, 0), at10(12, 0), baytype.None)}, 2},
+		{"holds a bay already", []domain.Held{
+			{StartsAt: at10(10, 0), EndsAt: at10(12, 0), BayID: "lift-1", NeedsBay: baytype.Lift},
+		}, 1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Len(t, domain.FreeBays(bays, tt.held, baytype.Lift, at10(10, 0), at10(12, 0)), tt.want)
+		})
+	}
+}
+
+func TestBaylessTakenCountsOnlyTheBookingsThatNeedNoBay(t *testing.T) {
+	t.Parallel()
+
+	held := []domain.Held{
+		{StartsAt: at10(10, 0), EndsAt: at10(11, 0)},
+		{StartsAt: at10(10, 0), EndsAt: at10(11, 0), NeedsBay: baytype.Lift},
+	}
+
+	assert.Equal(t, 1, domain.BaylessTaken(held, at10(10, 0), at10(11, 0), time.Hour))
+}
+
 func TestBaylessTakenIsTheBusiestSlot(t *testing.T) {
 	t.Parallel()
 

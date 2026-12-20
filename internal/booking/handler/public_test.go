@@ -12,6 +12,7 @@ import (
 
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	bookingv1 "github.com/viettechno/vietgara-proto/apis-go/vietgara/booking/v1"
+	commonv1 "github.com/viettechno/vietgara-proto/apis-go/vietgara/common/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/booking/usecase"
 	"github.com/viettechno/vietgara-backend/internal/mocks"
 	"github.com/viettechno/vietgara-backend/internal/platform/feature"
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
 )
 
 const slug = "qa-gara"
@@ -122,7 +124,7 @@ func TestPublicPageAndSlots(t *testing.T) {
 
 	e := newPublicEnv(t)
 	e.open()
-	e.jobs.EXPECT().Active(mock.Anything, garageID).Return([]usecase.JobView{{ID: jobID, Name: "Alignment", Category: "Chassis", DurationMinutes: 60, LaborPrice: 150000}}, nil)
+	e.jobs.EXPECT().Active(mock.Anything, garageID).Return([]usecase.JobView{{ID: jobID, Name: "Alignment", Category: "Chassis", DurationMinutes: 60, LaborPrice: 150000, BayType: baytype.Lift}}, nil)
 
 	page, err := e.public.GetPublicBookingPage(t.Context(), &bookingv1.GetPublicBookingPageRequest{Slug: slug})
 	require.NoError(t, err)
@@ -134,6 +136,7 @@ func TestPublicPageAndSlots(t *testing.T) {
 	assert.False(t, page.GetShowReferencePrices())
 	require.Len(t, page.GetJobs(), 1)
 	assert.Nil(t, page.GetJobs()[0].LaborPrice, "no price while the switch is off")
+	assert.Equal(t, commonv1.BayType_BAY_TYPE_UNSPECIFIED, page.GetJobs()[0].GetBayType(), "the public page does not show the bay type")
 
 	e = newPublicEnv(t)
 	e.open()
@@ -287,13 +290,14 @@ func TestListBookableJobsRPC(t *testing.T) {
 	s := shop()
 	s.ShowReferencePrices = true
 	e.repo.EXPECT().GetSettings(mock.Anything, garageID).Return(s, nil)
-	e.jobs.EXPECT().Active(mock.Anything, garageID).Return([]usecase.JobView{{ID: jobID, Name: "Alignment", Category: "Chassis", DurationMinutes: 60, LaborPrice: 150000}}, nil)
+	e.jobs.EXPECT().Active(mock.Anything, garageID).Return([]usecase.JobView{{ID: jobID, Name: "Alignment", Category: "Chassis", DurationMinutes: 60, LaborPrice: 150000, BayType: baytype.Lift}}, nil)
 
 	got, err := e.srv.ListBookableJobs(signedIn(t), &bookingv1.ListBookableJobsRequest{GarageId: garageID})
 	require.NoError(t, err)
 	require.Len(t, got.GetData(), 1)
 	assert.EqualValues(t, 150000, got.GetData()[0].GetLaborPrice())
 	assert.EqualValues(t, 60, got.GetData()[0].GetDurationMinutes())
+	assert.Equal(t, commonv1.BayType_BAY_TYPE_LIFT, got.GetData()[0].GetBayType(), "staff see the bay type a job needs")
 
 	e = newEnv(t)
 	e.repo.EXPECT().GetSettings(mock.Anything, garageID).Return(domain.Settings{}, errBoom)

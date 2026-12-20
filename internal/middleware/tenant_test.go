@@ -4,10 +4,12 @@ import (
 	"context"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/viettechno/vietgara-backend/internal/middleware"
 	"github.com/viettechno/vietgara-backend/internal/mocks"
@@ -65,6 +67,54 @@ func TestGarage_UserScope(t *testing.T) {
 
 	err = call(nil, func(context.Context) error { return failing })
 	requireCode(t, err, codes.Internal, "")
+}
+
+func TestGarage_RunsARequestAgainOnceWhenItAsksForIt(t *testing.T) {
+	t.Parallel()
+
+	deadlock := &pgconn.PgError{Code: "40P01"}
+
+	tests := []struct {
+		name     string
+		failures []error
+		wantRuns int
+		wantCode codes.Code
+	}{
+		{name: "asked once", failures: []error{platformdb.ErrRetryTransaction}, wantRuns: 2},
+		{name: "deadlock once", failures: []error{deadlock}, wantRuns: 2},
+		{name: "asked twice", failures: []error{platformdb.ErrRetryTransaction, platformdb.ErrRetryTransaction}, wantRuns: 2, wantCode: codes.Internal},
+		{name: "another error is not run again", failures: []error{errMiddlewareHandler}, wantRuns: 1, wantCode: codes.Internal},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			call := garagePipeline(t, &fakeTx{}, nil, nil, middleware.UserMethod(), methodUser)
+
+			runs := 0
+			err := call(nil, func(context.Context) error {
+				runs++
+
+				if runs <= len(tt.failures) {
+					return tt.failures[runs-1]
+				}
+
+				return nil
+			})
+
+			assert.Equal(t, tt.wantRuns, runs)
+
+			if tt.wantCode == codes.OK {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.Error(t, err)
+			assert.Equal(t, tt.wantCode, status.Code(err))
+		})
+	}
 }
 
 func TestGarage_PublicSkipsTransaction(t *testing.T) {

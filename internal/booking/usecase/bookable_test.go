@@ -12,6 +12,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/booking/domain"
 	"github.com/viettechno/vietgara-backend/internal/booking/usecase"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
+	"github.com/viettechno/vietgara-backend/pkg/baytype"
 )
 
 func jobs() []usecase.JobView {
@@ -57,6 +58,34 @@ func TestListBookableJobsShowsThePriceOnlyWhenTheGarageDoes(t *testing.T) {
 
 	_, err = uc.ListBookableJobs(t.Context(), garageID)
 	requireApp(t, err, apperror.CodeInternal, "")
+}
+
+func TestListBookableJobsSaysTheBayTypeOfTheStaffListOnly(t *testing.T) {
+	t.Parallel()
+
+	named := []usecase.JobView{
+		{ID: jobID, Name: "Brakes", DurationMinutes: 90, BayType: baytype.Lift}, {ID: "77777777-0000-0000-0000-000000000001", Name: "Oil"},
+	}
+
+	uc, d := newUseCase(t)
+	d.settings(shop())
+	d.Jobs.EXPECT().Active(mock.Anything, garageID).Return(named, nil)
+
+	got, err := uc.ListBookableJobs(t.Context(), garageID)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, baytype.Lift, got[0].BayType)
+	assert.Equal(t, baytype.None, got[1].BayType)
+
+	public, _, e := newPublic(t)
+	e.slugKnown()
+	e.pageOpen(openSettings())
+	e.Jobs.EXPECT().Active(mock.Anything, garageID).Return(named, nil)
+
+	page, err := public.GetPage(t.Context(), slug)
+	require.NoError(t, err)
+	require.Len(t, page.Jobs, 2)
+	assert.Equal(t, baytype.None, page.Jobs[0].BayType, "the public page does not say it")
 }
 
 func TestUpdateSettingsKeepsTheReferencePricesWhenTheFieldIsLeftOut(t *testing.T) {

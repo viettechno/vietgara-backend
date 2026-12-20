@@ -63,3 +63,36 @@ func TestAJobKeepsItsBayType(t *testing.T) {
 	_, err = pg.Admin.ExecContext(t.Context(), `UPDATE jobs SET bay_type = 'hoist' WHERE id = $1`, job.ID)
 	require.Error(t, err, "the check constraint refuses an unknown type")
 }
+
+// TestAJobIsFoundOnlyInItsOwnGarage: a job id of another garage is not found, so
+// the public booking page ignores it like an unknown id (Release 14.3).
+func TestAJobIsFoundOnlyInItsOwnGarage(t *testing.T) {
+	t.Parallel()
+
+	pg := pgtest.StartMigrated(t)
+	owner, garage, other := uuid.NewString(), uuid.NewString(), uuid.NewString()
+
+	_, err := pg.Admin.ExecContext(t.Context(), `INSERT INTO users (id, email, full_name) VALUES ($1, 'owner@x.test', 'Owner')`, owner)
+	require.NoError(t, err)
+	_, err = pg.Admin.ExecContext(t.Context(), `INSERT INTO garages (id, user_id, name) VALUES ($1, $3, 'A'), ($2, $3, 'B')`, garage, other, owner)
+	require.NoError(t, err)
+
+	tx := platformdb.NewTxManager(pg.AppPool(t))
+	repo := repository.NewPostgresRepository(pg.AppPool(t))
+
+	job := &domain.Job{
+		ID: uuid.NewString(), GarageID: garage, Name: "Brakes", LaborPrice: 1, DurationMinutes: 90, IsActive: true,
+		BayType: baytype.Lift, CreatedBy: &owner, UpdatedBy: &owner,
+	}
+
+	require.NoError(t, tx.WithTransaction(t.Context(), platformdb.Scope{UserID: owner, GarageID: garage}, func(ctx context.Context) error {
+		return repo.CreateJob(ctx, job)
+	}))
+
+	require.NoError(t, tx.WithTransaction(t.Context(), platformdb.Scope{UserID: owner, GarageID: other}, func(ctx context.Context) error {
+		_, err := repo.FindJob(ctx, other, job.ID)
+		require.ErrorIs(t, err, domain.ErrJobNotFound)
+
+		return nil
+	}))
+}

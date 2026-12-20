@@ -426,3 +426,24 @@ func TestConvertingABookingCarriesItsTechnician(t *testing.T) {
 	_, err = b.Owner.API.UpdateBay(t.Context(), b.GarageID, bay.GetId(), &bookingv1.Bay{IsActive: false}, "is_active")
 	fixture.RequireAPIError(t, err, http.StatusConflict, "BAY_IN_USE")
 }
+
+// Proposed scenario (E2E-BKG-058): the staff list of bookable jobs says the type of
+// bay each job needs, so a client without catalogue.read can tell what a booking
+// asks of the garage.
+func TestTheBookableJobsSayTheirBayType(t *testing.T) {
+	t.Parallel()
+
+	b := newBays(t, "bkg058")
+
+	jobs, err := b.Owner.API.ListBookableJobs(t.Context(), b.GarageID)
+	require.NoError(t, err)
+
+	got := map[string]commonv1.BayType{}
+	for _, j := range jobs {
+		got[j.GetId()] = j.GetBayType()
+	}
+
+	assert.Equal(t, lift, got[b.LiftJobID])
+	assert.Equal(t, paintBay, got[b.PaintJob])
+	assert.Equal(t, commonv1.BayType_BAY_TYPE_UNSPECIFIED, got[b.JobID], "a job with no bay type needs none")
+}

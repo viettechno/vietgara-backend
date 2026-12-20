@@ -143,7 +143,7 @@ func TestBookingsKeepTheirBayAndTechnician(t *testing.T) {
 		held, err := w.repo.HeldIntervals(ctx, w.garageA, day, day.Add(time.Hour), time.Now(), "")
 		require.NoError(t, err)
 		require.Len(t, held, 1)
-		assert.Equal(t, domain.Held{ID: b.ID, StartsAt: held[0].StartsAt, EndsAt: held[0].EndsAt, BayID: bay.ID, TechnicianID: w.owner}, held[0])
+		assert.Equal(t, domain.Held{ID: b.ID, StartsAt: held[0].StartsAt, EndsAt: held[0].EndsAt, BayID: bay.ID, TechnicianID: w.owner, JobIDs: b.JobIDs}, held[0])
 
 		held, err = w.repo.HeldIntervals(ctx, w.garageA, day, day.Add(6*time.Hour), time.Now(), "")
 		require.NoError(t, err)
@@ -315,6 +315,79 @@ func TestTwoConcurrentRequestsForTheLastLift(t *testing.T) {
 
 		assert.Equal(t, map[string]int{lift1.ID: 1, lift2.ID: 1}, bays, "each lift holds one booking")
 	})
+}
+
+// TestBookingsMadeBeforeTheFirstLiftCountAgainstTheLifts: three bookings of a
+// lift job made before the garage had a lift hold no bay, yet they will need one.
+// Creating the first lift does not make room for a fourth: the new booking is
+// refused BOOKING_SLOT_FULL, overbook included, until the garage has more lifts
+// than there are waiting bookings.
+func TestBookingsMadeBeforeTheFirstLiftCountAgainstTheLifts(t *testing.T) {
+	t.Parallel()
+
+	w := newWorld(t)
+
+	garages := mocks.NewMockBookingGarageReader(t)
+	garages.EXPECT().Timezone(mock.Anything, w.garageA).Return("Asia/Ho_Chi_Minh", nil)
+
+	audit := mocks.NewMockBookingAuditLogger(t)
+	audit.EXPECT().Record(mock.Anything, mock.Anything).Return(nil)
+
+	uc := usecase.New(usecase.Deps{
+		Repo: w.repo, Garages: garages, Audit: audit, Jobs: liftJobs{}, Events: fakeEvents{},
+		Customers: fakeCustomers{customer: usecase.CustomerView{ID: w.customer, Name: "An", Active: true}},
+	})
+
+	hcm := time.FixedZone("ICT", 7*3600)
+	tomorrow := time.Now().In(hcm).AddDate(0, 0, 2)
+	slot := time.Date(tomorrow.Year(), tomorrow.Month(), tomorrow.Day(), 10, 0, 0, 0, hcm)
+
+	hours := domain.WorkingHours{}
+	for _, d := range []time.Weekday{time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday, time.Saturday, time.Sunday} {
+		hours[d] = []domain.TimeRange{{Start: 480, End: 720}}
+	}
+
+	s := domain.DefaultSettings(w.garageA)
+	s.WorkingHours = hours
+
+	w.in(t, w.garageA, func(ctx context.Context) { require.NoError(t, w.repo.SaveSettings(ctx, s)) })
+
+	for range 3 {
+		w.save(t, w.newBooking(t, w.garageA, domain.StatusConfirmed, slot)) // no bay: there was none
+	}
+
+	create := func(overbook bool) error {
+		return w.try(t, w.garageA, func(ctx context.Context) error {
+			_, err := uc.Create(ctx, usecase.CreateRequest{
+				GarageID: w.garageA, ActorID: w.owner, CustomerID: w.customer, VehicleID: w.vehicle, JobIDs: []string{uuid.NewString()},
+				StartsAt: slot, Overbook: overbook,
+			})
+
+			return err
+		})
+	}
+
+	requireFull := func(err error) {
+		t.Helper()
+
+		appErr, ok := apperror.As(err)
+		require.True(t, ok, "%v", err)
+		require.Equal(t, usecase.ReasonSlotFull, appErr.ReasonOrDefault())
+	}
+
+	w.newBay(t, w.garageA, "Lift 1", baytype.Lift, 1)
+
+	requireFull(create(false))
+	requireFull(create(true))
+
+	w.newBay(t, w.garageA, "Lift 2", baytype.Lift, 2)
+	w.newBay(t, w.garageA, "Lift 3", baytype.Lift, 3)
+
+	requireFull(create(false))
+
+	w.newBay(t, w.garageA, "Lift 4", baytype.Lift, 4)
+
+	require.NoError(t, create(false), "four lifts for four bookings")
 }
 
 // TestADeactivatedBayIsNotPlacedOn: a bay cannot be deactivated under a booking

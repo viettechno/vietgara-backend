@@ -376,7 +376,7 @@ func TestVehicleUseCase_GetHistory_Settlements(t *testing.T) {
 		"owner":          {&access.Access{Owner: true}, []usecase.HistoryEntry{quote, settlement}},
 		"reads billing":  {&access.Access{Permissions: []access.Permission{access.BillingRead}}, []usecase.HistoryEntry{quote, settlement}},
 		"customers only": {&access.Access{Permissions: []access.Permission{access.CustomerRead}}, []usecase.HistoryEntry{quote}},
-		"no access":      {nil, []usecase.HistoryEntry{quote}},
+		"customer app":   {nil, []usecase.HistoryEntry{quote}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -430,7 +430,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	// Billing & Settlement (Release 1.4): settlements from a closed
 	// repair order, recorded payments.
 	billing := buildBilling(pool, events, garages, users, license.entitlements, repairOrder.uc, auditLog,
-		billingBillingParties{profiles: taxProfileUC, vehicles: vehicleRepo})
+		billingBillingParties{profiles: taxProfileUC})
 	profileUsage.quotes, profileUsage.settlements = quote.quotes, billing.settlements
 
 	// Document/Print (Release 1.4): quote, repair order and settlement

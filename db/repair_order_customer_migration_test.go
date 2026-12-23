@@ -13,10 +13,11 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/platform/db/pgtest"
 )
 
-// TestRepairOrdersGetTheirCustomer pins the backfill of migration 129: an
-// order from a quote takes the quote's customer; any other takes whoever owned
-// the vehicle when it was created, read back from the owner changes in the
-// audit log. The backfill does not count as an update of the order.
+// TestRepairOrdersGetTheirCustomer pins migration 129: an order from a quote
+// takes the quote's customer; any other takes whoever owned the vehicle when
+// it was created, read back from the owner changes in the audit log. The
+// backfill does not count as an update of the order, moves a receivable to the
+// order's customer, and an insert that names no customer gets one.
 func TestRepairOrdersGetTheirCustomer(t *testing.T) {
 	t.Parallel()
 
@@ -69,7 +70,17 @@ func TestRepairOrdersGetTheirCustomer(t *testing.T) {
 	order("after-sales", sold, "2026-05-01", nil)
 	order("never-sold", kept, "2026-01-01", nil)
 
+	// A receivable made after the sales for the order made before them.
+	settlement := uuid.NewString()
+	exec(`INSERT INTO settlements (id, garage_id, repair_order_id, vehicle_license_plate, customer_name, number, total_amount)
+		SELECT $1, garage_id, id, '51F', 'x', 'QT-1', 1000 FROM repair_orders WHERE number = 'before-sales'`, settlement)
+	exec(`INSERT INTO receivables (garage_id, settlement_id, settlement_number, customer_id, customer_name, vehicle_license_plate,
+		total_amount, due_date) VALUES ($1, $2, 'QT-1', $3, 'x', '51F', 1000, '2026-06-01')`, garage, settlement, third)
+
 	require.NoError(t, db.RunMigrations(pg.SuperDSN(), MIGRATIONS_PATH))
+
+	// What the previous release inserts after the migration.
+	order("old-release", sold, "2026-06-01", nil)
 
 	got := map[string]string{}
 	for _, row := range queryRows(t, pg, `SELECT ro.number, c.full_name FROM repair_orders ro JOIN customers c ON c.id = ro.customer_id`) {
@@ -78,7 +89,9 @@ func TestRepairOrdersGetTheirCustomer(t *testing.T) {
 
 	assert.Equal(t, map[string]string{
 		"from-quote": "first", "before-sales": "first", "between-sales": "second",
-		"after-sales": "third", "never-sold": "second",
+		"after-sales": "third", "never-sold": "second", "old-release": "third",
 	}, got)
+	assert.Equal(t, [][]string{{"first"}},
+		queryRows(t, pg, `SELECT c.full_name FROM receivables r JOIN customers c ON c.id = r.customer_id`))
 	assert.Empty(t, queryRows(t, pg, `SELECT 1 FROM repair_orders WHERE updated_at <> created_at`))
 }

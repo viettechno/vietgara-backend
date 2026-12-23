@@ -56,9 +56,9 @@ type Repository interface {
 	// ListForVehicle returns a vehicle's repair orders, newest first, with
 	// no lines (FR-CUS-03 only needs the summary).
 	ListForVehicle(ctx context.Context, garageID, vehicleID string) ([]*domain.RepairOrder, error)
-	// ExistsForVehicles reports whether any live repair order belongs to
-	// one of the vehicles (the delete-or-deactivate rule, FR-CAT-07).
-	ExistsForVehicles(ctx context.Context, garageID string, vehicleIDs []string) (bool, error)
+	// ExistsForCustomer reports whether any live repair order was made for
+	// the customer or belongs to one of the vehicles.
+	ExistsForCustomer(ctx context.Context, garageID, customerID string, vehicleIDs []string) (bool, error)
 	// LiveVehicleIDs returns which of the vehicles a live repair order
 	// belongs to.
 	LiveVehicleIDs(ctx context.Context, garageID string, vehicleIDs []string) ([]string, error)
@@ -69,10 +69,10 @@ type Repository interface {
 // Customer module in cmd/server (the same shape as Quote's, kept as its
 // own type so the two modules stay decoupled from each other).
 type VehicleReader interface {
-	// Find returns the vehicle's owning customer's id and display name and the
+	// Find returns the vehicle's owning customer's display name and the
 	// vehicle's license plate, or domain.ErrVehicleRequired when it does
 	// not belong to the garage.
-	Find(ctx context.Context, garageID, vehicleID string) (customerID, customerName, licensePlate string, err error)
+	Find(ctx context.Context, garageID, vehicleID string) (customerName, licensePlate string, err error)
 }
 
 // GarageInfo is the Tenant module's view of a garage that Repair Order

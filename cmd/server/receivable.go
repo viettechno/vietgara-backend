@@ -158,10 +158,6 @@ func (a receivableSettlements) Get(ctx context.Context, garageID, settlementID s
 		return receivableUsecase.SettlementView{}, err
 	}
 
-	if ro.CustomerID == "" {
-		return view, nil
-	}
-
 	customer, err := a.customers.FindByID(ctx, garageID, ro.CustomerID)
 	if errors.Is(err, customerDomain.ErrCustomerNotFound) {
 		return view, nil

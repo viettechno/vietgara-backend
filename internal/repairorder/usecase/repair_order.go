@@ -108,7 +108,7 @@ func (uc *RepairOrderUseCase) Create(ctx context.Context, req CreateRepairOrderR
 		return nil, toAppError("create repair order", err)
 	}
 
-	customerID, customerName, plate, err := uc.Vehicles.Find(ctx, req.GarageID, req.VehicleID)
+	customerName, plate, err := uc.Vehicles.Find(ctx, req.GarageID, req.VehicleID)
 	if err != nil {
 		return nil, toAppError("create repair order", err)
 	}
@@ -132,7 +132,7 @@ func (uc *RepairOrderUseCase) Create(ctx context.Context, req CreateRepairOrderR
 
 	ro := &domain.RepairOrder{
 		ID: uuid.NewString(), GarageID: req.GarageID, VehicleID: req.VehicleID, VehicleLicensePlate: plate,
-		CustomerID: customerID, CustomerName: customerName, Number: number, Status: domain.StatusOpen, Lines: lines, Issuer: garage.Issuer,
+		CustomerName: customerName, Number: number, Status: domain.StatusOpen, Lines: lines, Issuer: garage.Issuer,
 		CreatedBy: actorRef(req.ActorID), UpdatedBy: actorRef(req.ActorID),
 	}
 	ro.Recalculate()
@@ -154,9 +154,7 @@ type CreateFromQuoteRequest struct {
 	QuoteID  string
 	ActorID  string
 
-	VehicleID string
-	// CustomerID is the quote's customer.
-	CustomerID   string
+	VehicleID    string
 	CustomerName string
 	VehiclePlate string
 	// Number is rendered from the garage's repair_order_number_template
@@ -183,7 +181,7 @@ func (uc *RepairOrderUseCase) CreateFromQuote(ctx context.Context, req CreateFro
 
 	ro := &domain.RepairOrder{
 		ID: uuid.NewString(), GarageID: req.GarageID, QuoteID: &req.QuoteID, VehicleID: req.VehicleID,
-		CustomerID: req.CustomerID, VehicleLicensePlate: req.VehiclePlate, CustomerName: req.CustomerName, Number: req.Number, Status: domain.StatusOpen,
+		VehicleLicensePlate: req.VehiclePlate, CustomerName: req.CustomerName, Number: req.Number, Status: domain.StatusOpen,
 		Issuer: garage.Issuer, BillingParty: req.BillingParty, CreatedBy: actorRef(req.ActorID), UpdatedBy: actorRef(req.ActorID),
 	}
 
@@ -249,11 +247,11 @@ func (uc *RepairOrderUseCase) ListForVehicle(ctx context.Context, garageID, vehi
 	return uc.RepairOrders.ListForVehicle(ctx, garageID, vehicleID)
 }
 
-// HasLiveForVehicles reports whether any live repair order belongs to one of
-// the vehicles, which keeps a vehicle (or its customer) from being deleted
-// instead of deactivated (FR-CAT-07).
-func (uc *RepairOrderUseCase) HasLiveForVehicles(ctx context.Context, garageID string, vehicleIDs []string) (bool, error) {
-	return uc.RepairOrders.ExistsForVehicles(ctx, garageID, vehicleIDs)
+// HasLiveForCustomer reports whether any live repair order was made for the
+// customer or belongs to one of their vehicles, which keeps the customer from
+// being deleted instead of deactivated (FR-CAT-07).
+func (uc *RepairOrderUseCase) HasLiveForCustomer(ctx context.Context, garageID, customerID string, vehicleIDs []string) (bool, error) {
+	return uc.RepairOrders.ExistsForCustomer(ctx, garageID, customerID, vehicleIDs)
 }
 
 // LiveVehicleIDs returns which of the vehicles a live repair order belongs

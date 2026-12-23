@@ -159,10 +159,6 @@ func (a notificationCustomers) ByRepairOrder(ctx context.Context, garageID, repa
 		return notificationUsecase.CustomerInfo{}, err
 	}
 
-	if ro.CustomerID == "" {
-		return notificationUsecase.CustomerInfo{}, notificationUsecase.ErrCustomerNotFound
-	}
-
 	return a.Get(ctx, garageID, ro.CustomerID)
 }
 

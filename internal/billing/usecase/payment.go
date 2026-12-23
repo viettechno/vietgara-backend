@@ -78,8 +78,8 @@ func (uc *SettlementUseCase) RecordPayment(ctx context.Context, req RecordPaymen
 
 // publishPayment tells Notification that a payment was recorded, and that the
 // settlement is paid when this payment settled it (FR-NOT-05). The events
-// carry the figures the e-mails show, and the vehicle the customer is found
-// through; no link and no personal data.
+// carry the figures the e-mails show, and the repair order the customer is
+// found through; no link and no personal data.
 func (uc *SettlementUseCase) publishPayment(ctx context.Context, s *domain.Settlement, payment *domain.Payment) error {
 	ro, err := uc.RepairOrders.Get(ctx, s.GarageID, s.RepairOrderID)
 	if err != nil {

@@ -204,7 +204,7 @@ type quoteRepairOrders struct {
 }
 
 func (r quoteRepairOrders) Create(
-	ctx context.Context, garageID, quoteID, customerID, vehicleID, customerName, vehiclePlate, number, actorID string,
+	ctx context.Context, garageID, quoteID, vehicleID, customerName, vehiclePlate, number, actorID string,
 	billingParty billingparty.Party, lines []quoteDomain.Line,
 ) (string, error) {
 	roLines := make([]repairorderDomain.Line, 0, len(lines))
@@ -218,7 +218,7 @@ func (r quoteRepairOrders) Create(
 	}
 
 	ro, err := r.uc.CreateFromQuote(ctx, repairorderUsecase.CreateFromQuoteRequest{
-		GarageID: garageID, QuoteID: quoteID, ActorID: actorID, CustomerID: customerID, VehicleID: vehicleID, CustomerName: customerName,
+		GarageID: garageID, QuoteID: quoteID, ActorID: actorID, VehicleID: vehicleID, CustomerName: customerName,
 		VehiclePlate: vehiclePlate, Number: number, Lines: roLines, BillingParty: billingParty,
 	})
 	if errors.Is(err, repairorderDomain.ErrAlreadyConverted) {
@@ -241,17 +241,17 @@ type repairOrderVehicles struct {
 	vehicles *customerRepository.PostgresVehicleRepository
 }
 
-func (v repairOrderVehicles) Find(ctx context.Context, garageID, vehicleID string) (string, string, string, error) {
+func (v repairOrderVehicles) Find(ctx context.Context, garageID, vehicleID string) (string, string, error) {
 	vehicle, err := v.vehicles.FindByID(ctx, garageID, vehicleID)
 	if err != nil {
 		if errors.Is(err, customerDomain.ErrVehicleNotFound) {
-			return "", "", "", repairorderDomain.ErrVehicleRequired
+			return "", "", repairorderDomain.ErrVehicleRequired
 		}
 
-		return "", "", "", err
+		return "", "", err
 	}
 
-	return vehicle.CustomerID, vehicle.CustomerName, vehicle.LicensePlate, nil
+	return vehicle.CustomerName, vehicle.LicensePlate, nil
 }
 
 // repairOrderGarages lets the Repair Order module read a garage's
@@ -366,7 +366,7 @@ func (u customerUsage) CustomerInUse(ctx context.Context, garageID, customerID s
 			return u.quotes.ExistsLive(ctx, garageID, customerID, vehicleIDs)
 		},
 		func(ctx context.Context) (bool, error) {
-			return u.repairOrders.HasLiveForVehicles(ctx, garageID, vehicleIDs)
+			return u.repairOrders.HasLiveForCustomer(ctx, garageID, customerID, vehicleIDs)
 		},
 		func(ctx context.Context) (bool, error) {
 			return u.bookings.ReferencesCustomer(ctx, garageID, customerID, vehicleIDs)
@@ -440,20 +440,13 @@ func (b quoteBillingParties) Resolve(ctx context.Context, garageID, customerID s
 }
 
 // billingBillingParties lets the Billing module resolve who a settlement is
-// billed to; a repair order knows its vehicle, whose customer owns the
-// profiles.
+// billed to, from the tax profiles of the customer a repair order was made for.
 type billingBillingParties struct {
 	profiles *customerUsecase.TaxProfileUseCase
-	vehicles *customerRepository.PostgresVehicleRepository
 }
 
-func (b billingBillingParties) Resolve(ctx context.Context, garageID, vehicleID string, profileID *string) (billingparty.Party, error) {
-	vehicle, err := b.vehicles.FindByID(ctx, garageID, vehicleID)
-	if err != nil {
-		return billingparty.Party{}, err
-	}
-
-	return b.profiles.Resolve(ctx, garageID, vehicle.CustomerID, profileID)
+func (b billingBillingParties) Resolve(ctx context.Context, garageID, customerID string, profileID *string) (billingparty.Party, error) {
+	return b.profiles.Resolve(ctx, garageID, customerID, profileID)
 }
 
 // supplierUsage tells the Supplier module whether documents refer to a
@@ -638,7 +631,7 @@ func (r billingRepairOrders) Get(ctx context.Context, garageID, repairOrderID st
 	}
 
 	return billingUsecase.RepairOrderInfo{
-		VehicleID: ro.VehicleID, BillingParty: ro.BillingParty, CustomerName: ro.CustomerName, VehicleLicensePlate: ro.VehicleLicensePlate, TotalAmount: ro.TotalAmount,
+		VehicleID: ro.VehicleID, CustomerID: ro.CustomerID, BillingParty: ro.BillingParty, CustomerName: ro.CustomerName, VehicleLicensePlate: ro.VehicleLicensePlate, TotalAmount: ro.TotalAmount,
 		Closed: ro.Status == repairorderDomain.StatusClosed,
 	}, nil
 }

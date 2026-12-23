@@ -98,6 +98,11 @@ func TestVehicleHistory(t *testing.T) {
 
 	require.NoError(t, dbpkg.NewTxManager(pool).WithTransaction(t.Context(), dbpkg.Scope{GarageID: garageID, UserID: userID},
 		func(ctx context.Context) error {
+			// The customer still has that order, so they cannot be deleted.
+			inUse, err := history.repairOrders.HasLiveForCustomer(ctx, garageID, customerID, nil)
+			require.NoError(t, err)
+			assert.True(t, inUse)
+
 			recipient, err := emails.ByRepairOrder(ctx, garageID, orderID)
 			require.NoError(t, err)
 			assert.Equal(t, customerID, recipient.ID)

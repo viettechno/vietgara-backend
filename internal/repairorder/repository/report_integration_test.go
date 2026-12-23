@@ -65,9 +65,9 @@ func (f *reportFixture) exec(query string, args ...any) {
 
 func (f *reportFixture) order(number, status string, closedAt *time.Time) string {
 	id := uuid.NewString()
-	f.exec(`INSERT INTO repair_orders (id, garage_id, vehicle_id, customer_name, vehicle_license_plate, number, status, closed_at)
-		VALUES ($1, $2, $3, 'Customer', '30A-12345', $4, $5::repair_order_status, $6)`,
-		id, f.garage, uuid.NewString(), number, status, closedAt)
+	f.exec(`INSERT INTO repair_orders (id, garage_id, vehicle_id, customer_id, customer_name, vehicle_license_plate, number, status, closed_at)
+		VALUES ($1, $2, $3, $4, 'Customer', '30A-12345', $5, $6::repair_order_status, $7)`,
+		id, f.garage, uuid.NewString(), uuid.NewString(), number, status, closedAt)
 
 	return id
 }

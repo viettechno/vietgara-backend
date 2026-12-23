@@ -128,7 +128,7 @@ type RepairOrder struct {
 	QuoteID   *string
 	VehicleID string
 	// CustomerID is who the order was made for, kept when the vehicle changes
-	// owner; empty when unknown.
+	// owner. The database fills it in when the order is created.
 	CustomerID string
 	// VehicleLicensePlate/CustomerName are derived when reading, never
 	// persisted (denormalized the same way Quote does, so this module

@@ -105,46 +105,47 @@ func (_c *MockRepairOrderRepository_Create_Call) RunAndReturn(run func(ctx conte
 	return _c
 }
 
-// ExistsForVehicles provides a mock function for the type MockRepairOrderRepository
-func (_mock *MockRepairOrderRepository) ExistsForVehicles(ctx context.Context, garageID string, vehicleIDs []string) (bool, error) {
-	ret := _mock.Called(ctx, garageID, vehicleIDs)
+// ExistsForCustomer provides a mock function for the type MockRepairOrderRepository
+func (_mock *MockRepairOrderRepository) ExistsForCustomer(ctx context.Context, garageID string, customerID string, vehicleIDs []string) (bool, error) {
+	ret := _mock.Called(ctx, garageID, customerID, vehicleIDs)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ExistsForVehicles")
+		panic("no return value specified for ExistsForCustomer")
 	}
 
 	var r0 bool
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) (bool, error)); ok {
-		return returnFunc(ctx, garageID, vehicleIDs)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []string) (bool, error)); ok {
+		return returnFunc(ctx, garageID, customerID, vehicleIDs)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) bool); ok {
-		r0 = returnFunc(ctx, garageID, vehicleIDs)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []string) bool); ok {
+		r0 = returnFunc(ctx, garageID, customerID, vehicleIDs)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []string) error); ok {
-		r1 = returnFunc(ctx, garageID, vehicleIDs)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, []string) error); ok {
+		r1 = returnFunc(ctx, garageID, customerID, vehicleIDs)
 	} else {
 		r1 = ret.Error(1)
 	}
 	return r0, r1
 }
 
-// MockRepairOrderRepository_ExistsForVehicles_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExistsForVehicles'
-type MockRepairOrderRepository_ExistsForVehicles_Call struct {
+// MockRepairOrderRepository_ExistsForCustomer_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExistsForCustomer'
+type MockRepairOrderRepository_ExistsForCustomer_Call struct {
 	*mock.Call
 }
 
-// ExistsForVehicles is a helper method to define mock.On call
+// ExistsForCustomer is a helper method to define mock.On call
 //   - ctx context.Context
 //   - garageID string
+//   - customerID string
 //   - vehicleIDs []string
-func (_e *MockRepairOrderRepository_Expecter) ExistsForVehicles(ctx any, garageID any, vehicleIDs any) *MockRepairOrderRepository_ExistsForVehicles_Call {
-	return &MockRepairOrderRepository_ExistsForVehicles_Call{Call: _e.mock.On("ExistsForVehicles", ctx, garageID, vehicleIDs)}
+func (_e *MockRepairOrderRepository_Expecter) ExistsForCustomer(ctx any, garageID any, customerID any, vehicleIDs any) *MockRepairOrderRepository_ExistsForCustomer_Call {
+	return &MockRepairOrderRepository_ExistsForCustomer_Call{Call: _e.mock.On("ExistsForCustomer", ctx, garageID, customerID, vehicleIDs)}
 }
 
-func (_c *MockRepairOrderRepository_ExistsForVehicles_Call) Run(run func(ctx context.Context, garageID string, vehicleIDs []string)) *MockRepairOrderRepository_ExistsForVehicles_Call {
+func (_c *MockRepairOrderRepository_ExistsForCustomer_Call) Run(run func(ctx context.Context, garageID string, customerID string, vehicleIDs []string)) *MockRepairOrderRepository_ExistsForCustomer_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -154,25 +155,30 @@ func (_c *MockRepairOrderRepository_ExistsForVehicles_Call) Run(run func(ctx con
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
-		var arg2 []string
+		var arg2 string
 		if args[2] != nil {
-			arg2 = args[2].([]string)
+			arg2 = args[2].(string)
+		}
+		var arg3 []string
+		if args[3] != nil {
+			arg3 = args[3].([]string)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
 }
 
-func (_c *MockRepairOrderRepository_ExistsForVehicles_Call) Return(b bool, err error) *MockRepairOrderRepository_ExistsForVehicles_Call {
+func (_c *MockRepairOrderRepository_ExistsForCustomer_Call) Return(b bool, err error) *MockRepairOrderRepository_ExistsForCustomer_Call {
 	_c.Call.Return(b, err)
 	return _c
 }
 
-func (_c *MockRepairOrderRepository_ExistsForVehicles_Call) RunAndReturn(run func(ctx context.Context, garageID string, vehicleIDs []string) (bool, error)) *MockRepairOrderRepository_ExistsForVehicles_Call {
+func (_c *MockRepairOrderRepository_ExistsForCustomer_Call) RunAndReturn(run func(ctx context.Context, garageID string, customerID string, vehicleIDs []string) (bool, error)) *MockRepairOrderRepository_ExistsForCustomer_Call {
 	_c.Call.Return(run)
 	return _c
 }

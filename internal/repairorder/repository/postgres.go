@@ -33,13 +33,13 @@ func NewPostgresRepository(pool *platformdb.Pool) *PostgresRepository {
 }
 
 const repairOrderColumns = `id, garage_id, quote_id, vehicle_id, vehicle_license_plate, customer_name, number, status,
-	total_amount, issuer, billing_party, closed_at, waiting_on_parts, created_by, updated_by, created_at, updated_at`
+	total_amount, issuer, billing_party, closed_at, waiting_on_parts, created_by, updated_by, created_at, updated_at, customer_id`
 
 // repairOrderListColumns is repairOrderColumns qualified by the "ro" alias
 // List's query joins repair_order_lines under.
 const repairOrderListColumns = `ro.id, ro.garage_id, ro.quote_id, ro.vehicle_id, ro.vehicle_license_plate, ro.customer_name,
 	ro.number, ro.status, ro.total_amount, ro.issuer, ro.billing_party, ro.closed_at, ro.waiting_on_parts, ro.created_by, ro.updated_by,
-	ro.created_at, ro.updated_at`
+	ro.created_at, ro.updated_at, ro.customer_id`
 
 func scanRepairOrder(row pgx.Row) (*domain.RepairOrder, error) {
 	var (
@@ -50,7 +50,8 @@ func scanRepairOrder(row pgx.Row) (*domain.RepairOrder, error) {
 	)
 
 	err := row.Scan(&ro.ID, &ro.GarageID, &ro.QuoteID, &ro.VehicleID, &ro.VehicleLicensePlate, &ro.CustomerName, &ro.Number,
-		&status, &ro.TotalAmount, &issuer, &party, &ro.ClosedAt, &ro.WaitingOnParts, &ro.CreatedBy, &ro.UpdatedBy, &ro.CreatedAt, &ro.UpdatedAt)
+		&status, &ro.TotalAmount, &issuer, &party, &ro.ClosedAt, &ro.WaitingOnParts, &ro.CreatedBy, &ro.UpdatedBy, &ro.CreatedAt, &ro.UpdatedAt,
+		&ro.CustomerID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, domain.ErrRepairOrderNotFound
@@ -121,12 +122,12 @@ func (r *PostgresRepository) Create(ctx context.Context, ro *domain.RepairOrder)
 		INSERT INTO repair_orders (id, garage_id, quote_id, vehicle_id, vehicle_license_plate, customer_name, number,
 			status, total_amount, issuer, billing_party, created_by, updated_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		RETURNING created_at, updated_at`,
+		RETURNING created_at, updated_at, customer_id`,
 		ro.ID, ro.GarageID, ro.QuoteID, ro.VehicleID, ro.VehicleLicensePlate, ro.CustomerName, ro.Number,
 		string(ro.Status), ro.TotalAmount, issuer, party, ro.CreatedBy, ro.UpdatedBy,
 	)
 
-	err = row.Scan(&ro.CreatedAt, &ro.UpdatedAt)
+	err = row.Scan(&ro.CreatedAt, &ro.UpdatedAt, &ro.CustomerID)
 	if err != nil {
 		if isUniqueViolation(err, "repair_orders_quote_id_unique") {
 			return domain.ErrAlreadyConverted
@@ -373,20 +374,16 @@ func (r *PostgresRepository) ListForVehicle(ctx context.Context, garageID, vehic
 	return out, rows.Err()
 }
 
-// ExistsForVehicles reports whether any live repair order belongs to one of
-// the vehicles.
-func (r *PostgresRepository) ExistsForVehicles(ctx context.Context, garageID string, vehicleIDs []string) (bool, error) {
-	if len(vehicleIDs) == 0 {
-		return false, nil
-	}
-
+// ExistsForCustomer reports whether any live repair order was made for the
+// customer (none when empty) or belongs to one of the vehicles.
+func (r *PostgresRepository) ExistsForCustomer(ctx context.Context, garageID, customerID string, vehicleIDs []string) (bool, error) {
 	var exists bool
 
 	err := platformdb.QuerierFromContext(ctx, r.pool).QueryRow(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM repair_orders
-			WHERE garage_id = $1 AND vehicle_id = ANY($2::uuid[]) AND deleted_at IS NULL)`,
-		garageID, vehicleIDs).Scan(&exists)
+			WHERE garage_id = $1 AND (customer_id = $2 OR vehicle_id = ANY($3::uuid[])) AND deleted_at IS NULL)`,
+		garageID, nullableUUID(customerID), vehicleIDs).Scan(&exists)
 
 	return exists, err
 }

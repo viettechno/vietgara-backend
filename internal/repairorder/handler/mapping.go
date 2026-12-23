@@ -19,7 +19,7 @@ func RepairOrderToProto(ro *domain.RepairOrder) *repairorderv1.RepairOrder {
 
 func repairOrderToProto(ro *domain.RepairOrder) *repairorderv1.RepairOrder {
 	out := &repairorderv1.RepairOrder{
-		Id: ro.ID, GarageId: ro.GarageID, VehicleId: ro.VehicleID, VehicleLicensePlate: ro.VehicleLicensePlate,
+		Id: ro.ID, GarageId: ro.GarageID, VehicleId: ro.VehicleID, CustomerId: ro.CustomerID, VehicleLicensePlate: ro.VehicleLicensePlate,
 		CustomerName: ro.CustomerName, Number: ro.Number, Status: statusToProto(ro.Status), TotalAmount: ro.TotalAmount,
 		Lines:     make([]*repairorderv1.RepairOrderLine, 0, len(ro.Lines)),
 		CreatedAt: converter.TimeToProto(ro.CreatedAt), UpdatedAt: converter.TimeToProto(ro.UpdatedAt),

@@ -176,7 +176,7 @@ func TestPostgresRepository_Numbers(t *testing.T) {
 
 	tx := dbtest.New(t).
 		ExpectQuery("FROM quotes", dbtest.NewRows([]any{"BG-1"}), nil).
-		ExpectQuery("FROM repair_orders ro", dbtest.NewRows([]any{"LSC-1"}, []any{"LSC-2"}), nil).
+		ExpectQuery("FROM repair_orders WHERE", dbtest.NewRows([]any{"LSC-1"}, []any{"LSC-2"}), nil).
 		ExpectQuery("FROM settlements s", dbtest.NewRows(), nil).
 		ExpectQuery("FROM settlement_payments p", dbtest.NewRows([]any{"PT-1"}), nil).
 		ExpectQuery("FROM quotes", nil, errBoom).

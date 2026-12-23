@@ -107,10 +107,19 @@ func (v vehicles) History(_ context.Context, garageID, vehicleID string) ([]cust
 		return nil, err
 	}
 
+	var owner string
+	if vehicle, ok := v.vehicles[vehicleID]; ok {
+		owner = vehicle.CustomerID
+	}
+
 	return []customerusecase.HistoryEntry{
-		{Type: customerusecase.HistoryEntryQuote, EntityID: "q-" + vehicleID, Status: "sent"},
-		{Type: customerusecase.HistoryEntryQuote, EntityID: "draft-" + vehicleID, Status: "draft"},
-		{Type: customerusecase.HistoryEntryRepairOrder, EntityID: "ro-" + vehicleID, Status: "draft"},
+		{Type: customerusecase.HistoryEntryQuote, CustomerID: owner, EntityID: "q-" + vehicleID, Status: "sent"},
+		{Type: customerusecase.HistoryEntryQuote, CustomerID: owner, EntityID: "draft-" + vehicleID, Status: "draft"},
+		{Type: customerusecase.HistoryEntryRepairOrder, CustomerID: owner, EntityID: "ro-" + vehicleID, Status: "draft"},
+		{Type: customerusecase.HistoryEntrySettlement, CustomerID: owner, EntityID: "s-" + vehicleID, Status: "paid"},
+		{Type: customerusecase.HistoryEntryQuote, CustomerID: "previous-owner", EntityID: "old-quote", Status: "sent"},
+		{Type: customerusecase.HistoryEntrySettlement, CustomerID: "previous-owner", EntityID: "old-settlement", Status: "paid"},
+		{Type: customerusecase.HistoryEntryRepairOrder, EntityID: "no-customer", Status: "open"},
 	}, nil
 }
 
@@ -284,13 +293,14 @@ func TestGetMyVehicleHistory(t *testing.T) {
 	history, err := portal(w, users{}).GetMyVehicleHistory(context.Background(), me, "g-1", "v-1")
 
 	require.NoError(t, err)
-	// The draft quote is left out; only quotes have drafts.
+	// Their settlement is listed; the previous owner's documents, one made for
+	// nobody known and the draft quote are left out.
 	ids := make([]string, 0, len(history))
 	for _, e := range history {
 		ids = append(ids, e.EntityID)
 	}
 
-	assert.Equal(t, []string{"q-v-1", "ro-v-1"}, ids)
+	assert.Equal(t, []string{"q-v-1", "ro-v-1", "s-v-1"}, ids)
 	assert.Equal(t, []platformdb.Scope{
 		{GarageID: "g-1", UserID: me}, {GarageID: "g-2", UserID: me}, {GarageID: "g-1", UserID: me},
 	}, w.scopes)

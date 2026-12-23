@@ -117,7 +117,9 @@ var ErrCustomerNotFound = errors.New("customer not found")
 // cmd/server.
 type CustomerReader interface {
 	Get(ctx context.Context, garageID, customerID string) (CustomerInfo, error)
-	ByVehicle(ctx context.Context, garageID, vehicleID string) (CustomerInfo, error)
+	// ByRepairOrder is who the order was made for, which the vehicle's current
+	// owner need not be (FR-CUS-09).
+	ByRepairOrder(ctx context.Context, garageID, repairOrderID string) (CustomerInfo, error)
 	// OptOut records that the customer opted out of non-essential e-mails,
 	// in the consent log; it does nothing when already opted out.
 	OptOut(ctx context.Context, garageID, customerID string) error

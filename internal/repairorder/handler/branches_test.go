@@ -26,10 +26,12 @@ func TestRepairOrderToProtoVariants(t *testing.T) {
 
 	converted := openRepairOrder()
 	converted.QuoteID = &quoteID
+	converted.CustomerID = "c-1"
 	converted.Status = domain.StatusClosed
 
 	byQuote := handler.RepairOrderToProto(converted)
 	assert.Equal(t, quoteID, byQuote.GetQuoteId())
+	assert.Equal(t, "c-1", byQuote.GetCustomerId())
 	assert.Equal(t, repairorderv1.RepairOrderStatus_REPAIR_ORDER_STATUS_CLOSED, byQuote.GetStatus())
 
 	withClosedAt := openRepairOrder()

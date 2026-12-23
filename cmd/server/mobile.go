@@ -119,13 +119,14 @@ func buildCustomerPortal(
 	identity *identityUsecase.IdentityUseCase,
 	customers *customerRepository.PostgresCustomerRepository,
 	vehicles *customerUsecase.VehicleUseCase,
+	history customerUsecase.HistoryReader,
 	garages *tenantRepo.PostgresGarageRepository,
 	links *customerUsecase.LinkUseCase,
 ) *customerportalHandler.Server {
 	return customerportalHandler.NewServer(customerportalUsecase.NewPortalUseCase(customerportalUsecase.Deps{
 		Users:     portalUsers{identity: identity},
 		Customers: portalCustomers{customers: customers},
-		Vehicles:  portalVehicles{vehicles: vehicles},
+		Vehicles:  portalVehicles{vehicles: vehicles, history: history},
 		Garages:   portalGarages{garages: garages},
 		Links:     links,
 		Tx:        tx,
@@ -169,6 +170,7 @@ func (c portalCustomers) Get(ctx context.Context, garageID, customerID string) (
 
 type portalVehicles struct {
 	vehicles *customerUsecase.VehicleUseCase
+	history  customerUsecase.HistoryReader
 }
 
 func (v portalVehicles) ListForCustomer(ctx context.Context, garageID, customerID string) ([]*customerDomain.Vehicle, error) {
@@ -190,7 +192,9 @@ func (v portalVehicles) Get(ctx context.Context, garageID, vehicleID string) (*c
 }
 
 func (v portalVehicles) History(ctx context.Context, garageID, vehicleID string) ([]customerUsecase.HistoryEntry, error) {
-	return v.vehicles.GetHistory(ctx, garageID, vehicleID)
+	// Not GetHistory, whose filter is the garage staff's: the portal filters by
+	// the person's own records.
+	return v.history.History(ctx, garageID, vehicleID)
 }
 
 type portalGarages struct {

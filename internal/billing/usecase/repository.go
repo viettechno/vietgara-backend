@@ -64,8 +64,10 @@ type Repository interface {
 // RepairOrderInfo is the Repair Order module's view of a closed repair
 // order that Billing & Settlement needs to create a settlement from.
 type RepairOrderInfo struct {
-	// VehicleID is the vehicle the billing party is resolved through.
 	VehicleID string
+	// CustomerID is who the order was made for, whose tax profiles the
+	// settlement can be billed to.
+	CustomerID string
 	// BillingParty is who the repair order was billed to, which the
 	// settlement starts from.
 	BillingParty        billingparty.Party
@@ -85,14 +87,14 @@ type RepairOrderReader interface {
 }
 
 // BillingPartyResolver resolves who a settlement is billed to from the
-// customer's tax profiles (FR-CUS-07), through the vehicle's customer, as
+// customer's tax profiles (FR-CUS-07), as
 // the snapshot the settlement keeps; implemented by an adapter over the
 // Customer module in cmd/server.
 type BillingPartyResolver interface {
 	// Resolve takes the customer's default profile when profileID is nil
 	// (retail when there is none), retail when it is empty, and otherwise
 	// the named active profile of the customer.
-	Resolve(ctx context.Context, garageID, vehicleID string, profileID *string) (billingparty.Party, error)
+	Resolve(ctx context.Context, garageID, customerID string, profileID *string) (billingparty.Party, error)
 }
 
 // GarageInfo is the Tenant module's view of a garage that Billing &

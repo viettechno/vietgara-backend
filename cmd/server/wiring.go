@@ -311,7 +311,7 @@ func (h vehicleHistory) History(ctx context.Context, garageID, vehicleID string)
 	entries := make([]customerUsecase.HistoryEntry, 0, len(quotes)+len(repairOrders))
 	for _, q := range quotes {
 		entries = append(entries, customerUsecase.HistoryEntry{
-			Type: customerUsecase.HistoryEntryQuote, EntityID: q.ID, Number: q.Number, Status: string(q.Status),
+			Type: customerUsecase.HistoryEntryQuote, EntityID: q.ID, CustomerID: q.CustomerID, Number: q.Number, Status: string(q.Status),
 			TotalAmount: q.TotalAmount, OccurredAt: q.CreatedAt,
 		})
 	}
@@ -321,12 +321,17 @@ func (h vehicleHistory) History(ctx context.Context, garageID, vehicleID string)
 	for _, ro := range repairOrders {
 		orderIDs = append(orderIDs, ro.ID)
 		entries = append(entries, customerUsecase.HistoryEntry{
-			Type: customerUsecase.HistoryEntryRepairOrder, EntityID: ro.ID, Number: ro.Number, Status: string(ro.Status),
+			Type: customerUsecase.HistoryEntryRepairOrder, EntityID: ro.ID, CustomerID: ro.CustomerID, Number: ro.Number, Status: string(ro.Status),
 			TotalAmount: ro.TotalAmount, OccurredAt: ro.CreatedAt,
 		})
 	}
 
 	// A settlement belongs to a repair order, not to a vehicle.
+	orderCustomers := make(map[string]string, len(repairOrders))
+	for _, ro := range repairOrders {
+		orderCustomers[ro.ID] = ro.CustomerID
+	}
+
 	settlements, err := h.settlements.ListByRepairOrders(ctx, garageID, orderIDs)
 	if err != nil {
 		return nil, err
@@ -334,7 +339,7 @@ func (h vehicleHistory) History(ctx context.Context, garageID, vehicleID string)
 
 	for _, s := range settlements {
 		entries = append(entries, customerUsecase.HistoryEntry{
-			Type: customerUsecase.HistoryEntrySettlement, EntityID: s.ID, Number: s.Number, Status: string(s.Status),
+			Type: customerUsecase.HistoryEntrySettlement, EntityID: s.ID, CustomerID: orderCustomers[s.RepairOrderID], Number: s.Number, Status: string(s.Status),
 			TotalAmount: s.TotalAmount, OccurredAt: s.CreatedAt,
 		})
 	}
@@ -361,7 +366,7 @@ func (u customerUsage) CustomerInUse(ctx context.Context, garageID, customerID s
 			return u.quotes.ExistsLive(ctx, garageID, customerID, vehicleIDs)
 		},
 		func(ctx context.Context) (bool, error) {
-			return u.repairOrders.HasLiveForVehicles(ctx, garageID, vehicleIDs)
+			return u.repairOrders.HasLiveForCustomer(ctx, garageID, customerID, vehicleIDs)
 		},
 		func(ctx context.Context) (bool, error) {
 			return u.bookings.ReferencesCustomer(ctx, garageID, customerID, vehicleIDs)
@@ -435,20 +440,13 @@ func (b quoteBillingParties) Resolve(ctx context.Context, garageID, customerID s
 }
 
 // billingBillingParties lets the Billing module resolve who a settlement is
-// billed to; a repair order knows its vehicle, whose customer owns the
-// profiles.
+// billed to, from the tax profiles of the customer a repair order was made for.
 type billingBillingParties struct {
 	profiles *customerUsecase.TaxProfileUseCase
-	vehicles *customerRepository.PostgresVehicleRepository
 }
 
-func (b billingBillingParties) Resolve(ctx context.Context, garageID, vehicleID string, profileID *string) (billingparty.Party, error) {
-	vehicle, err := b.vehicles.FindByID(ctx, garageID, vehicleID)
-	if err != nil {
-		return billingparty.Party{}, err
-	}
-
-	return b.profiles.Resolve(ctx, garageID, vehicle.CustomerID, profileID)
+func (b billingBillingParties) Resolve(ctx context.Context, garageID, customerID string, profileID *string) (billingparty.Party, error) {
+	return b.profiles.Resolve(ctx, garageID, customerID, profileID)
 }
 
 // supplierUsage tells the Supplier module whether documents refer to a
@@ -633,7 +631,7 @@ func (r billingRepairOrders) Get(ctx context.Context, garageID, repairOrderID st
 	}
 
 	return billingUsecase.RepairOrderInfo{
-		VehicleID: ro.VehicleID, BillingParty: ro.BillingParty, CustomerName: ro.CustomerName, VehicleLicensePlate: ro.VehicleLicensePlate, TotalAmount: ro.TotalAmount,
+		VehicleID: ro.VehicleID, CustomerID: ro.CustomerID, BillingParty: ro.BillingParty, CustomerName: ro.CustomerName, VehicleLicensePlate: ro.VehicleLicensePlate, TotalAmount: ro.TotalAmount,
 		Closed: ro.Status == repairorderDomain.StatusClosed,
 	}, nil
 }

@@ -247,11 +247,11 @@ func (uc *RepairOrderUseCase) ListForVehicle(ctx context.Context, garageID, vehi
 	return uc.RepairOrders.ListForVehicle(ctx, garageID, vehicleID)
 }
 
-// HasLiveForVehicles reports whether any live repair order belongs to one of
-// the vehicles, which keeps a vehicle (or its customer) from being deleted
-// instead of deactivated (FR-CAT-07).
-func (uc *RepairOrderUseCase) HasLiveForVehicles(ctx context.Context, garageID string, vehicleIDs []string) (bool, error) {
-	return uc.RepairOrders.ExistsForVehicles(ctx, garageID, vehicleIDs)
+// HasLiveForCustomer reports whether any live repair order was made for the
+// customer or belongs to one of their vehicles, which keeps the customer from
+// being deleted instead of deactivated (FR-CAT-07).
+func (uc *RepairOrderUseCase) HasLiveForCustomer(ctx context.Context, garageID, customerID string, vehicleIDs []string) (bool, error) {
+	return uc.RepairOrders.ExistsForCustomer(ctx, garageID, customerID, vehicleIDs)
 }
 
 // LiveVehicleIDs returns which of the vehicles a live repair order belongs

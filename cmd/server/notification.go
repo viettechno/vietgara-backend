@@ -20,6 +20,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/platform/feature"
 	"github.com/viettechno/vietgara-backend/internal/platform/mail"
 	quoteUsecase "github.com/viettechno/vietgara-backend/internal/quote/usecase"
+	repairorderUsecase "github.com/viettechno/vietgara-backend/internal/repairorder/usecase"
 	tenantDomain "github.com/viettechno/vietgara-backend/internal/tenant/domain"
 	tenantRepo "github.com/viettechno/vietgara-backend/internal/tenant/repository"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
@@ -44,7 +45,7 @@ func buildNotification(
 	mailer mail.Sender,
 	users *identityRepo.PostgresUserRepository,
 	customers *customerRepository.PostgresCustomerRepository,
-	vehicles *customerRepository.PostgresVehicleRepository,
+	repairOrders *repairorderUsecase.RepairOrderUseCase,
 	customerUC *customerUsecase.CustomerUseCase,
 	garages *tenantRepo.PostgresGarageRepository,
 	documents *documentUsecase.DocumentUseCase,
@@ -58,7 +59,7 @@ func buildNotification(
 		Mailer: mailer, Users: notificationUsers{users: users}, Log: log,
 		Settings: notificationRepository.NewPostgresSettings(pool), Suppressions: notificationRepository.NewPostgresSuppressions(pool),
 		Customers: notificationCustomers{
-			customers: customers, vehicles: vehicles, links: customerRepository.NewPostgresLinkRepository(pool), users: users, uc: customerUC,
+			customers: customers, repairOrders: repairOrders, links: customerRepository.NewPostgresLinkRepository(pool), users: users, uc: customerUC,
 		},
 		Garages: notificationGarages{garages: garages}, Staff: notificationRepository.NewPostgresStaff(pool),
 		Receipts: notificationReceipts{documents: documents}, Tx: transactor, Features: features,
@@ -110,11 +111,11 @@ func (g garageTransactor) Run(ctx context.Context, fn func(ctx context.Context) 
 // notificationCustomers lets Notification address a customer: the e-mail, the
 // language (the linked user's, else the customer's own) and the opt-out.
 type notificationCustomers struct {
-	customers *customerRepository.PostgresCustomerRepository
-	vehicles  *customerRepository.PostgresVehicleRepository
-	links     *customerRepository.PostgresLinkRepository
-	users     *identityRepo.PostgresUserRepository
-	uc        *customerUsecase.CustomerUseCase
+	customers    *customerRepository.PostgresCustomerRepository
+	repairOrders *repairorderUsecase.RepairOrderUseCase
+	links        *customerRepository.PostgresLinkRepository
+	users        *identityRepo.PostgresUserRepository
+	uc           *customerUsecase.CustomerUseCase
 }
 
 func (a notificationCustomers) Get(ctx context.Context, garageID, customerID string) (notificationUsecase.CustomerInfo, error) {
@@ -148,17 +149,17 @@ func (a notificationCustomers) Get(ctx context.Context, garageID, customerID str
 	return info, nil
 }
 
-func (a notificationCustomers) ByVehicle(ctx context.Context, garageID, vehicleID string) (notificationUsecase.CustomerInfo, error) {
-	vehicle, err := a.vehicles.FindByID(ctx, garageID, vehicleID)
-	if err != nil {
-		if errors.Is(err, customerDomain.ErrVehicleNotFound) {
-			return notificationUsecase.CustomerInfo{}, notificationUsecase.ErrCustomerNotFound
-		}
+func (a notificationCustomers) ByRepairOrder(ctx context.Context, garageID, repairOrderID string) (notificationUsecase.CustomerInfo, error) {
+	ro, err := a.repairOrders.Get(ctx, garageID, repairOrderID)
+	if appErr, ok := apperror.As(err); ok && appErr.Code == apperror.CodeNotFound {
+		return notificationUsecase.CustomerInfo{}, notificationUsecase.ErrCustomerNotFound
+	}
 
+	if err != nil {
 		return notificationUsecase.CustomerInfo{}, err
 	}
 
-	return a.Get(ctx, garageID, vehicle.CustomerID)
+	return a.Get(ctx, garageID, ro.CustomerID)
 }
 
 func (a notificationCustomers) OptOut(ctx context.Context, garageID, customerID string) error {

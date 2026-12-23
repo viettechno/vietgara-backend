@@ -127,6 +127,9 @@ type RepairOrder struct {
 	// QuoteID is nil for an ad-hoc repair order (FR-REP-01).
 	QuoteID   *string
 	VehicleID string
+	// CustomerID is who the order was made for, kept when the vehicle changes
+	// owner. The database fills it in when the order is created.
+	CustomerID string
 	// VehicleLicensePlate/CustomerName are derived when reading, never
 	// persisted (denormalized the same way Quote does, so this module
 	// never queries Customer's tables directly).

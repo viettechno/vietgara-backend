@@ -48,8 +48,8 @@ func (_m *MockBillingPartyResolver) EXPECT() *MockBillingPartyResolver_Expecter 
 }
 
 // Resolve provides a mock function for the type MockBillingPartyResolver
-func (_mock *MockBillingPartyResolver) Resolve(ctx context.Context, garageID string, vehicleID string, profileID *string) (billingparty.Party, error) {
-	ret := _mock.Called(ctx, garageID, vehicleID, profileID)
+func (_mock *MockBillingPartyResolver) Resolve(ctx context.Context, garageID string, customerID string, profileID *string) (billingparty.Party, error) {
+	ret := _mock.Called(ctx, garageID, customerID, profileID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Resolve")
@@ -58,15 +58,15 @@ func (_mock *MockBillingPartyResolver) Resolve(ctx context.Context, garageID str
 	var r0 billingparty.Party
 	var r1 error
 	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *string) (billingparty.Party, error)); ok {
-		return returnFunc(ctx, garageID, vehicleID, profileID)
+		return returnFunc(ctx, garageID, customerID, profileID)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *string) billingparty.Party); ok {
-		r0 = returnFunc(ctx, garageID, vehicleID, profileID)
+		r0 = returnFunc(ctx, garageID, customerID, profileID)
 	} else {
 		r0 = ret.Get(0).(billingparty.Party)
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, *string) error); ok {
-		r1 = returnFunc(ctx, garageID, vehicleID, profileID)
+		r1 = returnFunc(ctx, garageID, customerID, profileID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -81,13 +81,13 @@ type MockBillingPartyResolver_Resolve_Call struct {
 // Resolve is a helper method to define mock.On call
 //   - ctx context.Context
 //   - garageID string
-//   - vehicleID string
+//   - customerID string
 //   - profileID *string
-func (_e *MockBillingPartyResolver_Expecter) Resolve(ctx any, garageID any, vehicleID any, profileID any) *MockBillingPartyResolver_Resolve_Call {
-	return &MockBillingPartyResolver_Resolve_Call{Call: _e.mock.On("Resolve", ctx, garageID, vehicleID, profileID)}
+func (_e *MockBillingPartyResolver_Expecter) Resolve(ctx any, garageID any, customerID any, profileID any) *MockBillingPartyResolver_Resolve_Call {
+	return &MockBillingPartyResolver_Resolve_Call{Call: _e.mock.On("Resolve", ctx, garageID, customerID, profileID)}
 }
 
-func (_c *MockBillingPartyResolver_Resolve_Call) Run(run func(ctx context.Context, garageID string, vehicleID string, profileID *string)) *MockBillingPartyResolver_Resolve_Call {
+func (_c *MockBillingPartyResolver_Resolve_Call) Run(run func(ctx context.Context, garageID string, customerID string, profileID *string)) *MockBillingPartyResolver_Resolve_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -120,7 +120,7 @@ func (_c *MockBillingPartyResolver_Resolve_Call) Return(party billingparty.Party
 	return _c
 }
 
-func (_c *MockBillingPartyResolver_Resolve_Call) RunAndReturn(run func(ctx context.Context, garageID string, vehicleID string, profileID *string) (billingparty.Party, error)) *MockBillingPartyResolver_Resolve_Call {
+func (_c *MockBillingPartyResolver_Resolve_Call) RunAndReturn(run func(ctx context.Context, garageID string, customerID string, profileID *string) (billingparty.Party, error)) *MockBillingPartyResolver_Resolve_Call {
 	_c.Call.Return(run)
 	return _c
 }

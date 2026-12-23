@@ -140,7 +140,7 @@ func TestHandleVehicleReady(t *testing.T) {
 
 		uc, d := newGarageUseCase(t)
 		d.garageReads(domain.Settings{SenderName: "Gara Minh"})
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 		d.notSuppressed("customer.an@example.com")
 
 		msg := d.sentMessage()
@@ -167,7 +167,7 @@ func TestHandleVehicleReady(t *testing.T) {
 
 		uc, d := newGarageUseCase(t)
 		d.garageReads(domain.Settings{})
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 		d.notSuppressed("customer.an@example.com")
 
 		msg := d.sentMessage()
@@ -194,7 +194,7 @@ func TestHandleVehicleReady(t *testing.T) {
 
 				uc, d := newGarageUseCase(t)
 				d.garageReads(domain.Settings{})
-				d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(tc.customer, nil).Once()
+				d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(tc.customer, nil).Once()
 
 				if tc.suppressed {
 					d.Suppressions.EXPECT().Suppressed(mock.Anything, "customer.an@example.com").Return(true, nil).Once()
@@ -215,7 +215,7 @@ func TestHandleVehicleReady(t *testing.T) {
 
 		uc, d := newGarageUseCase(t)
 		d.garageReads(domain.Settings{})
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(usecase.CustomerInfo{}, usecase.ErrCustomerNotFound).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(usecase.CustomerInfo{}, usecase.ErrCustomerNotFound).Once()
 
 		require.NoError(t, uc.HandleVehicleReady(t.Context(), event(garageID, "repair_order.completed", payload)))
 	})
@@ -231,14 +231,14 @@ func TestHandleVehicleReady(t *testing.T) {
 func TestHandlePaymentReceived(t *testing.T) {
 	t.Parallel()
 
-	partial := `{"settlement_id":"` + settlementID + `","vehicle_id":"` + vehicleID + `","number":"ST-1","vehicle_plate":"51A-111.11","amount":500000,"balance":300000}`
+	partial := `{"settlement_id":"` + settlementID + `","repair_order_id":"ro-1","vehicle_id":"` + vehicleID + `","number":"ST-1","vehicle_plate":"51A-111.11","amount":500000,"balance":300000}`
 
 	t.Run("tells the customer what was paid and what is left", func(t *testing.T) {
 		t.Parallel()
 
 		uc, d := newGarageUseCase(t)
 		d.garageReads(domain.Settings{})
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 		d.notSuppressed("customer.an@example.com")
 
 		msg := d.sentMessage()
@@ -254,7 +254,7 @@ func TestHandlePaymentReceived(t *testing.T) {
 
 		uc, _ := newGarageUseCase(t)
 
-		last := `{"settlement_id":"` + settlementID + `","vehicle_id":"` + vehicleID + `","amount":800000,"balance":0}`
+		last := `{"settlement_id":"` + settlementID + `","repair_order_id":"ro-1","vehicle_id":"` + vehicleID + `","amount":800000,"balance":0}`
 		require.NoError(t, uc.HandlePaymentReceived(t.Context(), event(garageID, "payment_voucher.issued", last)))
 	})
 }
@@ -262,11 +262,11 @@ func TestHandlePaymentReceived(t *testing.T) {
 func TestHandleSettlementPaid(t *testing.T) { //nolint:funlen // one subtest per case
 	t.Parallel()
 
-	payload := `{"settlement_id":"` + settlementID + `","vehicle_id":"` + vehicleID + `","number":"ST-1","customer_name":"An","vehicle_plate":"51A-111.11","total":800000,"created_by":"` + creatorID + `"}`
+	payload := `{"settlement_id":"` + settlementID + `","repair_order_id":"ro-1","vehicle_id":"` + vehicleID + `","number":"ST-1","customer_name":"An","vehicle_plate":"51A-111.11","total":800000,"created_by":"` + creatorID + `"}`
 
 	expect := func(d *garageDeps) {
 		d.garageReads(domain.Settings{})
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 		d.Staff.EXPECT().Recipients(mock.Anything, garageID, []string{creatorID}, "").Return([]usecase.UserInfo{staffLan()}, nil).Once()
 		d.notSuppressed("customer.an@example.com")
 		d.notSuppressed("lan@example.com")
@@ -312,7 +312,7 @@ func TestHandleSettlementPaid(t *testing.T) { //nolint:funlen // one subtest per
 		optedOut := customerAn()
 		optedOut.OptedOut = true
 
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(optedOut, nil).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(optedOut, nil).Once()
 		d.Staff.EXPECT().Recipients(mock.Anything, garageID, []string{creatorID}, "").Return(nil, nil).Once()
 		d.notSuppressed("customer.an@example.com")
 		d.Receipts.EXPECT().SettlementReceipt(mock.Anything, garageID, settlementID).Return([]byte("%PDF"), nil).Once()
@@ -357,7 +357,7 @@ func TestHandleSettlementPaid(t *testing.T) { //nolint:funlen // one subtest per
 
 		uc, d := newGarageUseCase(t)
 		d.garageReads(domain.Settings{})
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 		d.Staff.EXPECT().Recipients(mock.Anything, garageID, []string{creatorID}, "").Return(nil, nil).Once()
 		d.notSuppressed("customer.an@example.com")
 		d.Receipts.EXPECT().SettlementReceipt(mock.Anything, garageID, settlementID).Return([]byte("%PDF"), nil).Once()
@@ -380,7 +380,7 @@ func TestHandleSettlementPaid(t *testing.T) { //nolint:funlen // one subtest per
 
 		uc, d := newGarageUseCase(t)
 		d.garageReads(domain.Settings{})
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 		d.Staff.EXPECT().Recipients(mock.Anything, garageID, []string{creatorID}, "").Return(nil, nil).Once()
 		d.notSuppressed("customer.an@example.com")
 		d.Receipts.EXPECT().SettlementReceipt(mock.Anything, garageID, settlementID).Return([]byte("%PDF"), nil).Once()
@@ -395,7 +395,7 @@ func TestHandleSettlementPaid(t *testing.T) { //nolint:funlen // one subtest per
 
 		uc, d := newGarageUseCase(t)
 		d.garageReads(domain.Settings{})
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 		d.Staff.EXPECT().Recipients(mock.Anything, garageID, []string{creatorID}, "").Return(nil, nil).Once()
 		d.Suppressions.EXPECT().Suppressed(mock.Anything, "customer.an@example.com").Return(false, errBoom).Once()
 
@@ -512,7 +512,7 @@ func TestEventsAreNotSentTwice(t *testing.T) {
 		d.Log = mocks.NewMockNotificationRepository(t)
 		uc := rebuild(d)
 		d.garageReads(domain.Settings{})
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 		d.notSuppressed("customer.an@example.com")
 
 		var key usecase.SentKey
@@ -534,7 +534,7 @@ func TestEventsAreNotSentTwice(t *testing.T) {
 		d.Log = mocks.NewMockNotificationRepository(t)
 		uc := rebuild(d)
 		d.garageReads(domain.Settings{})
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 		d.notSuppressed("customer.an@example.com")
 
 		var key usecase.SentKey
@@ -542,7 +542,7 @@ func TestEventsAreNotSentTwice(t *testing.T) {
 		d.Log.EXPECT().AlreadySent(mock.Anything, mock.Anything).
 			Run(func(_ mockContext, k usecase.SentKey) { key = k }).Return(true, nil).Once()
 
-		partial := `{"settlement_id":"` + settlementID + `","vehicle_id":"` + vehicleID + `","amount":1,"balance":2}`
+		partial := `{"settlement_id":"` + settlementID + `","repair_order_id":"ro-1","vehicle_id":"` + vehicleID + `","amount":1,"balance":2}`
 		require.NoError(t, uc.HandlePaymentReceived(t.Context(), event(garageID, "payment_voucher.issued", partial)))
 		assert.False(t, key.PerEntity)
 	})
@@ -554,7 +554,7 @@ func TestEventsAreNotSentTwice(t *testing.T) {
 		d.Log = mocks.NewMockNotificationRepository(t)
 		uc := rebuild(d)
 		d.garageReads(domain.Settings{})
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 		d.notSuppressed("customer.an@example.com")
 		d.Log.EXPECT().AlreadySent(mock.Anything, mock.Anything).Return(false, errBoom).Once()
 
@@ -566,7 +566,7 @@ func TestEventsAreNotSentTwice(t *testing.T) {
 
 		uc, d := newGarageUseCase(t)
 		d.garageReads(domain.Settings{})
-		d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+		d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 		d.notSuppressed("customer.an@example.com")
 		d.sentMessage()
 
@@ -634,7 +634,7 @@ func TestReceiptNameIsSafe(t *testing.T) {
 
 	uc, d := newGarageUseCase(t)
 	d.garageReads(domain.Settings{})
-	d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+	d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 	d.Staff.EXPECT().Recipients(mock.Anything, garageID, []string(nil), "").Return(nil, nil).Once()
 	d.notSuppressed("customer.an@example.com")
 	d.Receipts.EXPECT().SettlementReceipt(mock.Anything, garageID, settlementID).Return([]byte("%PDF"), nil).Once()
@@ -642,7 +642,7 @@ func TestReceiptNameIsSafe(t *testing.T) {
 	msg := d.sentMessage()
 	d.logged()
 
-	payload := `{"settlement_id":"` + settlementID + `","vehicle_id":"` + vehicleID + `","number":"QT/2026 0001","total":1}`
+	payload := `{"settlement_id":"` + settlementID + `","repair_order_id":"ro-1","vehicle_id":"` + vehicleID + `","number":"QT/2026 0001","total":1}`
 	require.NoError(t, uc.HandleSettlementPaid(t.Context(), event(garageID, "settlement.paid", payload)))
 	require.Len(t, msg.Attachments, 1)
 	assert.Equal(t, "receipt-QT-2026-0001.pdf", msg.Attachments[0].Name)
@@ -657,12 +657,12 @@ func TestTheReceiptIsNotRenderedWhenItWillNotBeSent(t *testing.T) {
 	noEmail := customerAn()
 	noEmail.Email = ""
 
-	d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(noEmail, nil).Once()
+	d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(noEmail, nil).Once()
 	d.Staff.EXPECT().Recipients(mock.Anything, garageID, []string(nil), "").Return(nil, nil).Once()
 	d.logged()
 
 	// No Receipts expectation: a call would fail the test.
-	payload := `{"settlement_id":"` + settlementID + `","vehicle_id":"` + vehicleID + `","number":"ST-1","total":1}`
+	payload := `{"settlement_id":"` + settlementID + `","repair_order_id":"ro-1","vehicle_id":"` + vehicleID + `","number":"ST-1","total":1}`
 	require.NoError(t, uc.HandleSettlementPaid(t.Context(), event(garageID, "settlement.paid", payload)))
 }
 
@@ -671,7 +671,7 @@ func TestACustomerFailureDoesNotBlockTheStaff(t *testing.T) {
 
 	uc, d := newGarageUseCase(t)
 	d.garageReads(domain.Settings{})
-	d.Customers.EXPECT().ByVehicle(mock.Anything, garageID, vehicleID).Return(customerAn(), nil).Once()
+	d.Customers.EXPECT().ByRepairOrder(mock.Anything, garageID, "ro-1").Return(customerAn(), nil).Once()
 	d.Staff.EXPECT().Recipients(mock.Anything, garageID, []string{creatorID}, "").Return([]usecase.UserInfo{staffLan()}, nil).Once()
 	d.notSuppressed("customer.an@example.com")
 	d.notSuppressed("lan@example.com")
@@ -691,7 +691,7 @@ func TestACustomerFailureDoesNotBlockTheStaff(t *testing.T) {
 	d.Log.EXPECT().Failed(mock.Anything, mock.Anything).Return(nil).Once()
 	d.logged()
 
-	payload := `{"settlement_id":"` + settlementID + `","vehicle_id":"` + vehicleID + `","number":"ST-1","total":1,"created_by":"` + creatorID + `"}`
+	payload := `{"settlement_id":"` + settlementID + `","repair_order_id":"ro-1","vehicle_id":"` + vehicleID + `","number":"ST-1","total":1,"created_by":"` + creatorID + `"}`
 
 	require.ErrorIs(t, uc.HandleSettlementPaid(t.Context(), event(garageID, "settlement.paid", payload)), errBoom)
 	assert.Equal(t, []string{"lan@example.com"}, sentTo, "the staff were told")

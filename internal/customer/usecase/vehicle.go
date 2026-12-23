@@ -30,7 +30,9 @@ const (
 // HistoryEntry is one quote, repair order or settlement of a vehicle
 // (FR-CUS-03).
 type HistoryEntry struct {
-	Type        HistoryEntryType
+	Type HistoryEntryType
+	// CustomerID is who the document was made for.
+	CustomerID  string
 	EntityID    string
 	Number      string
 	Status      string
@@ -598,10 +600,7 @@ func (uc *VehicleUseCase) GetHistory(ctx context.Context, garageID, vehicleID st
 		return nil, toAppError("get vehicle history", err)
 	}
 
-	// Settlements are billing data: customer.read alone does not show them. The
-	// Customer App reads through here with no garage access, so it gets none
-	// either: a history follows its vehicle to a new owner, who must not see
-	// what the previous one was billed.
+	// Settlements are billing data: customer.read alone does not show them.
 	if caller, ok := access.FromContext(ctx); !ok || !caller.Has(access.BillingRead) {
 		entries = slices.DeleteFunc(entries, func(e HistoryEntry) bool { return e.Type == HistoryEntrySettlement })
 	}

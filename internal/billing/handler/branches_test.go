@@ -190,7 +190,7 @@ func TestUpdateSettlementWithoutMask(t *testing.T) {
 
 	e := newEnv(t)
 	e.settlements.EXPECT().FindByID(anyArg, garageID, settlementID).Return(openSettlement(), nil).Once()
-	e.repairOrders.EXPECT().Get(anyArg, garageID, repairOrderID).Return(usecase.RepairOrderInfo{VehicleID: "vehicle-1"}, nil).Once()
+	e.repairOrders.EXPECT().Get(anyArg, garageID, repairOrderID).Return(usecase.RepairOrderInfo{VehicleID: "vehicle-1", CustomerID: "c-1"}, nil).Once()
 	e.settlements.EXPECT().SaveBilling(anyArg, anyArg).Return(nil).Once()
 
 	resp, err := e.srv.UpdateSettlement(signedIn(t), &billingv1.UpdateSettlementRequest{

@@ -159,8 +159,10 @@ func (uc *PortalUseCase) ListMyVehicles(ctx context.Context, userID string) ([]M
 
 // GetMyVehicleHistory returns a vehicle's quotes, repair orders and
 // settlements, newest first (FR-CAPP-02, FR-CUS-03) -- only for a vehicle
-// on one of the person's customer records in that garage. Draft quotes are
-// the garage's work in progress and are left out.
+// on one of the person's customer records in that garage, and only the
+// documents made for those records: a vehicle's history follows it to a new
+// owner, who must not see the previous one's. Draft quotes are the garage's
+// work in progress and are left out.
 func (uc *PortalUseCase) GetMyVehicleHistory(
 	ctx context.Context, userID, garageID, vehicleID string,
 ) ([]customerusecase.HistoryEntry, error) {
@@ -205,7 +207,9 @@ func (uc *PortalUseCase) GetMyVehicleHistory(
 		return nil, apperror.Internal("read the vehicle's history", err)
 	}
 
-	return slices.DeleteFunc(history, isDraftQuote), nil
+	return slices.DeleteFunc(history, func(e customerusecase.HistoryEntry) bool {
+		return !mine[e.CustomerID] || isDraftQuote(e)
+	}), nil
 }
 
 func isDraftQuote(e customerusecase.HistoryEntry) bool {

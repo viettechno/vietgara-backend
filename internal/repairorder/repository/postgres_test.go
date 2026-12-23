@@ -48,7 +48,7 @@ func repairOrderRow() []any {
 	return []any{
 		repairOrderID, garageID, "q-1", vehicleID, "51F-123.45", "An Nguyen", "LSC-202609-0001", "open",
 		int64(730_000), []byte(`{"name":"Cong ty An Phat"}`), []byte(`{"tax_profile_id":"tp-1","legal_name":"Cong ty Van Tai A"}`),
-		nil, false, nil, nil, now, now,
+		nil, false, nil, nil, now, now, "c-1",
 	}
 }
 
@@ -66,7 +66,7 @@ func TestPostgresRepository_Create(t *testing.T) {
 		ro := newRepairOrder()
 
 		tx := dbtest.New(t).
-			ExpectQueryRow("INSERT INTO repair_orders", dbtest.Row(now, now)).
+			ExpectQueryRow("INSERT INTO repair_orders", dbtest.Row(now, now, "c-1")).
 			ExpectExec("INSERT INTO repair_order_lines", dbtest.Tag(1), nil).
 			ExpectExec("INSERT INTO repair_order_lines", dbtest.Tag(1), nil)
 		ctx := tx.Context(t.Context())
@@ -105,7 +105,7 @@ func TestPostgresRepository_Create(t *testing.T) {
 		repo := repository.NewPostgresRepository(nil)
 
 		tx := dbtest.New(t).
-			ExpectQueryRow("INSERT INTO repair_orders", dbtest.Row(now, now)).
+			ExpectQueryRow("INSERT INTO repair_orders", dbtest.Row(now, now, "c-1")).
 			ExpectExec("INSERT INTO repair_order_lines", dbtest.Tag(0), errBoom)
 		ctx := tx.Context(t.Context())
 
@@ -314,7 +314,7 @@ func TestPostgresRepository_ListForVehicle(t *testing.T) {
 	require.ErrorIs(t, err, errBoom)
 }
 
-func TestPostgresRepository_ExistsForVehicles(t *testing.T) {
+func TestPostgresRepository_ExistsForCustomer(t *testing.T) {
 	t.Parallel()
 
 	repo := repository.NewPostgresRepository(nil)
@@ -323,16 +323,12 @@ func TestPostgresRepository_ExistsForVehicles(t *testing.T) {
 		ExpectQueryRow("FROM repair_orders", dbtest.ErrRow(errBoom))
 	ctx := tx.Context(t.Context())
 
-	exists, err := repo.ExistsForVehicles(ctx, garageID, []string{vehicleID})
+	exists, err := repo.ExistsForCustomer(ctx, garageID, "c-1", []string{vehicleID})
 	require.NoError(t, err)
 	require.True(t, exists)
 
-	_, err = repo.ExistsForVehicles(ctx, garageID, []string{vehicleID})
+	_, err = repo.ExistsForCustomer(ctx, garageID, "c-1", nil)
 	require.ErrorIs(t, err, errBoom)
-
-	exists, err = repo.ExistsForVehicles(ctx, garageID, nil)
-	require.NoError(t, err)
-	require.False(t, exists, "no vehicle, no query")
 }
 
 func TestPostgresRepository_LiveVehicleIDs(t *testing.T) {

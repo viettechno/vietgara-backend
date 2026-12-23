@@ -170,7 +170,7 @@ func (uc *SettlementUseCase) chooseParty(
 		return ro.BillingParty, nil
 	}
 
-	party, err := uc.BillingParties.Resolve(ctx, req.GarageID, ro.VehicleID, req.BillingTaxProfileID)
+	party, err := uc.BillingParties.Resolve(ctx, req.GarageID, ro.CustomerID, req.BillingTaxProfileID)
 	if err != nil {
 		return billingparty.Party{}, toAppError("create settlement", err)
 	}
@@ -216,7 +216,7 @@ func (uc *SettlementUseCase) Update(ctx context.Context, req UpdateSettlementReq
 			return nil, toAppError("update settlement", err)
 		}
 
-		party, err := uc.BillingParties.Resolve(ctx, req.GarageID, ro.VehicleID, req.BillingTaxProfileID)
+		party, err := uc.BillingParties.Resolve(ctx, req.GarageID, ro.CustomerID, req.BillingTaxProfileID)
 		if err != nil {
 			return nil, toAppError("update settlement", err)
 		}

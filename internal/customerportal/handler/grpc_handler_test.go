@@ -66,7 +66,7 @@ func (vehicles) Get(_ context.Context, _, id string) (*customerdomain.Vehicle, e
 }
 
 func (vehicles) History(context.Context, string, string) ([]customerusecase.HistoryEntry, error) {
-	return []customerusecase.HistoryEntry{{Type: customerusecase.HistoryEntryRepairOrder, EntityID: "ro-1", Number: "LSC-0001"}}, nil
+	return []customerusecase.HistoryEntry{{Type: customerusecase.HistoryEntryRepairOrder, CustomerID: "c-1", EntityID: "ro-1", Number: "LSC-0001"}}, nil
 }
 
 type garages struct{}

@@ -186,9 +186,9 @@ func TestUpdateSettlement(t *testing.T) {
 
 	e := newEnv(t)
 	e.parties.ExpectedCalls = nil
-	e.parties.EXPECT().Resolve(anyArg, garageID, "vehicle-1", new("tp-1")).Return(party, nil).Once()
+	e.parties.EXPECT().Resolve(anyArg, garageID, "c-1", new("tp-1")).Return(party, nil).Once()
 	e.settlements.EXPECT().FindByID(anyArg, garageID, settlementID).Return(openSettlement(), nil).Once()
-	e.repairOrders.EXPECT().Get(anyArg, garageID, repairOrderID).Return(usecase.RepairOrderInfo{VehicleID: "vehicle-1"}, nil).Once()
+	e.repairOrders.EXPECT().Get(anyArg, garageID, repairOrderID).Return(usecase.RepairOrderInfo{VehicleID: "vehicle-1", CustomerID: "c-1"}, nil).Once()
 	e.settlements.EXPECT().SaveBilling(anyArg, anyArg).Return(nil).Once()
 
 	resp, err := e.srv.UpdateSettlement(signedIn(t), &billingv1.UpdateSettlementRequest{
@@ -231,9 +231,9 @@ func TestUpdateSettlementWithTheMaskTheGatewayDerives(t *testing.T) {
 
 	e := newEnv(t)
 	e.parties.ExpectedCalls = nil
-	e.parties.EXPECT().Resolve(anyArg, garageID, "vehicle-1", new("tp-1")).Return(party, nil).Once()
+	e.parties.EXPECT().Resolve(anyArg, garageID, "c-1", new("tp-1")).Return(party, nil).Once()
 	e.settlements.EXPECT().FindByID(anyArg, garageID, settlementID).Return(openSettlement(), nil).Once()
-	e.repairOrders.EXPECT().Get(anyArg, garageID, repairOrderID).Return(usecase.RepairOrderInfo{VehicleID: "vehicle-1"}, nil).Once()
+	e.repairOrders.EXPECT().Get(anyArg, garageID, repairOrderID).Return(usecase.RepairOrderInfo{VehicleID: "vehicle-1", CustomerID: "c-1"}, nil).Once()
 	e.settlements.EXPECT().SaveBilling(anyArg, anyArg).Return(nil).Once()
 
 	resp, err := e.srv.UpdateSettlement(signedIn(t), &billingv1.UpdateSettlementRequest{

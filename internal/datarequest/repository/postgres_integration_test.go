@@ -390,3 +390,30 @@ func TestNotificationLogRowsLoseTheirRecipientAndErrorText(t *testing.T) {
 		`SELECT count(*) FROM notification_log WHERE customer_id = $1 AND (recipient <> '' OR coalesce(error, '') <> '')`, w.customer).Scan(&leftover))
 	assert.Zero(t, leftover)
 }
+
+// A view request lists what was made for the customer, not what their vehicle
+// has since or had before (FR-CUS-05, FR-CUS-09).
+func TestNumbers_FollowTheCustomerNotTheVehicle(t *testing.T) {
+	w := newWorld(t)
+	seller, buyer, order, settlement := w.customer, uuid.NewString(), uuid.NewString(), uuid.NewString()
+	vehicle := w.seed(w.garage, seller, "seller@x.test")
+	w.seed(w.garage, buyer, "buyer@x.test")
+
+	w.exec(`INSERT INTO repair_orders (id, garage_id, vehicle_id, customer_id, customer_name, vehicle_license_plate, number)
+		VALUES ($1, $2, $3, $4, 'An', '51A', 'LSC-1')`, order, w.garage, vehicle, seller)
+	w.exec(`INSERT INTO settlements (id, garage_id, repair_order_id, vehicle_license_plate, customer_name, number, total_amount)
+		VALUES ($1, $2, $3, '51A', 'An', 'QT-1', 1000)`, settlement, w.garage, order)
+	w.exec(`UPDATE vehicles SET customer_id = $1 WHERE id = $2`, buyer, vehicle)
+
+	w.in(w.garage, func(ctx context.Context) {
+		sold, err := w.requests.Numbers(ctx, w.garage, seller)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"LSC-1"}, sold.RepairOrders)
+		assert.Equal(t, []string{"QT-1"}, sold.Settlements)
+
+		bought, err := w.requests.Numbers(ctx, w.garage, buyer)
+		require.NoError(t, err)
+		assert.Empty(t, bought.RepairOrders)
+		assert.Empty(t, bought.Settlements)
+	})
+}

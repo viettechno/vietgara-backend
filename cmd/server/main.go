@@ -58,6 +58,7 @@ import (
 
 	appdb "github.com/viettechno/vietgara-backend/db"
 	billingHandler "github.com/viettechno/vietgara-backend/internal/billing/handler"
+	billingRepository "github.com/viettechno/vietgara-backend/internal/billing/repository"
 	bookingHandler "github.com/viettechno/vietgara-backend/internal/booking/handler"
 	bookingRepository "github.com/viettechno/vietgara-backend/internal/booking/repository"
 	bookingUsecase "github.com/viettechno/vietgara-backend/internal/booking/usecase"
@@ -410,7 +411,9 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 
 	usage := customerUsage{quotes: quote.quotes, repairOrders: repairOrder.uc, bookings: bookingRepo}
 	vehicleUC := customerUsecase.NewVehicleUseCase(
-		vehicleRepo, customerRepo, vehicleHistory{quotes: quote.quotes, repairOrders: repairOrder.uc}, usage,
+		vehicleRepo, customerRepo, vehicleHistory{
+			quotes: quote.quotes, repairOrders: repairOrder.uc, settlements: billingRepository.NewPostgresRepository(pool),
+		}, usage,
 		customerUsecase.WithAuditor(auditLog),
 	)
 	customerUC := customerUsecase.NewCustomerUseCase(customerRepo, vehicleRepo, usage,

@@ -289,11 +289,12 @@ func issuerOf(garage *tenantDomain.Garage) issuer.Issuer {
 }
 
 // vehicleHistory gives the Customer module a read-only view of a
-// vehicle's quotes and repair orders (FR-CUS-03), across the modules that
-// own them, without Customer importing either directly.
+// vehicle's quotes, repair orders and settlements (FR-CUS-03), across the
+// modules that own them, without Customer importing any of them directly.
 type vehicleHistory struct {
 	quotes       *quoteRepository.PostgresRepository
 	repairOrders *repairorderUsecase.RepairOrderUseCase
+	settlements  *billingRepository.PostgresRepository
 }
 
 func (h vehicleHistory) History(ctx context.Context, garageID, vehicleID string) ([]customerUsecase.HistoryEntry, error) {
@@ -315,10 +316,26 @@ func (h vehicleHistory) History(ctx context.Context, garageID, vehicleID string)
 		})
 	}
 
+	orderIDs := make([]string, 0, len(repairOrders))
+
 	for _, ro := range repairOrders {
+		orderIDs = append(orderIDs, ro.ID)
 		entries = append(entries, customerUsecase.HistoryEntry{
 			Type: customerUsecase.HistoryEntryRepairOrder, EntityID: ro.ID, Number: ro.Number, Status: string(ro.Status),
 			TotalAmount: ro.TotalAmount, OccurredAt: ro.CreatedAt,
+		})
+	}
+
+	// A settlement belongs to a repair order, not to a vehicle.
+	settlements, err := h.settlements.ListByRepairOrders(ctx, garageID, orderIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, s := range settlements {
+		entries = append(entries, customerUsecase.HistoryEntry{
+			Type: customerUsecase.HistoryEntrySettlement, EntityID: s.ID, Number: s.Number, Status: string(s.Status),
+			TotalAmount: s.TotalAmount, OccurredAt: s.CreatedAt,
 		})
 	}
 

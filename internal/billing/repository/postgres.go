@@ -204,6 +204,34 @@ func (r *PostgresRepository) FindByRepairOrderID(ctx context.Context, garageID, 
 		garageID, repairOrderID))
 }
 
+// ListByRepairOrders returns the settlements of those repair orders, without
+// payments, for the vehicle history (FR-CUS-03).
+func (r *PostgresRepository) ListByRepairOrders(
+	ctx context.Context, garageID string, repairOrderIDs []string,
+) ([]*domain.Settlement, error) {
+	q := platformdb.QuerierFromContext(ctx, r.pool)
+
+	rows, err := q.Query(ctx, `SELECT `+settlementColumns+` FROM settlements
+		WHERE garage_id = $1 AND repair_order_id = ANY($2)`, garageID, repairOrderIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var items []*domain.Settlement
+
+	for rows.Next() {
+		item, err := scanSettlement(rows)
+		if err != nil {
+			return nil, err
+		}
+
+		items = append(items, item)
+	}
+
+	return items, rows.Err()
+}
+
 // SaveBilling persists who the settlement is billed to and whether an
 // invoice was requested.
 func (r *PostgresRepository) SaveBilling(ctx context.Context, s *domain.Settlement) error {

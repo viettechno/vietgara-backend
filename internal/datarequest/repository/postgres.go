@@ -221,7 +221,7 @@ func (r *PostgresRepository) PurgeExpired(ctx context.Context, now time.Time) (i
 }
 
 // Numbers lists the numbers of the documents a customer has: quotes, repair
-// orders (through the customer's vehicles), settlements and payment vouchers.
+// orders made for them, those orders' settlements and payment vouchers.
 // It only reads, to answer a view request (FR-CUS-05).
 func (r *PostgresRepository) Numbers(ctx context.Context, garageID, customerID string) (usecase.DocumentNumbers, error) {
 	q := platformdb.QuerierFromContext(ctx, r.pool)
@@ -232,15 +232,12 @@ func (r *PostgresRepository) Numbers(ctx context.Context, garageID, customerID s
 		query string
 	}{
 		{&out.Quotes, `SELECT number FROM quotes WHERE garage_id = $1 AND customer_id = $2 AND deleted_at IS NULL ORDER BY created_at, number`},
-		{&out.RepairOrders, `SELECT ro.number FROM repair_orders ro JOIN vehicles v ON v.garage_id = ro.garage_id AND v.id = ro.vehicle_id
-			WHERE ro.garage_id = $1 AND v.customer_id = $2 AND ro.deleted_at IS NULL ORDER BY ro.created_at, ro.number`},
+		{&out.RepairOrders, `SELECT number FROM repair_orders WHERE garage_id = $1 AND customer_id = $2 AND deleted_at IS NULL ORDER BY created_at, number`},
 		{&out.Settlements, `SELECT s.number FROM settlements s JOIN repair_orders ro ON ro.garage_id = s.garage_id AND ro.id = s.repair_order_id
-			JOIN vehicles v ON v.garage_id = ro.garage_id AND v.id = ro.vehicle_id
-			WHERE s.garage_id = $1 AND v.customer_id = $2 ORDER BY s.created_at, s.number`},
+			WHERE s.garage_id = $1 AND ro.customer_id = $2 ORDER BY s.created_at, s.number`},
 		{&out.PaymentVouchers, `SELECT p.voucher_number FROM settlement_payments p JOIN settlements s ON s.garage_id = p.garage_id AND s.id = p.settlement_id
 			JOIN repair_orders ro ON ro.garage_id = s.garage_id AND ro.id = s.repair_order_id
-			JOIN vehicles v ON v.garage_id = ro.garage_id AND v.id = ro.vehicle_id
-			WHERE p.garage_id = $1 AND v.customer_id = $2 ORDER BY p.created_at, p.voucher_number`},
+			WHERE p.garage_id = $1 AND ro.customer_id = $2 ORDER BY p.created_at, p.voucher_number`},
 	} {
 		rows, err := q.Query(ctx, c.query, garageID, customerID)
 		if err != nil {

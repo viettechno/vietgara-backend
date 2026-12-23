@@ -34,7 +34,7 @@ func TestQuoteUseCase_Convert(t *testing.T) { //nolint:funlen // one subtest per
 		d.Garages.EXPECT().Get(mock.Anything, garageID).Return(defaultGarage(), nil).Once()
 		d.Limits.EXPECT().ConsumeTransaction(mock.Anything, ownerID, "repair_order").Return(noRelease, nil).Once()
 		d.Sequences.EXPECT().Next(mock.Anything, garageID, "repair_order", "LSC-202609-{SEQ:4}").Return(1, nil).Once()
-		d.RepairOrders.EXPECT().Create(mock.Anything, garageID, quoteID, vehicleID, "An Nguyen", "51F-123.45", "LSC-202609-0001", actorID, billingparty.Party{},
+		d.RepairOrders.EXPECT().Create(mock.Anything, garageID, quoteID, customerID, vehicleID, "An Nguyen", "51F-123.45", "LSC-202609-0001", actorID, billingparty.Party{},
 			mock.MatchedBy(func(lines []domain.Line) bool { return len(lines) == 1 && lines[0].ID == "line-1" }),
 		).Return("ro-1", nil).Once()
 		d.Quotes.EXPECT().Save(mock.Anything, mock.Anything).Return(nil).Once()
@@ -118,7 +118,7 @@ func TestQuoteUseCase_Convert(t *testing.T) { //nolint:funlen // one subtest per
 		d.Limits.EXPECT().ConsumeTransaction(mock.Anything, ownerID, "repair_order").Return(recordRelease(&released), nil).Once()
 		d.Sequences.EXPECT().Next(mock.Anything, garageID, "repair_order", "LSC-202609-{SEQ:4}").Return(1, nil).Once()
 		d.RepairOrders.EXPECT().
-			Create(mock.Anything, garageID, quoteID, vehicleID, "An Nguyen", "51F-123.45", "LSC-202609-0001", actorID, mock.Anything, mock.Anything).
+			Create(mock.Anything, garageID, quoteID, customerID, vehicleID, "An Nguyen", "51F-123.45", "LSC-202609-0001", actorID, mock.Anything, mock.Anything).
 			Return("", errBoom).Once()
 
 		_, err := uc.Convert(t.Context(), garageID, quoteID, actorID)
@@ -137,7 +137,7 @@ func TestQuoteUseCase_Convert(t *testing.T) { //nolint:funlen // one subtest per
 		d.Limits.EXPECT().ConsumeTransaction(mock.Anything, ownerID, "repair_order").Return(recordRelease(&released), nil).Once()
 		d.Sequences.EXPECT().Next(mock.Anything, garageID, "repair_order", "LSC-202609-{SEQ:4}").Return(1, nil).Once()
 		d.RepairOrders.EXPECT().
-			Create(mock.Anything, garageID, quoteID, vehicleID, "An Nguyen", "51F-123.45", "LSC-202609-0001", actorID, mock.Anything, mock.Anything).
+			Create(mock.Anything, garageID, quoteID, customerID, vehicleID, "An Nguyen", "51F-123.45", "LSC-202609-0001", actorID, mock.Anything, mock.Anything).
 			Return("ro-1", nil).Once()
 		d.Quotes.EXPECT().Save(mock.Anything, mock.Anything).Return(errBoom).Once()
 
@@ -160,7 +160,7 @@ func TestQuoteUseCase_ConvertAnotherRequestConvertedItFirst(t *testing.T) {
 	d.Limits.EXPECT().ConsumeTransaction(mock.Anything, ownerID, "repair_order").Return(recordRelease(&released), nil).Once()
 	d.Sequences.EXPECT().Next(mock.Anything, garageID, "repair_order", "LSC-202609-{SEQ:4}").Return(1, nil).Once()
 	d.RepairOrders.EXPECT().
-		Create(mock.Anything, garageID, quoteID, vehicleID, "An Nguyen", "51F-123.45", "LSC-202609-0001", actorID, mock.Anything, mock.Anything).
+		Create(mock.Anything, garageID, quoteID, customerID, vehicleID, "An Nguyen", "51F-123.45", "LSC-202609-0001", actorID, mock.Anything, mock.Anything).
 		Return("", domain.ErrAlreadyConverted).Once()
 
 	_, err := uc.Convert(t.Context(), garageID, quoteID, actorID)

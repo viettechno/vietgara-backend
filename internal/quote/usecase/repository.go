@@ -115,7 +115,7 @@ type RepairOrderCreator interface {
 	// Create returns the new repair order's id, or
 	// repairorder domain.ErrAlreadyConverted (the caller maps it).
 	Create(
-		ctx context.Context, garageID, quoteID, vehicleID, customerName, vehiclePlate, number, actorID string,
+		ctx context.Context, garageID, quoteID, customerID, vehicleID, customerName, vehiclePlate, number, actorID string,
 		billingParty billingparty.Party, lines []domain.Line,
 	) (repairOrderID string, err error)
 }

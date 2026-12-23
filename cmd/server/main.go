@@ -410,10 +410,11 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	dataImport := buildDataImport(pool, catalogue.uc, inventory.uc, supplierRepo, auditLog)
 
 	usage := customerUsage{quotes: quote.quotes, repairOrders: repairOrder.uc, bookings: bookingRepo}
+	history := vehicleHistory{
+		quotes: quote.quotes, repairOrders: repairOrder.uc, settlements: billingRepository.NewPostgresRepository(pool),
+	}
 	vehicleUC := customerUsecase.NewVehicleUseCase(
-		vehicleRepo, customerRepo, vehicleHistory{
-			quotes: quote.quotes, repairOrders: repairOrder.uc, settlements: billingRepository.NewPostgresRepository(pool),
-		}, usage,
+		vehicleRepo, customerRepo, history, usage,
 		customerUsecase.WithAuditor(auditLog),
 	)
 	customerUC := customerUsecase.NewCustomerUseCase(customerRepo, vehicleRepo, usage,
@@ -445,13 +446,13 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	// registration confirmation and license renewal reminders. No RPCs of
 	// its own; every e-mail is triggered by an event consumer (wireEvents).
 	dataRequest := buildDataRequest(pool, garageTransactor{tx: tx}, mailer, customerUC, customerRepo, users, garages, signingKey)
-	notification := buildNotification(pool, tx, mailer, users, customerRepo, vehicleRepo, customerUC, garages, document.uc, license.entitlements, signingKey)
+	notification := buildNotification(pool, tx, mailer, users, customerRepo, repairOrder.uc, customerUC, garages, document.uc, license.entitlements, signingKey)
 	quoteNotifications.uc = notification.uc
 	inventory.uc.SetOrderMailer(inventoryOrderMailer{uc: notification.uc})
 
 	// Receivables (Release 11.0): what customers owe, with its reminders and
 	// reconciliation (FR-REC-01, 03, 04).
-	receivable := buildReceivable(pool, tx, billing.uc, repairOrder.uc, vehicleRepo, garages, notification.uc, supplierRepo, users, auditLog, license.entitlements)
+	receivable := buildReceivable(pool, tx, billing.uc, repairOrder.uc, customerRepo, garages, notification.uc, supplierRepo, users, auditLog, license.entitlements)
 	document.uc.WithReceivables(documentReceivables{uc: receivable.uc}).WithPayables(documentPayables{uc: receivable.payables})
 
 	// Booking (Release 14.0): booking settings and holidays, the slots computed
@@ -469,7 +470,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	// Mobile BFFs (Phase 2): the Technician App's work list (Release 2.2)
 	// and the Customer App's vehicles and history (Release 2.4).
 	technicianSrv := buildTechnician(tx, tenantUC, repairOrder.uc)
-	customerPortalSrv := buildCustomerPortal(tx, identityUC, customerRepo, vehicleUC, garages, customerLinks)
+	customerPortalSrv := buildCustomerPortal(tx, identityUC, customerRepo, vehicleUC, history, garages, customerLinks)
 
 	// Events: Kafka when brokers are configured, otherwise in-process.
 	if err := wireEvents(app, pool, tx, tenantUC, inventory, repairOrder, notification, receivable, booking); err != nil {

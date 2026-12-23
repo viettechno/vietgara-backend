@@ -33,13 +33,14 @@ func NewPostgresRepository(pool *platformdb.Pool) *PostgresRepository {
 }
 
 const repairOrderColumns = `id, garage_id, quote_id, vehicle_id, vehicle_license_plate, customer_name, number, status,
-	total_amount, issuer, billing_party, closed_at, waiting_on_parts, created_by, updated_by, created_at, updated_at`
+	total_amount, issuer, billing_party, closed_at, waiting_on_parts, created_by, updated_by, created_at, updated_at,
+	COALESCE(customer_id::text, '')`
 
 // repairOrderListColumns is repairOrderColumns qualified by the "ro" alias
 // List's query joins repair_order_lines under.
 const repairOrderListColumns = `ro.id, ro.garage_id, ro.quote_id, ro.vehicle_id, ro.vehicle_license_plate, ro.customer_name,
 	ro.number, ro.status, ro.total_amount, ro.issuer, ro.billing_party, ro.closed_at, ro.waiting_on_parts, ro.created_by, ro.updated_by,
-	ro.created_at, ro.updated_at`
+	ro.created_at, ro.updated_at, COALESCE(ro.customer_id::text, '')`
 
 func scanRepairOrder(row pgx.Row) (*domain.RepairOrder, error) {
 	var (
@@ -50,7 +51,8 @@ func scanRepairOrder(row pgx.Row) (*domain.RepairOrder, error) {
 	)
 
 	err := row.Scan(&ro.ID, &ro.GarageID, &ro.QuoteID, &ro.VehicleID, &ro.VehicleLicensePlate, &ro.CustomerName, &ro.Number,
-		&status, &ro.TotalAmount, &issuer, &party, &ro.ClosedAt, &ro.WaitingOnParts, &ro.CreatedBy, &ro.UpdatedBy, &ro.CreatedAt, &ro.UpdatedAt)
+		&status, &ro.TotalAmount, &issuer, &party, &ro.ClosedAt, &ro.WaitingOnParts, &ro.CreatedBy, &ro.UpdatedBy, &ro.CreatedAt, &ro.UpdatedAt,
+		&ro.CustomerID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, domain.ErrRepairOrderNotFound
@@ -119,11 +121,11 @@ func (r *PostgresRepository) Create(ctx context.Context, ro *domain.RepairOrder)
 
 	row := q.QueryRow(ctx, `
 		INSERT INTO repair_orders (id, garage_id, quote_id, vehicle_id, vehicle_license_plate, customer_name, number,
-			status, total_amount, issuer, billing_party, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+			status, total_amount, issuer, billing_party, created_by, updated_by, customer_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, '')::uuid)
 		RETURNING created_at, updated_at`,
 		ro.ID, ro.GarageID, ro.QuoteID, ro.VehicleID, ro.VehicleLicensePlate, ro.CustomerName, ro.Number,
-		string(ro.Status), ro.TotalAmount, issuer, party, ro.CreatedBy, ro.UpdatedBy,
+		string(ro.Status), ro.TotalAmount, issuer, party, ro.CreatedBy, ro.UpdatedBy, ro.CustomerID,
 	)
 
 	err = row.Scan(&ro.CreatedAt, &ro.UpdatedAt)

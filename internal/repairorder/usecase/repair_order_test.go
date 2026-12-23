@@ -21,7 +21,7 @@ func TestRepairOrderUseCase_Create(t *testing.T) {
 
 		uc, d := newUseCase(t)
 		d.Garages.EXPECT().Get(mock.Anything, garageID).Return(defaultGarage(), nil).Once()
-		d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("An Nguyen", "51F-123.45", nil).Once()
+		d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("c-1", "An Nguyen", "51F-123.45", nil).Once()
 		d.Limits.EXPECT().ConsumeTransaction(mock.Anything, ownerID, "repair_order").Return(noRelease, nil).Once()
 		d.Sequences.EXPECT().Next(mock.Anything, garageID, "repair_order", "LSC-202609-{SEQ:4}").Return(1, nil).Once()
 		d.RepairOrders.EXPECT().Create(mock.Anything, mock.Anything).Return(nil).Once()
@@ -32,6 +32,7 @@ func TestRepairOrderUseCase_Create(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.Equal(t, domain.StatusOpen, ro.Status)
+		require.Equal(t, "c-1", ro.CustomerID, "who the order was made for")
 		require.Equal(t, "An Nguyen", ro.CustomerName)
 		require.Equal(t, "51F-123.45", ro.VehicleLicensePlate)
 		require.Equal(t, "LSC-202609-0001", ro.Number)
@@ -53,7 +54,7 @@ func TestRepairOrderUseCase_Create(t *testing.T) {
 
 		uc, d := newUseCase(t)
 		d.Garages.EXPECT().Get(mock.Anything, garageID).Return(defaultGarage(), nil).Once()
-		d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("", "", domain.ErrVehicleRequired).Once()
+		d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("", "", "", domain.ErrVehicleRequired).Once()
 
 		_, err := uc.Create(t.Context(), usecase.CreateRepairOrderRequest{
 			GarageID: garageID, VehicleID: vehicleID, Lines: oneLine(),
@@ -66,7 +67,7 @@ func TestRepairOrderUseCase_Create(t *testing.T) {
 
 		uc, d := newUseCase(t)
 		d.Garages.EXPECT().Get(mock.Anything, garageID).Return(defaultGarage(), nil).Once()
-		d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("An Nguyen", "51F-123.45", nil).Once()
+		d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("c-1", "An Nguyen", "51F-123.45", nil).Once()
 
 		planLimit := apperror.New(apperror.CodeFailedPrecondition, "limit reached")
 		d.Limits.EXPECT().ConsumeTransaction(mock.Anything, ownerID, "repair_order").Return(nil, planLimit).Once()
@@ -94,7 +95,7 @@ func TestRepairOrderUseCase_Create(t *testing.T) {
 
 		uc, d := newUseCase(t)
 		d.Garages.EXPECT().Get(mock.Anything, garageID).Return(defaultGarage(), nil).Once()
-		d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("An Nguyen", "51F-123.45", nil).Once()
+		d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("c-1", "An Nguyen", "51F-123.45", nil).Once()
 
 		var released bool
 		d.Limits.EXPECT().ConsumeTransaction(mock.Anything, ownerID, "repair_order").Return(recordRelease(&released), nil).Once()
@@ -126,10 +127,11 @@ func TestRepairOrderUseCase_CreateFromQuote(t *testing.T) {
 		d.Events.EXPECT().Publish(mock.Anything, usecase.EventRepairOrderCreated, garageID, "", mock.Anything).Return(nil).Once()
 
 		ro, err := uc.CreateFromQuote(t.Context(), usecase.CreateFromQuoteRequest{
-			GarageID: garageID, QuoteID: quoteID, ActorID: actorID, VehicleID: vehicleID, CustomerName: "An Nguyen",
+			GarageID: garageID, QuoteID: quoteID, ActorID: actorID, VehicleID: vehicleID, CustomerID: "c-1", CustomerName: "An Nguyen",
 			VehiclePlate: "51F-123.45", Number: "LSC-202609-0001", Lines: lines,
 		})
 		require.NoError(t, err)
+		require.Equal(t, "c-1", ro.CustomerID)
 		require.Equal(t, domain.StatusOpen, ro.Status)
 		require.Equal(t, int64(730_000), ro.TotalAmount)
 		require.Equal(t, quoteID, *ro.QuoteID)
@@ -226,7 +228,7 @@ func TestRepairOrderUseCase_Create_PartLineInPackagingUnit(t *testing.T) {
 		d.Garages.EXPECT().Get(mock.Anything, garageID).Return(defaultGarage(), nil).Once()
 		d.Parts.EXPECT().ResolveQuantity(mock.Anything, garageID, partID, unitID, "2").
 			Return(partquantity.Resolved{Base: "48", UnitID: &unit, Entered: &entered}, nil).Once()
-		d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("An Nguyen", "51F-123.45", nil).Once()
+		d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("c-1", "An Nguyen", "51F-123.45", nil).Once()
 		d.Limits.EXPECT().ConsumeTransaction(mock.Anything, ownerID, "repair_order").Return(noRelease, nil).Once()
 		d.Sequences.EXPECT().Next(mock.Anything, garageID, "repair_order", "LSC-202609-{SEQ:4}").Return(1, nil).Once()
 		d.RepairOrders.EXPECT().Create(mock.Anything, mock.Anything).Return(nil).Once()
@@ -259,7 +261,7 @@ func TestRepairOrderUseCase_Create_EventPayload(t *testing.T) {
 
 	uc, d := newUseCase(t)
 	d.Garages.EXPECT().Get(mock.Anything, garageID).Return(defaultGarage(), nil).Once()
-	d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("An Nguyen", "51F-123.45", nil).Once()
+	d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("c-1", "An Nguyen", "51F-123.45", nil).Once()
 	d.Limits.EXPECT().ConsumeTransaction(mock.Anything, ownerID, "repair_order").Return(noRelease, nil).Once()
 	d.Sequences.EXPECT().Next(mock.Anything, garageID, "repair_order", "LSC-202609-{SEQ:4}").Return(1, nil).Once()
 	d.Parts.EXPECT().ResolveQuantity(mock.Anything, garageID, "part-1", "unit-1", "2").
@@ -301,7 +303,7 @@ func TestRepairOrderUseCase_Create_PublishFailure(t *testing.T) {
 
 	uc, d := newUseCase(t)
 	d.Garages.EXPECT().Get(mock.Anything, garageID).Return(defaultGarage(), nil).Once()
-	d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("An Nguyen", "51F-123.45", nil).Once()
+	d.Vehicles.EXPECT().Find(mock.Anything, garageID, vehicleID).Return("c-1", "An Nguyen", "51F-123.45", nil).Once()
 
 	var released bool
 	d.Limits.EXPECT().ConsumeTransaction(mock.Anything, ownerID, "repair_order").Return(recordRelease(&released), nil).Once()

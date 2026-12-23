@@ -47,7 +47,7 @@ func buildReceivable(
 	tx *platformdb.TxManager,
 	billing *billingUsecase.SettlementUseCase,
 	repairOrders *repairorderUsecase.RepairOrderUseCase,
-	vehicles *customerRepository.PostgresVehicleRepository,
+	customers *customerRepository.PostgresCustomerRepository,
 	garages *tenantRepo.PostgresGarageRepository,
 	notification *notificationUsecase.NotificationUseCase,
 	suppliers *supplierRepository.PostgresRepository,
@@ -59,7 +59,7 @@ func buildReceivable(
 
 	uc := receivableUsecase.NewReceivableUseCase(receivableUsecase.Deps{
 		Repo:        repo,
-		Settlements: receivableSettlements{billing: billing, repairOrders: repairOrders, vehicles: vehicles},
+		Settlements: receivableSettlements{billing: billing, repairOrders: repairOrders, customers: customers},
 		Garages:     receivableGarages{garages: garages},
 		Sender:      receivableReminders{uc: notification},
 		PaidOut:     repo,
@@ -121,11 +121,12 @@ func (a receivableStaff) FullName(ctx context.Context, userID string) (string, e
 }
 
 // receivableSettlements lets Receivables read a settlement with the customer
-// it is billed through (the repair order's vehicle's customer).
+// it is billed through: who the repair order was made for, not whoever owns
+// the vehicle now.
 type receivableSettlements struct {
 	billing      *billingUsecase.SettlementUseCase
 	repairOrders *repairorderUsecase.RepairOrderUseCase
-	vehicles     *customerRepository.PostgresVehicleRepository
+	customers    *customerRepository.PostgresCustomerRepository
 }
 
 func (a receivableSettlements) Get(ctx context.Context, garageID, settlementID string) (receivableUsecase.SettlementView, error) {
@@ -145,7 +146,7 @@ func (a receivableSettlements) Get(ctx context.Context, garageID, settlementID s
 		})
 	}
 
-	// A settlement whose repair order or vehicle is gone keeps its receivable
+	// A settlement whose repair order or customer is gone keeps its receivable
 	// without a customer: it is listed but never reminded. Any other failure is
 	// returned, so that the event is delivered again and the customer found.
 	ro, err := a.repairOrders.Get(ctx, garageID, s.RepairOrderID)
@@ -157,8 +158,12 @@ func (a receivableSettlements) Get(ctx context.Context, garageID, settlementID s
 		return receivableUsecase.SettlementView{}, err
 	}
 
-	vehicle, err := a.vehicles.FindByID(ctx, garageID, ro.VehicleID)
-	if errors.Is(err, customerDomain.ErrVehicleNotFound) {
+	if ro.CustomerID == "" {
+		return view, nil
+	}
+
+	customer, err := a.customers.FindByID(ctx, garageID, ro.CustomerID)
+	if errors.Is(err, customerDomain.ErrCustomerNotFound) {
 		return view, nil
 	}
 
@@ -166,8 +171,8 @@ func (a receivableSettlements) Get(ctx context.Context, garageID, settlementID s
 		return receivableUsecase.SettlementView{}, err
 	}
 
-	view.CustomerID = vehicle.CustomerID
-	view.CustomerAnonymized = vehicle.CustomerName == customerDomain.AnonymizedName
+	view.CustomerID = customer.ID
+	view.CustomerAnonymized = customer.FullName == customerDomain.AnonymizedName
 
 	return view, nil
 }

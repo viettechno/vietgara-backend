@@ -204,7 +204,7 @@ type quoteRepairOrders struct {
 }
 
 func (r quoteRepairOrders) Create(
-	ctx context.Context, garageID, quoteID, vehicleID, customerName, vehiclePlate, number, actorID string,
+	ctx context.Context, garageID, quoteID, customerID, vehicleID, customerName, vehiclePlate, number, actorID string,
 	billingParty billingparty.Party, lines []quoteDomain.Line,
 ) (string, error) {
 	roLines := make([]repairorderDomain.Line, 0, len(lines))
@@ -218,7 +218,7 @@ func (r quoteRepairOrders) Create(
 	}
 
 	ro, err := r.uc.CreateFromQuote(ctx, repairorderUsecase.CreateFromQuoteRequest{
-		GarageID: garageID, QuoteID: quoteID, ActorID: actorID, VehicleID: vehicleID, CustomerName: customerName,
+		GarageID: garageID, QuoteID: quoteID, ActorID: actorID, CustomerID: customerID, VehicleID: vehicleID, CustomerName: customerName,
 		VehiclePlate: vehiclePlate, Number: number, Lines: roLines, BillingParty: billingParty,
 	})
 	if errors.Is(err, repairorderDomain.ErrAlreadyConverted) {
@@ -241,17 +241,17 @@ type repairOrderVehicles struct {
 	vehicles *customerRepository.PostgresVehicleRepository
 }
 
-func (v repairOrderVehicles) Find(ctx context.Context, garageID, vehicleID string) (string, string, error) {
+func (v repairOrderVehicles) Find(ctx context.Context, garageID, vehicleID string) (string, string, string, error) {
 	vehicle, err := v.vehicles.FindByID(ctx, garageID, vehicleID)
 	if err != nil {
 		if errors.Is(err, customerDomain.ErrVehicleNotFound) {
-			return "", "", repairorderDomain.ErrVehicleRequired
+			return "", "", "", repairorderDomain.ErrVehicleRequired
 		}
 
-		return "", "", err
+		return "", "", "", err
 	}
 
-	return vehicle.CustomerName, vehicle.LicensePlate, nil
+	return vehicle.CustomerID, vehicle.CustomerName, vehicle.LicensePlate, nil
 }
 
 // repairOrderGarages lets the Repair Order module read a garage's
@@ -311,7 +311,7 @@ func (h vehicleHistory) History(ctx context.Context, garageID, vehicleID string)
 	entries := make([]customerUsecase.HistoryEntry, 0, len(quotes)+len(repairOrders))
 	for _, q := range quotes {
 		entries = append(entries, customerUsecase.HistoryEntry{
-			Type: customerUsecase.HistoryEntryQuote, EntityID: q.ID, Number: q.Number, Status: string(q.Status),
+			Type: customerUsecase.HistoryEntryQuote, EntityID: q.ID, CustomerID: q.CustomerID, Number: q.Number, Status: string(q.Status),
 			TotalAmount: q.TotalAmount, OccurredAt: q.CreatedAt,
 		})
 	}
@@ -321,12 +321,17 @@ func (h vehicleHistory) History(ctx context.Context, garageID, vehicleID string)
 	for _, ro := range repairOrders {
 		orderIDs = append(orderIDs, ro.ID)
 		entries = append(entries, customerUsecase.HistoryEntry{
-			Type: customerUsecase.HistoryEntryRepairOrder, EntityID: ro.ID, Number: ro.Number, Status: string(ro.Status),
+			Type: customerUsecase.HistoryEntryRepairOrder, EntityID: ro.ID, CustomerID: ro.CustomerID, Number: ro.Number, Status: string(ro.Status),
 			TotalAmount: ro.TotalAmount, OccurredAt: ro.CreatedAt,
 		})
 	}
 
 	// A settlement belongs to a repair order, not to a vehicle.
+	orderCustomers := make(map[string]string, len(repairOrders))
+	for _, ro := range repairOrders {
+		orderCustomers[ro.ID] = ro.CustomerID
+	}
+
 	settlements, err := h.settlements.ListByRepairOrders(ctx, garageID, orderIDs)
 	if err != nil {
 		return nil, err
@@ -334,7 +339,7 @@ func (h vehicleHistory) History(ctx context.Context, garageID, vehicleID string)
 
 	for _, s := range settlements {
 		entries = append(entries, customerUsecase.HistoryEntry{
-			Type: customerUsecase.HistoryEntrySettlement, EntityID: s.ID, Number: s.Number, Status: string(s.Status),
+			Type: customerUsecase.HistoryEntrySettlement, EntityID: s.ID, CustomerID: orderCustomers[s.RepairOrderID], Number: s.Number, Status: string(s.Status),
 			TotalAmount: s.TotalAmount, OccurredAt: s.CreatedAt,
 		})
 	}

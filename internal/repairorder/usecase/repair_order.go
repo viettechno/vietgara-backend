@@ -108,7 +108,7 @@ func (uc *RepairOrderUseCase) Create(ctx context.Context, req CreateRepairOrderR
 		return nil, toAppError("create repair order", err)
 	}
 
-	customerName, plate, err := uc.Vehicles.Find(ctx, req.GarageID, req.VehicleID)
+	customerID, customerName, plate, err := uc.Vehicles.Find(ctx, req.GarageID, req.VehicleID)
 	if err != nil {
 		return nil, toAppError("create repair order", err)
 	}
@@ -132,7 +132,7 @@ func (uc *RepairOrderUseCase) Create(ctx context.Context, req CreateRepairOrderR
 
 	ro := &domain.RepairOrder{
 		ID: uuid.NewString(), GarageID: req.GarageID, VehicleID: req.VehicleID, VehicleLicensePlate: plate,
-		CustomerName: customerName, Number: number, Status: domain.StatusOpen, Lines: lines, Issuer: garage.Issuer,
+		CustomerID: customerID, CustomerName: customerName, Number: number, Status: domain.StatusOpen, Lines: lines, Issuer: garage.Issuer,
 		CreatedBy: actorRef(req.ActorID), UpdatedBy: actorRef(req.ActorID),
 	}
 	ro.Recalculate()
@@ -154,7 +154,9 @@ type CreateFromQuoteRequest struct {
 	QuoteID  string
 	ActorID  string
 
-	VehicleID    string
+	VehicleID string
+	// CustomerID is the quote's customer.
+	CustomerID   string
 	CustomerName string
 	VehiclePlate string
 	// Number is rendered from the garage's repair_order_number_template
@@ -181,7 +183,7 @@ func (uc *RepairOrderUseCase) CreateFromQuote(ctx context.Context, req CreateFro
 
 	ro := &domain.RepairOrder{
 		ID: uuid.NewString(), GarageID: req.GarageID, QuoteID: &req.QuoteID, VehicleID: req.VehicleID,
-		VehicleLicensePlate: req.VehiclePlate, CustomerName: req.CustomerName, Number: req.Number, Status: domain.StatusOpen,
+		CustomerID: req.CustomerID, VehicleLicensePlate: req.VehiclePlate, CustomerName: req.CustomerName, Number: req.Number, Status: domain.StatusOpen,
 		Issuer: garage.Issuer, BillingParty: req.BillingParty, CreatedBy: actorRef(req.ActorID), UpdatedBy: actorRef(req.ActorID),
 	}
 

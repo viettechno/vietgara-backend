@@ -146,7 +146,7 @@ func TestCreateRepairOrderPartLine(t *testing.T) {
 
 	e := newEnv(t)
 	e.garages.EXPECT().Get(anyArg, garageID).Return(defaultGarage(), nil).Once()
-	e.vehicles.EXPECT().Find(anyArg, garageID, vehicleID).Return("An Nguyen", "51F-123.45", nil).Once()
+	e.vehicles.EXPECT().Find(anyArg, garageID, vehicleID).Return("c-1", "An Nguyen", "51F-123.45", nil).Once()
 	e.limits.EXPECT().ConsumeTransaction(anyArg, ownerID, "repair_order").Return(noRelease, nil).Once()
 	e.sequences.EXPECT().Next(anyArg, garageID, "repair_order", "LSC-{SEQ:4}").Return(2, nil).Once()
 	e.repairOrders.EXPECT().Create(anyArg, anyArg).Return(nil).Once()
@@ -202,7 +202,7 @@ func TestCreateRepairOrderFailure(t *testing.T) {
 
 	e := newEnv(t)
 	e.garages.EXPECT().Get(anyArg, garageID).Return(defaultGarage(), nil).Once()
-	e.vehicles.EXPECT().Find(anyArg, garageID, vehicleID).Return("", "", domain.ErrRepairOrderNotFound).Once()
+	e.vehicles.EXPECT().Find(anyArg, garageID, vehicleID).Return("", "", "", domain.ErrRepairOrderNotFound).Once()
 
 	_, err := e.srv.CreateRepairOrder(signedIn(t), &repairorderv1.CreateRepairOrderRequest{
 		GarageId: garageID,

@@ -11,7 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	billingRepository "github.com/viettechno/vietgara-backend/internal/billing/repository"
+	billingUsecase "github.com/viettechno/vietgara-backend/internal/billing/usecase"
+	customerRepository "github.com/viettechno/vietgara-backend/internal/customer/repository"
 	customerUsecase "github.com/viettechno/vietgara-backend/internal/customer/usecase"
+	identityRepo "github.com/viettechno/vietgara-backend/internal/identity/repository"
 	dbpkg "github.com/viettechno/vietgara-backend/internal/platform/db"
 	"github.com/viettechno/vietgara-backend/internal/platform/db/pgtest"
 	quoteRepository "github.com/viettechno/vietgara-backend/internal/quote/repository"
@@ -20,7 +23,8 @@ import (
 )
 
 // TestVehicleHistory reads FR-CUS-03 through the real schema: the vehicle's
-// quote, repair order and the order's settlement, and nothing of another vehicle.
+// quote, repair order and the order's settlement, each with the customer it was
+// made for, and nothing of another vehicle.
 func TestVehicleHistory(t *testing.T) {
 	pg := pgtest.StartMigrated(t)
 	userID, garageID, customerID := uuid.NewString(), uuid.NewString(), uuid.NewString()
@@ -43,8 +47,8 @@ func TestVehicleHistory(t *testing.T) {
 		VALUES ($1, $2, $3, $4, 'Binh', '51F-111.11', 'BG-1', '')`, uuid.NewString(), garageID, customerID, vehicleID)
 
 	for number, order := range map[string][2]string{"LSC-1": {orderID, vehicleID}, "LSC-2": {otherOrderID, otherVehicleID}} {
-		exec(`INSERT INTO repair_orders (id, garage_id, vehicle_id, customer_name, vehicle_license_plate, number)
-			VALUES ($1, $2, $3, 'Binh', '51F', $4)`, order[0], garageID, order[1], number)
+		exec(`INSERT INTO repair_orders (id, garage_id, vehicle_id, customer_id, customer_name, vehicle_license_plate, number)
+			VALUES ($1, $2, $3, $4, 'Binh', '51F', $5)`, order[0], garageID, order[1], customerID, number)
 		exec(`INSERT INTO settlements (id, garage_id, repair_order_id, vehicle_license_plate, customer_name, number, total_amount)
 			VALUES ($1, $2, $3, '51F', 'Binh', $4, 500000)`, uuid.NewString(), garageID, order[0], "QT-"+number)
 	}
@@ -69,8 +73,49 @@ func TestVehicleHistory(t *testing.T) {
 			return err
 		}))
 
+	// The vehicle changes owner: the documents stay with who they were made
+	// for, and so does the debt of the settlement.
+	newOwner := uuid.NewString()
+	exec(`INSERT INTO customers (id, garage_id, full_name) VALUES ($1, $2, 'Hoa')`, newOwner, garageID)
+	exec(`UPDATE vehicles SET customer_id = $1 WHERE id = $2`, newOwner, vehicleID)
+
+	var settlementID string
+
+	require.NoError(t, pg.Admin.QueryRowContext(t.Context(),
+		`SELECT id FROM settlements WHERE repair_order_id = $1`, orderID).Scan(&settlementID))
+
+	receivables := receivableSettlements{
+		billing:      billingUsecase.NewSettlementUseCase(billingUsecase.Deps{Settlements: history.settlements}),
+		repairOrders: history.repairOrders,
+		customers:    customerRepository.NewPostgresCustomerRepository(pool),
+	}
+
+	// Nor do the e-mails about the order follow the vehicle.
+	emails := notificationCustomers{
+		customers: receivables.customers, repairOrders: history.repairOrders,
+		links: customerRepository.NewPostgresLinkRepository(pool), users: identityRepo.NewPostgresUserRepository(pool),
+	}
+
+	require.NoError(t, dbpkg.NewTxManager(pool).WithTransaction(t.Context(), dbpkg.Scope{GarageID: garageID, UserID: userID},
+		func(ctx context.Context) error {
+			recipient, err := emails.ByRepairOrder(ctx, garageID, orderID)
+			require.NoError(t, err)
+			assert.Equal(t, customerID, recipient.ID)
+
+			view, err := receivables.Get(ctx, garageID, settlementID)
+			require.NoError(t, err)
+			assert.Equal(t, customerID, view.CustomerID)
+
+			entries, err = history.History(ctx, garageID, vehicleID)
+
+			return err
+		}))
+
 	found := map[string]string{}
+
 	for _, e := range entries {
+		assert.Equal(t, customerID, e.CustomerID, e.Number)
+
 		found[e.Number] = string(e.Type) + " " + e.Status
 	}
 

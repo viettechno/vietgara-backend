@@ -47,7 +47,7 @@ func (_m *MockRepairOrderVehicleReader) EXPECT() *MockRepairOrderVehicleReader_E
 }
 
 // Find provides a mock function for the type MockRepairOrderVehicleReader
-func (_mock *MockRepairOrderVehicleReader) Find(ctx context.Context, garageID string, vehicleID string) (string, string, error) {
+func (_mock *MockRepairOrderVehicleReader) Find(ctx context.Context, garageID string, vehicleID string) (string, string, string, error) {
 	ret := _mock.Called(ctx, garageID, vehicleID)
 
 	if len(ret) == 0 {
@@ -56,8 +56,9 @@ func (_mock *MockRepairOrderVehicleReader) Find(ctx context.Context, garageID st
 
 	var r0 string
 	var r1 string
-	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (string, string, error)); ok {
+	var r2 string
+	var r3 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (string, string, string, error)); ok {
 		return returnFunc(ctx, garageID, vehicleID)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) string); ok {
@@ -70,12 +71,17 @@ func (_mock *MockRepairOrderVehicleReader) Find(ctx context.Context, garageID st
 	} else {
 		r1 = ret.Get(1).(string)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string) error); ok {
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string) string); ok {
 		r2 = returnFunc(ctx, garageID, vehicleID)
 	} else {
-		r2 = ret.Error(2)
+		r2 = ret.Get(2).(string)
 	}
-	return r0, r1, r2
+	if returnFunc, ok := ret.Get(3).(func(context.Context, string, string) error); ok {
+		r3 = returnFunc(ctx, garageID, vehicleID)
+	} else {
+		r3 = ret.Error(3)
+	}
+	return r0, r1, r2, r3
 }
 
 // MockRepairOrderVehicleReader_Find_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Find'
@@ -114,12 +120,12 @@ func (_c *MockRepairOrderVehicleReader_Find_Call) Run(run func(ctx context.Conte
 	return _c
 }
 
-func (_c *MockRepairOrderVehicleReader_Find_Call) Return(customerName string, licensePlate string, err error) *MockRepairOrderVehicleReader_Find_Call {
-	_c.Call.Return(customerName, licensePlate, err)
+func (_c *MockRepairOrderVehicleReader_Find_Call) Return(customerID string, customerName string, licensePlate string, err error) *MockRepairOrderVehicleReader_Find_Call {
+	_c.Call.Return(customerID, customerName, licensePlate, err)
 	return _c
 }
 
-func (_c *MockRepairOrderVehicleReader_Find_Call) RunAndReturn(run func(ctx context.Context, garageID string, vehicleID string) (string, string, error)) *MockRepairOrderVehicleReader_Find_Call {
+func (_c *MockRepairOrderVehicleReader_Find_Call) RunAndReturn(run func(ctx context.Context, garageID string, vehicleID string) (string, string, string, error)) *MockRepairOrderVehicleReader_Find_Call {
 	_c.Call.Return(run)
 	return _c
 }

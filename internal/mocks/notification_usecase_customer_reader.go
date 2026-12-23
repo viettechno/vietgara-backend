@@ -47,46 +47,46 @@ func (_m *MockNotificationCustomerReader) EXPECT() *MockNotificationCustomerRead
 	return &MockNotificationCustomerReader_Expecter{mock: &_m.Mock}
 }
 
-// ByVehicle provides a mock function for the type MockNotificationCustomerReader
-func (_mock *MockNotificationCustomerReader) ByVehicle(ctx context.Context, garageID string, vehicleID string) (usecase.CustomerInfo, error) {
-	ret := _mock.Called(ctx, garageID, vehicleID)
+// ByRepairOrder provides a mock function for the type MockNotificationCustomerReader
+func (_mock *MockNotificationCustomerReader) ByRepairOrder(ctx context.Context, garageID string, repairOrderID string) (usecase.CustomerInfo, error) {
+	ret := _mock.Called(ctx, garageID, repairOrderID)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ByVehicle")
+		panic("no return value specified for ByRepairOrder")
 	}
 
 	var r0 usecase.CustomerInfo
 	var r1 error
 	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (usecase.CustomerInfo, error)); ok {
-		return returnFunc(ctx, garageID, vehicleID)
+		return returnFunc(ctx, garageID, repairOrderID)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) usecase.CustomerInfo); ok {
-		r0 = returnFunc(ctx, garageID, vehicleID)
+		r0 = returnFunc(ctx, garageID, repairOrderID)
 	} else {
 		r0 = ret.Get(0).(usecase.CustomerInfo)
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = returnFunc(ctx, garageID, vehicleID)
+		r1 = returnFunc(ctx, garageID, repairOrderID)
 	} else {
 		r1 = ret.Error(1)
 	}
 	return r0, r1
 }
 
-// MockNotificationCustomerReader_ByVehicle_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ByVehicle'
-type MockNotificationCustomerReader_ByVehicle_Call struct {
+// MockNotificationCustomerReader_ByRepairOrder_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ByRepairOrder'
+type MockNotificationCustomerReader_ByRepairOrder_Call struct {
 	*mock.Call
 }
 
-// ByVehicle is a helper method to define mock.On call
+// ByRepairOrder is a helper method to define mock.On call
 //   - ctx context.Context
 //   - garageID string
-//   - vehicleID string
-func (_e *MockNotificationCustomerReader_Expecter) ByVehicle(ctx any, garageID any, vehicleID any) *MockNotificationCustomerReader_ByVehicle_Call {
-	return &MockNotificationCustomerReader_ByVehicle_Call{Call: _e.mock.On("ByVehicle", ctx, garageID, vehicleID)}
+//   - repairOrderID string
+func (_e *MockNotificationCustomerReader_Expecter) ByRepairOrder(ctx any, garageID any, repairOrderID any) *MockNotificationCustomerReader_ByRepairOrder_Call {
+	return &MockNotificationCustomerReader_ByRepairOrder_Call{Call: _e.mock.On("ByRepairOrder", ctx, garageID, repairOrderID)}
 }
 
-func (_c *MockNotificationCustomerReader_ByVehicle_Call) Run(run func(ctx context.Context, garageID string, vehicleID string)) *MockNotificationCustomerReader_ByVehicle_Call {
+func (_c *MockNotificationCustomerReader_ByRepairOrder_Call) Run(run func(ctx context.Context, garageID string, repairOrderID string)) *MockNotificationCustomerReader_ByRepairOrder_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -109,12 +109,12 @@ func (_c *MockNotificationCustomerReader_ByVehicle_Call) Run(run func(ctx contex
 	return _c
 }
 
-func (_c *MockNotificationCustomerReader_ByVehicle_Call) Return(customerInfo usecase.CustomerInfo, err error) *MockNotificationCustomerReader_ByVehicle_Call {
+func (_c *MockNotificationCustomerReader_ByRepairOrder_Call) Return(customerInfo usecase.CustomerInfo, err error) *MockNotificationCustomerReader_ByRepairOrder_Call {
 	_c.Call.Return(customerInfo, err)
 	return _c
 }
 
-func (_c *MockNotificationCustomerReader_ByVehicle_Call) RunAndReturn(run func(ctx context.Context, garageID string, vehicleID string) (usecase.CustomerInfo, error)) *MockNotificationCustomerReader_ByVehicle_Call {
+func (_c *MockNotificationCustomerReader_ByRepairOrder_Call) RunAndReturn(run func(ctx context.Context, garageID string, repairOrderID string) (usecase.CustomerInfo, error)) *MockNotificationCustomerReader_ByRepairOrder_Call {
 	_c.Call.Return(run)
 	return _c
 }

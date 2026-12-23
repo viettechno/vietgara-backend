@@ -63,7 +63,6 @@ func (uc *NotificationUseCase) HandleQuoteDecided(ctx context.Context, event out
 
 type repairOrderPayload struct {
 	RepairOrderID string `json:"repair_order_id"`
-	VehicleID     string `json:"vehicle_id"`
 	Number        string `json:"number"`
 	VehiclePlate  string `json:"vehicle_plate"`
 }
@@ -82,7 +81,7 @@ func (uc *NotificationUseCase) HandleVehicleReady(ctx context.Context, event out
 			return err
 		}
 
-		customer, err := uc.Customers.ByVehicle(ctx, event.GarageID, p.VehicleID)
+		customer, err := uc.Customers.ByRepairOrder(ctx, event.GarageID, p.RepairOrderID)
 		if err != nil {
 			return err
 		}
@@ -97,16 +96,16 @@ func (uc *NotificationUseCase) HandleVehicleReady(ctx context.Context, event out
 }
 
 type settlementPayload struct {
-	SettlementID string `json:"settlement_id"`
-	PaymentID    string `json:"payment_id"`
-	VehicleID    string `json:"vehicle_id"`
-	Number       string `json:"number"`
-	CustomerName string `json:"customer_name"`
-	VehiclePlate string `json:"vehicle_plate"`
-	Amount       int64  `json:"amount"`
-	Balance      int64  `json:"balance"`
-	Total        int64  `json:"total"`
-	CreatedBy    string `json:"created_by"`
+	SettlementID  string `json:"settlement_id"`
+	PaymentID     string `json:"payment_id"`
+	RepairOrderID string `json:"repair_order_id"`
+	Number        string `json:"number"`
+	CustomerName  string `json:"customer_name"`
+	VehiclePlate  string `json:"vehicle_plate"`
+	Amount        int64  `json:"amount"`
+	Balance       int64  `json:"balance"`
+	Total         int64  `json:"total"`
+	CreatedBy     string `json:"created_by"`
 }
 
 // HandlePaymentReceived tells the customer that a payment was recorded and
@@ -124,7 +123,7 @@ func (uc *NotificationUseCase) HandlePaymentReceived(ctx context.Context, event 
 			return err
 		}
 
-		customer, err := uc.Customers.ByVehicle(ctx, event.GarageID, p.VehicleID)
+		customer, err := uc.Customers.ByRepairOrder(ctx, event.GarageID, p.RepairOrderID)
 		if err != nil {
 			return err
 		}
@@ -156,7 +155,7 @@ func (uc *NotificationUseCase) HandleSettlementPaid(ctx context.Context, event o
 			return err
 		}
 
-		customer, err := uc.Customers.ByVehicle(ctx, event.GarageID, p.VehicleID)
+		customer, err := uc.Customers.ByRepairOrder(ctx, event.GarageID, p.RepairOrderID)
 		if err != nil {
 			return err
 		}

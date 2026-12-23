@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/viettechno/vietgara-backend/internal/customer/domain"
 	"github.com/viettechno/vietgara-backend/internal/middleware"
+	"github.com/viettechno/vietgara-backend/internal/platform/access"
 	"github.com/viettechno/vietgara-backend/internal/platform/audit"
 	"github.com/viettechno/vietgara-backend/pkg/lifecycle"
 )
@@ -37,9 +39,8 @@ type HistoryEntry struct {
 }
 
 // HistoryReader collects a vehicle's repair history from the modules that
-// own it (Quote & Pricing today; Repair Order and Billing & Settlement in
-// Releases 1.3-1.4); implemented by an adapter in cmd/server so Customer
-// never imports those modules directly.
+// own it (Quote & Pricing, Repair Order, Billing & Settlement); implemented
+// by an adapter in cmd/server so Customer never imports them directly.
 type HistoryReader interface {
 	History(ctx context.Context, garageID, vehicleID string) ([]HistoryEntry, error)
 }
@@ -595,6 +596,14 @@ func (uc *VehicleUseCase) GetHistory(ctx context.Context, garageID, vehicleID st
 	entries, err := uc.history.History(ctx, garageID, vehicleID)
 	if err != nil {
 		return nil, toAppError("get vehicle history", err)
+	}
+
+	// Settlements are billing data: customer.read alone does not show them. The
+	// Customer App reads through here with no garage access, so it gets none
+	// either: a history follows its vehicle to a new owner, who must not see
+	// what the previous one was billed.
+	if caller, ok := access.FromContext(ctx); !ok || !caller.Has(access.BillingRead) {
+		entries = slices.DeleteFunc(entries, func(e HistoryEntry) bool { return e.Type == HistoryEntrySettlement })
 	}
 
 	return entries, nil

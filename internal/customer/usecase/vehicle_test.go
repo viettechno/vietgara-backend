@@ -10,6 +10,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/customer/domain"
 	"github.com/viettechno/vietgara-backend/internal/customer/usecase"
 	"github.com/viettechno/vietgara-backend/internal/mocks"
+	"github.com/viettechno/vietgara-backend/internal/platform/access"
 	"github.com/viettechno/vietgara-backend/pkg/apperror"
 	"github.com/viettechno/vietgara-backend/pkg/lifecycle"
 )
@@ -359,4 +360,43 @@ func TestVehicleUseCase_GetHistory(t *testing.T) {
 		_, err = uc.GetHistory(t.Context(), garageID, vehicleID)
 		assertAppError(t, err, apperror.CodeInternal)
 	})
+}
+
+// Settlements are billing data (FR-CUS-03): only a caller who may read billing gets them.
+func TestVehicleUseCase_GetHistory_Settlements(t *testing.T) {
+	t.Parallel()
+
+	quote := usecase.HistoryEntry{Type: usecase.HistoryEntryQuote, EntityID: "q-1"}
+	settlement := usecase.HistoryEntry{Type: usecase.HistoryEntrySettlement, EntityID: "s-1"}
+
+	for name, tt := range map[string]struct {
+		caller *access.Access
+		want   []usecase.HistoryEntry
+	}{
+		"owner":          {&access.Access{Owner: true}, []usecase.HistoryEntry{quote, settlement}},
+		"reads billing":  {&access.Access{Permissions: []access.Permission{access.BillingRead}}, []usecase.HistoryEntry{quote, settlement}},
+		"customers only": {&access.Access{Permissions: []access.Permission{access.CustomerRead}}, []usecase.HistoryEntry{quote}},
+		"customer app":   {nil, []usecase.HistoryEntry{quote}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			vehicles := mocks.NewMockVehicleRepository(t)
+			history := mocks.NewMockHistoryReader(t)
+			uc := usecase.NewVehicleUseCase(vehicles, mocks.NewMockCustomerRepository(t), history, nil)
+
+			vehicles.EXPECT().FindByID(mock.Anything, garageID, vehicleID).Return(existingVehicle(), nil).Once()
+			history.EXPECT().History(mock.Anything, garageID, vehicleID).
+				Return([]usecase.HistoryEntry{quote, settlement}, nil).Once()
+
+			ctx := t.Context()
+			if tt.caller != nil {
+				ctx = access.WithAccess(ctx, tt.caller)
+			}
+
+			entries, err := uc.GetHistory(ctx, garageID, vehicleID)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, entries)
+		})
+	}
 }

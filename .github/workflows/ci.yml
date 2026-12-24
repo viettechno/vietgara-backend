@@ -50,6 +50,24 @@ jobs:
       - name: Unit tests with coverage gate
         run: make test-unit
 
+  # The unit tests again under the race detector: the workers, tickers and outbox
+  # consumers run goroutines, and a data race there fails the pull request.
+  race:
+    name: Unit tests with the race detector
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Race detector
+        run: make test-race
+
   # Known vulnerabilities in the Go toolchain and the modules the code reaches.
   vulncheck:
     name: Vulnerability scan (govulncheck)

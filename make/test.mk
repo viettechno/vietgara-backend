@@ -53,7 +53,7 @@ test-short: ## Run short unit tests
 
 test-race: ## Run tests with race detector
 	@printf "$(CYAN)▶ Running race detector...$(RESET)\n"
-	@go test -race ./...
+	@go test -race -count=1 ./...
 
 test-bench: ## Run benchmarks
 	@printf "$(CYAN)▶ Running benchmarks...$(RESET)\n"

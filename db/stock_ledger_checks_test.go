@@ -13,7 +13,7 @@ import (
 	"github.com/viettechno/vietgara-backend/internal/platform/db/pgtest"
 )
 
-// TestStockLedgerRefusesImpossibleMovements pins migration 130: the database
+// TestStockLedgerRefusesImpossibleMovements pins migrations 130 and 131: the database
 // itself refuses a movement whose quantity is not positive or whose costs are
 // negative, whatever writes it.
 func TestStockLedgerRefusesImpossibleMovements(t *testing.T) {

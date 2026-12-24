@@ -93,9 +93,7 @@ MANUAL_ONLY = {
 }
 # Documented scenarios of a release that is not built yet. They are reported,
 # never counted as missing; the release that builds them removes them here.
-NOT_BUILT_YET = {
-    **{f"E2E-BKG-{n:03d}": "Release 14.3" for n in range(40, 44)},
-}
+NOT_BUILT_YET = {}
 # Test-harness packages whose calls execute as part of a test run. seed/
 # is deliberately excluded: seeding is setup, not coverage.
 CALLER_DIRS = ("scenarios", "fixture")

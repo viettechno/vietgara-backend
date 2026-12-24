@@ -111,7 +111,18 @@ cause, undo whatever the failed migration partly applied, then run
 Every migration has a tested `down`; `db/migrate_test.go` applies all of them
 up, down and up again against a Postgres container.
 
-## Schema (Release 1.1)
+## Schema
+
+The schema of record is the
+[Database Design](https://github.com/viettechno/vietgara-docs/blob/master/docs/en/03-Architecture/05_Database_Design.md)
+in `vietgara-docs`, kept up to date with every release; the migrations in
+`db/migrations/` are what actually runs. The diagram below is the first schema
+(Release 1.1: identity, garages, plans, customers and vehicles), kept for
+history only. It leaves out every later module (catalogue, inventory, quotes,
+repair orders, settlements, receivables, printing, booking and others).
+
+<details>
+<summary>Release 1.1 schema (historical)</summary>
 
 ```mermaid
 erDiagram
@@ -131,6 +142,8 @@ erDiagram
   customers ||--o{ vehicles : owns
   garages ||--o{ suppliers : "buys from"
 ```
+
+</details>
 
 ## Troubleshooting
 

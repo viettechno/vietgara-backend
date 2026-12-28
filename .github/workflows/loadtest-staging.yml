@@ -31,7 +31,10 @@ concurrency:
 jobs:
   loadtest-staging:
     name: Load test (staging)
-    runs-on: ubuntu-latest
+    # Default github runner
+    # runs-on: ubuntu-latest
+    # Self-hosted runner on buildpulse
+    runs-on: bp-ubuntu-latest-x64-2x
     timeout-minutes: 60
     steps:
       # Fails here, with the names, instead of deep in a step that sees an empty value.

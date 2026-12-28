@@ -26,7 +26,10 @@ permissions:
 jobs:
   build-and-test:
     name: Build, vet and unit tests
-    runs-on: ubuntu-latest
+    # Default github runner
+    # runs-on: ubuntu-latest
+    # Self-hosted runner on buildpulse
+    runs-on: bp-ubuntu-latest-x64-2x
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -54,7 +57,10 @@ jobs:
   # consumers run goroutines, and a data race there fails the pull request.
   race:
     name: Unit tests with the race detector
-    runs-on: ubuntu-latest
+    # Default github runner
+    # runs-on: ubuntu-latest
+    # Self-hosted runner on buildpulse
+    runs-on: bp-ubuntu-latest-x64-2x
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -71,7 +77,10 @@ jobs:
   # Known vulnerabilities in the Go toolchain and the modules the code reaches.
   vulncheck:
     name: Vulnerability scan (govulncheck)
-    runs-on: ubuntu-latest
+    # Default github runner
+    # runs-on: ubuntu-latest
+    # Self-hosted runner on buildpulse
+    runs-on: bp-ubuntu-latest-x64-2x
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -92,7 +101,10 @@ jobs:
 
   lint:
     name: Lint
-    runs-on: ubuntu-latest
+    # Default github runner
+    # runs-on: ubuntu-latest
+    # Self-hosted runner on buildpulse
+    runs-on: bp-ubuntu-latest-x64-2x
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -118,7 +130,10 @@ jobs:
 
   integration:
     name: Integration tests
-    runs-on: ubuntu-latest
+    # Default github runner
+    # runs-on: ubuntu-latest
+    # Self-hosted runner on buildpulse
+    runs-on: bp-ubuntu-latest-x64-2x
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -137,7 +152,10 @@ jobs:
   # public REST API (testing/blackbox).
   blackbox:
     name: Blackbox tests (stubbed)
-    runs-on: ubuntu-latest
+    # Default github runner
+    # runs-on: ubuntu-latest
+    # Self-hosted runner on buildpulse
+    runs-on: bp-ubuntu-latest-x64-2x
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -166,7 +184,10 @@ jobs:
   # test fail the job; coverage below the gate reports as a warning.
   traceability:
     name: Scenario traceability and API coverage
-    runs-on: ubuntu-latest
+    # Default github runner
+    # runs-on: ubuntu-latest
+    # Self-hosted runner on buildpulse
+    runs-on: bp-ubuntu-latest-x64-2x
     steps:
       - name: Checkout
         uses: actions/checkout@v7

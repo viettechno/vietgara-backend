@@ -90,4 +90,4 @@ jobs:
         with:
           name: loadtest-staging
           path: testing/loadtest/results/*-staging/
-          retention-days: 30
+          retention-days: 7

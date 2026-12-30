@@ -79,7 +79,7 @@ func TestLicenseService(t *testing.T) {
 		licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES, licensev1.Feature_FEATURE_REPORTS,
 		licensev1.Feature_FEATURE_BOOKING,
 	}, plans.GetFeatureCatalogue(), "the catalogue of excludable features, in display order")
-	assert.EqualValues(t, 60, plans.GetTrialDays(), "the trial plan's length, though the trial plan is not listed")
+	assert.EqualValues(t, 90, plans.GetTrialDays(), "the trial plan's length, though the trial plan is not listed")
 	assert.Equal(t, []licensev1.Feature{licensev1.Feature_FEATURE_REPORTS}, plans.GetData()[0].GetExcludedFeatures())
 	assert.Equal(t, []licensev1.Feature{
 		licensev1.Feature_FEATURE_INVENTORY, licensev1.Feature_FEATURE_RECEIVABLES, licensev1.Feature_FEATURE_BOOKING,

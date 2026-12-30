@@ -63,7 +63,7 @@ func TestEmailSignUp(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, verified.GetUser().GetId(), garage.GetOwnerUserId())
 
-	// Verification starts the free trial (FR-LIC-01): 60 days, or 14 while the
+	// Verification starts the free trial (FR-LIC-01): 90 days, or 14 while the
 	// trial-length scenario of the license package has the setting changed.
 	sub, err := api.WithToken(verified.GetAccessToken()).MySubscription(ctx)
 	require.NoError(t, err)

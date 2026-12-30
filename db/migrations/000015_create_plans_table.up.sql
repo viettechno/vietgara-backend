@@ -52,7 +52,7 @@ CREATE TRIGGER trigger_plans_row_audit BEFORE INSERT OR UPDATE ON public.plans F
 -- Every plan has every feature; the plans differ in limits. Prices are per
 -- year in VND. Only the trial plan has trial_days.
 INSERT INTO plans (id, code, name, description, price, billing_cycle, max_garages, max_staff, max_transactions_per_day, trial_days, features, is_public, sort_order) VALUES
-('00000000-0000-4000-8000-000000000001', 'trial', 'Free trial', '2-month trial with every feature.', 0, 'yearly', 1, 5, 50, 60,
+('00000000-0000-4000-8000-000000000001', 'trial', 'Free trial', '3-month trial with every feature.', 0, 'yearly', 1, 5, 50, 90,
  '{billing,customers,documents,inventory,quotes,repair_orders,reports}', false, 0),
 ('00000000-0000-4000-8000-000000000002', 'starter', 'Starter', 'For a single garage: 1 garage, 5 staff and 50 repair orders a day, with every feature.', 2990000, 'yearly', 1, 5, 50, NULL,
  '{billing,customers,documents,inventory,quotes,repair_orders,reports}', true, 10),

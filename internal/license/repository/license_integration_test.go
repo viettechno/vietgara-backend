@@ -67,7 +67,7 @@ func TestLicenseRepositoriesOnPostgres(t *testing.T) {
 
 	trial, err := plans.FindByCode(ctx, domain.TrialPlanCode)
 	require.NoError(t, err)
-	assert.Equal(t, 60, trial.TrialDays, "the trial lasts two months")
+	assert.Equal(t, 90, trial.TrialDays, "the trial lasts three months")
 
 	subscribers, err := plans.CountSubscribers(ctx, trial.ID)
 	require.NoError(t, err)
@@ -81,7 +81,7 @@ func TestLicenseRepositoriesOnPostgres(t *testing.T) {
 	inserted, err := subs.CreateIfAbsent(ctx, sub)
 	require.NoError(t, err)
 	require.True(t, inserted)
-	assert.Equal(t, 60*24*time.Hour, sub.TrialEndAt.Sub(sub.CurrentPeriodStart))
+	assert.Equal(t, 90*24*time.Hour, sub.TrialEndAt.Sub(sub.CurrentPeriodStart))
 
 	subscribers, err = plans.CountSubscribers(ctx, trial.ID)
 	require.NoError(t, err)
@@ -100,7 +100,8 @@ func TestLicenseRepositoriesOnPostgres(t *testing.T) {
 	require.NoError(t, locked.Extend(5, time.Now().UTC()))
 	require.NoError(t, subs.Update(ctx, locked))
 
-	due, err := subs.ListUserIDsDueBefore(ctx, time.Now().Add(90*24*time.Hour))
+	// The trial plus the 5 days of the extension ends before this.
+	due, err := subs.ListUserIDsDueBefore(ctx, time.Now().AddDate(0, 0, trial.TrialDays+30))
 	require.NoError(t, err)
 	assert.Contains(t, due, userID)
 

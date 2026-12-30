@@ -20,8 +20,8 @@ import (
 
 var errBoom = errors.New("boom")
 
-// trialLength is the length of the trial in the fake catalogue (60 days).
-const trialLength = 60 * 24 * time.Hour
+// trialLength is the length of the trial in the fake catalogue (90 days).
+const trialLength = 90 * 24 * time.Hour
 
 func requireReason(t *testing.T, err error, reason string) {
 	t.Helper()
@@ -100,7 +100,7 @@ func TestTrialDays(t *testing.T) {
 
 	days, err := e.Subscriptions.TrialDays(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, 60, days)
+	assert.Equal(t, 90, days)
 
 	e.Store.Fail["plans.code"] = domain.ErrPlanNotFound
 	days, err = e.Subscriptions.TrialDays(ctx)

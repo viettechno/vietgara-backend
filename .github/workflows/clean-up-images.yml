@@ -1,0 +1,32 @@
+name: Clean up images
+
+# Every night (03:00 in Vietnam, and by hand), deletes the images of ghcr.io/<owner>/vietgara-backend that have no
+# tag, 7 days after their build. An image loses its tag when the same `git describe` tag is pushed again (a re-run of
+# Publish). Tagged images (v1.1.0, v1.1.0-3-gabc1234) are kept whole, with the untagged parts they consist of (the
+# platform manifest and attestations): never delete those by hand on the package's page.
+#
+# A copy of vietgara-workflows' image-cleanup.yml: a public repository cannot call a private one's workflow. The
+# package must give this repository the Admin role (Package settings > Manage Actions access).
+
+on:
+  schedule:
+    - cron: '0 20 * * *' # 03:00 in Vietnam
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  clean-up:
+    # GitHub's runner: the BuildPulse runner does not serve public repositories.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    steps:
+      # Pinned to a commit: it is not GitHub's own and it deletes images.
+      - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          delete-untagged: true
+          older-than: 7 days
+          # Lists images that miss a part after the cleanup; it only warns.
+          validate: true

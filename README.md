@@ -523,7 +523,10 @@ with Trivy (a fixable HIGH or CRITICAL finding stops the run) and pushes it
 to the GitHub Container Registry as
 `ghcr.io/viettechno/vietgara-backend:<git describe>` (public). Deploying it
 is a separate, manual step: **Deploy staging** / **Deploy production** in
-`vietgara-infra`.
+`vietgara-infra`. The **Clean up images** workflow
+(`.github/workflows/clean-up-images.yml`, every night) deletes the images
+without a tag 7 days after their build; tagged images stay whole, with the
+untagged parts they consist of (do not delete those by hand).
 
 To push by hand instead, `make image-push` builds the same image for
 `linux/amd64` (cross-compiled, so it also works on Apple Silicon):

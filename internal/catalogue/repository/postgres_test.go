@@ -32,6 +32,11 @@ const (
 
 func newRepo() *repository.PostgresRepository { return repository.NewPostgresRepository(nil) }
 
+// newUnit gives each subtest its own unit: they run in parallel and the repository writes the timestamps into it.
+func newUnit() *domain.Unit {
+	return &domain.Unit{ID: unitID, GarageID: garageID, Name: "Can", Abbreviation: "can", IsActive: true}
+}
+
 func unitRow() []any {
 	return []any{unitID, garageID, "Can", "can", true, nil, nil, now, now}
 }
@@ -47,11 +52,10 @@ func partRow() []any {
 func TestPostgresRepository_Units(t *testing.T) {
 	t.Parallel()
 
-	unit := &domain.Unit{ID: unitID, GarageID: garageID, Name: "Can", Abbreviation: "can", IsActive: true}
-
 	t.Run("create", func(t *testing.T) {
 		t.Parallel()
 
+		unit := newUnit()
 		tx := dbtest.New(t).
 			ExpectQueryRow("INSERT INTO units", dbtest.Row(now, now)).
 			ExpectQueryRow("INSERT INTO units", dbtest.ErrRow(dbtest.UniqueViolation("idx_units_garage_name_unique"))).
@@ -92,6 +96,7 @@ func TestPostgresRepository_Units(t *testing.T) {
 	t.Run("update", func(t *testing.T) {
 		t.Parallel()
 
+		unit := newUnit()
 		tx := dbtest.New(t).
 			ExpectQueryRow("UPDATE units", dbtest.Row(now)).
 			ExpectQueryRow("UPDATE units", dbtest.ErrRow(pgx.ErrNoRows)).

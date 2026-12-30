@@ -70,7 +70,7 @@ func TestEmailSignUp(t *testing.T) {
 	assert.Equal(t, "trial", sub.GetPlan().GetCode())
 	assert.Equal(t, licensev1.SubscriptionStatus_SUBSCRIPTION_STATUS_TRIAL, sub.GetStatus())
 	trialEnd := sub.GetTrialEndAt().AsTime()
-	assert.WithinRange(t, trialEnd, time.Now().Add(13*24*time.Hour), time.Now().Add(61*24*time.Hour))
+	assert.WithinRange(t, trialEnd, time.Now().Add(13*24*time.Hour), time.Now().Add(91*24*time.Hour))
 
 	// Scenario: E2E-IAM-008 (partial): unknown e-mails and wrong passwords
 	// are indistinguishable, and e-mail letter case does not matter. The

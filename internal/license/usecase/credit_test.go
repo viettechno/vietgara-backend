@@ -394,7 +394,7 @@ func TestTrialLengthFollowsTheTrialPlan(t *testing.T) {
 
 	early, _, err := e.Subscriptions.GetMine(ctx, "early")
 	require.NoError(t, err)
-	assert.Equal(t, e.Now.AddDate(0, 0, 60), *early.TrialEndAt, "two months by default")
+	assert.Equal(t, e.Now.AddDate(0, 0, 90), *early.TrialEndAt, "three months by default")
 
 	_, err = e.Subscriptions.UpdatePlan(ctx, "p-trial", usecase.PlanFields{TrialDays: new(14)})
 	require.NoError(t, err)

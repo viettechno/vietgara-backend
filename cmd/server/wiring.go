@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"slices"
 	"sort"
@@ -1176,7 +1175,7 @@ func (s reportingSettlements) RevenueByPeriod(
 
 	points := make([]reportingUsecase.RevenuePoint, 0, len(buckets))
 	for _, b := range buckets {
-		points = append(points, reportingUsecase.RevenuePoint{PeriodLabel: revenuePeriodLabel(period, b.PeriodStart), Amount: b.Amount})
+		points = append(points, reportingUsecase.RevenuePoint{PeriodLabel: reportingUsecase.Label(period, b.PeriodStart), Amount: b.Amount})
 	}
 
 	return points, nil
@@ -1236,22 +1235,4 @@ func (a notificationUsers) Get(ctx context.Context, userID string) (notification
 	return notificationUsecase.UserInfo{
 		Email: user.Email, FullName: user.FullName, Locale: string(user.Locale.OrDefault()),
 	}, nil
-}
-
-// revenuePeriodLabel formats a bucket's start for its requested
-// granularity: "2026-09-30" (day), "2026-09" (month), "2026-Q3" (quarter),
-// "2026" (year).
-func revenuePeriodLabel(period reportingUsecase.Period, start time.Time) string {
-	switch period {
-	case reportingUsecase.PeriodDay:
-		return start.Format("2006-01-02")
-	case reportingUsecase.PeriodMonth:
-		return start.Format("2006-01")
-	case reportingUsecase.PeriodQuarter:
-		return fmt.Sprintf("%d-Q%d", start.Year(), (int(start.Month())-1)/3+1)
-	case reportingUsecase.PeriodYear:
-		return start.Format("2006")
-	default:
-		return start.Format("2006-01-02")
-	}
 }

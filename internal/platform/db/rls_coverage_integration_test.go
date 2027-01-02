@@ -98,6 +98,7 @@ var noRLS = map[string]string{ //nolint:gosec // G101 matches the table name cre
 	"platform_staff_invitations":   "platform scope, like platform_roles; the invitee reads their own rows through the user-level RPCs",
 	"subscriptions":                "keyed by the owner's user_id; read by the license module with the caller's id, and by platform admins and the expiry job across owners",
 	"credit_ledger":                "keyed by the owner's user_id, like subscriptions",
+	"subscription_events":          "keyed by the owner's user_id, like subscriptions; written by a trigger on subscriptions, read only through the platform statistics functions",
 	"plan_payment_requests":        "keyed by the owner's user_id, like subscriptions",
 	"outbox_events":                "system: written in the business transaction, read by the relay across garages; no API reads it",
 	"processed_events":             "system: consumer de-duplication keys, no business data",

@@ -76,6 +76,7 @@ MANUAL_ONLY = {
     "E2E-DOC-020": "the print template editor: a browser test of vietgara-e2e",
     "E2E-IAM-035": "a real Google account in a web popup and in the apps",
     "E2E-IAM-037": "the change-password card of both web consoles: a browser test of vietgara-e2e",
+    "E2E-PLT-016": "the Dashboard of the admin console: a browser test of vietgara-e2e",
     "E2E-NOT-007": "a real mailbox: the provider, the attachment and the mail client's unsubscribe control",
     "E2E-LIC-017": "needs the period end moved with SQL helper H1 twice, and a renewal before and after it",
     "E2E-LIC-031": "the plan form, the lock badge and the upgrade hint of the web consoles: a browser test of vietgara-e2e",

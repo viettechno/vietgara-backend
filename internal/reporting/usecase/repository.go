@@ -28,7 +28,7 @@ func (p Period) IsValid() bool {
 	switch p {
 	case PeriodDay, PeriodMonth, PeriodQuarter, PeriodYear:
 		return true
-	case PeriodAll:
+	case PeriodAll, PeriodWeek:
 		return false
 	default:
 		return false

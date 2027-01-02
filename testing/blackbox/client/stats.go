@@ -22,3 +22,8 @@ func (c *Client) GetLicenseStats(ctx context.Context, query url.Values) (*platfo
 func (c *Client) GetActivityStats(ctx context.Context, query url.Values) (*platformv1.GetActivityStatsResponse, error) {
 	return call[platformv1.GetActivityStatsResponse](ctx, c, http.MethodGet, "/api/v1/admin/stats/activity?"+query.Encode(), nil)
 }
+
+// ListGaragesAtRisk reads a page of the garages at risk; query holds page and pageSize.
+func (c *Client) ListGaragesAtRisk(ctx context.Context, query url.Values) (*platformv1.ListGaragesAtRiskResponse, error) {
+	return call[platformv1.ListGaragesAtRiskResponse](ctx, c, http.MethodGet, "/api/v1/admin/stats/garages-at-risk?"+query.Encode(), nil)
+}

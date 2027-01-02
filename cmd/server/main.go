@@ -574,6 +574,7 @@ func build(ctx context.Context, pool *platformdb.Pool) (*application, error) {
 	documentv1.RegisterDocumentServiceServer(app.grpcServer, document.server)
 	documentv1.RegisterPrintAgentServiceServer(app.grpcServer, document.agents)
 	reportingv1.RegisterReportingServiceServer(app.grpcServer, reporting.server)
+	platformv1.RegisterPlatformStatsServiceServer(app.grpcServer, buildPlatformStats(pool, testUserDomain.String()))
 	notificationv1.RegisterNotificationServiceServer(app.grpcServer, notification.server)
 	receivablev1.RegisterReceivableServiceServer(app.grpcServer, receivable.server)
 	receivablev1.RegisterPayableServiceServer(app.grpcServer, receivable.payablesServer)
@@ -673,7 +674,7 @@ func apiPolicies() middleware.Policies {
 		identityHandler.Policies(), platformStaffHandler.Policies(), supportHandler.Policies(), tenantHandler.Policies(), licenseHandler.Policies(), customerHandler.Policies(),
 		customerHandler.LinkPolicies(), customerHandler.TaxProfilePolicies(), dataRequestHandler.Policies(), dataRequestHandler.PublicPolicies(),
 		quoteHandler.Policies(), repairorderHandler.Policies(), inventoryHandler.Policies(), inventoryHandler.PurchaseOrderPolicies(), billingHandler.Policies(),
-		documentHandler.Policies(), reportingHandler.Policies(), supplierHandler.Policies(), fileHandler.Policies(), catalogueHandler.Policies(), catalogueHandler.JobPolicies(),
+		documentHandler.Policies(), reportingHandler.Policies(), reportingHandler.PlatformStatsPolicies(), supplierHandler.Policies(), fileHandler.Policies(), catalogueHandler.Policies(), catalogueHandler.JobPolicies(),
 		technicianHandler.Policies(), customerportalHandler.Policies(), dataimportHandler.Policies(), notificationHandler.Policies(), receivableHandler.Policies(), receivableHandler.PayablePolicies(),
 		bookingHandler.SettingsPolicies(), bookingHandler.Policies(), bookingHandler.BayPolicies(), bookingHandler.PublicPolicies(), bookingHandler.OwnerPolicies(),
 		contactHandler.Policies(),
@@ -711,6 +712,7 @@ func buildGateway(
 		tenantv1.RegisterStaffGroupServiceHandler,
 		licensev1.RegisterLicenseServiceHandler, licensev1.RegisterLicenseAdminServiceHandler,
 		platformv1.RegisterPlatformStaffServiceHandler, platformv1.RegisterPlatformAccessServiceHandler, platformv1.RegisterContactRequestServiceHandler,
+		platformv1.RegisterPlatformStatsServiceHandler,
 		supportv1.RegisterSupportServiceHandler, supportv1.RegisterGarageSupportServiceHandler,
 		customerv1.RegisterCustomerServiceHandler, customerv1.RegisterVehicleServiceHandler,
 		customerv1.RegisterCustomerLinkServiceHandler, customerv1.RegisterCustomerTaxProfileServiceHandler,

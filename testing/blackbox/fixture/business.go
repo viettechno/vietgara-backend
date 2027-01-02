@@ -38,10 +38,16 @@ type Business struct {
 func NewBusiness(tb testing.TB, label string) *Business {
 	tb.Helper()
 
-	ctx := tb.Context()
 	// English, so the default group names ("Manager", "Service Advisor") are
 	// the ones AddStaff looks for.
-	owner := NewVerifiedOwnerWithLocale(tb, label, identityv1.Locale_LOCALE_EN)
+	return NewBusinessOf(tb, NewVerifiedOwnerWithLocale(tb, label, identityv1.Locale_LOCALE_EN), label)
+}
+
+// NewBusinessOf is NewBusiness for an owner who has no garage yet.
+func NewBusinessOf(tb testing.TB, owner *Actor, label string) *Business {
+	tb.Helper()
+
+	ctx := tb.Context()
 
 	garage, err := owner.API.CreateGarage(ctx, &tenantv1.Garage{Name: "Blackbox " + label})
 	if err != nil {

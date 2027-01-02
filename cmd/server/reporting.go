@@ -10,9 +10,11 @@ import (
 	catalogueRepository "github.com/viettechno/vietgara-backend/internal/catalogue/repository"
 	identityRepo "github.com/viettechno/vietgara-backend/internal/identity/repository"
 	inventoryRepository "github.com/viettechno/vietgara-backend/internal/inventory/repository"
+	platformdb "github.com/viettechno/vietgara-backend/internal/platform/db"
 	repairorderDomain "github.com/viettechno/vietgara-backend/internal/repairorder/domain"
 	repairorderRepository "github.com/viettechno/vietgara-backend/internal/repairorder/repository"
 	reportingHandler "github.com/viettechno/vietgara-backend/internal/reporting/handler"
+	reportingRepository "github.com/viettechno/vietgara-backend/internal/reporting/repository"
 	reportingUsecase "github.com/viettechno/vietgara-backend/internal/reporting/usecase"
 	tenantRepo "github.com/viettechno/vietgara-backend/internal/tenant/repository"
 )
@@ -42,6 +44,14 @@ func buildReporting(
 	})
 
 	return &reportingModule{server: reportingHandler.NewServer(uc), uc: uc}
+}
+
+// buildPlatformStats wires the figures of the admin dashboards (Release 14.4,
+// LLD 13). testDomain is TEST_USERS_EMAIL_DOMAIN: its users are left out.
+func buildPlatformStats(pool *platformdb.Pool, testDomain string) *reportingHandler.PlatformStatsServer {
+	uc := reportingUsecase.NewPlatformStatsUseCase(reportingRepository.NewPlatformStats(pool, testDomain), time.Now)
+
+	return reportingHandler.NewPlatformStatsServer(uc)
 }
 
 // reportingOrders lets the Reporting module read the completed work and the

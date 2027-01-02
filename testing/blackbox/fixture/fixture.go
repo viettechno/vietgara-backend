@@ -83,7 +83,12 @@ var seq atomic.Int64
 func UniqueEmail(tb testing.TB, label string) string {
 	tb.Helper()
 
-	return fmt.Sprintf("bb.%s.%d.%d@%s", strings.ToLower(label), time.Now().UnixNano(), seq.Add(1), env.Get(tb).EmailDomain)
+	return UniqueEmailAt(label, env.Get(tb).EmailDomain)
+}
+
+// UniqueEmailAt is UniqueEmail on another domain.
+func UniqueEmailAt(label, domain string) string {
+	return fmt.Sprintf("bb.%s.%d.%d@%s", strings.ToLower(label), time.Now().UnixNano(), seq.Add(1), domain)
 }
 
 // phoneBase starts every run at another place of the number space (the
@@ -111,7 +116,7 @@ func UniquePlanCode(prefix string) string {
 func NewVerifiedOwner(tb testing.TB, label string) *Actor {
 	tb.Helper()
 
-	return newVerifiedOwner(tb, label, identityv1.Locale_LOCALE_UNSPECIFIED)
+	return newVerifiedOwner(tb, UniqueEmail(tb, label), label, identityv1.Locale_LOCALE_UNSPECIFIED)
 }
 
 // NewVerifiedOwnerWithLocale is NewVerifiedOwner with an interface
@@ -121,14 +126,23 @@ func NewVerifiedOwner(tb testing.TB, label string) *Actor {
 func NewVerifiedOwnerWithLocale(tb testing.TB, label string, locale identityv1.Locale) *Actor {
 	tb.Helper()
 
-	return newVerifiedOwner(tb, label, locale)
+	return newVerifiedOwner(tb, UniqueEmail(tb, label), label, locale)
 }
 
-func newVerifiedOwner(tb testing.TB, label string, locale identityv1.Locale) *Actor {
+// NewVerifiedOwnerAt is NewVerifiedOwner on another domain than the test
+// domain, so the backend treats the owner as a real one: stubbed stack only,
+// where every e-mail reaches Mailpit.
+func NewVerifiedOwnerAt(tb testing.TB, label, domain string) *Actor {
+	tb.Helper()
+	env.RequireStubbed(tb, "only the e-mail of the test domain reaches the test inbox")
+
+	return newVerifiedOwner(tb, UniqueEmailAt(label, domain), label, identityv1.Locale_LOCALE_EN)
+}
+
+func newVerifiedOwner(tb testing.TB, email, label string, locale identityv1.Locale) *Actor {
 	tb.Helper()
 
 	mail := Mailpit(tb)
-	email := UniqueEmail(tb, label)
 	api := Anonymous(tb)
 
 	registered, err := api.Register(tb.Context(), &identityv1.RegisterRequest{

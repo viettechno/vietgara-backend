@@ -1,0 +1,14 @@
+DROP INDEX IF EXISTS public.idx_settlements_created_at;
+DROP INDEX IF EXISTS public.idx_repair_orders_created_at;
+DROP INDEX IF EXISTS public.idx_quotes_created_at;
+DROP FUNCTION IF EXISTS public.platform_subscriptions_now(test_domain text);
+DROP FUNCTION IF EXISTS public.platform_activity_stats(period text, from_date date, to_date date, test_domain text);
+DROP FUNCTION IF EXISTS public.platform_license_stats(period text, from_date date, to_date date, test_domain text);
+DROP FUNCTION IF EXISTS public.platform_signup_stats(period text, from_date date, to_date date, test_domain text);
+DROP FUNCTION IF EXISTS public.platform_stats_bucket(period text, from_date date, at timestamp with time zone);
+DROP FUNCTION IF EXISTS public.platform_stats_buckets(period text, from_date date, to_date date);
+DROP FUNCTION IF EXISTS public.platform_stats_excluded_users(test_domain text);
+DROP TRIGGER IF EXISTS trigger_subscriptions_record_event ON public.subscriptions;
+DROP FUNCTION IF EXISTS public.record_subscription_event();
+DROP TABLE IF EXISTS public.subscription_events;
+DROP TYPE IF EXISTS public.subscription_event_kind;

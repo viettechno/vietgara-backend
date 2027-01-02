@@ -158,8 +158,7 @@ func TestEveryRPCDeclaresItsAuthorization(t *testing.T) {
 // given them in a role, and they open nothing until then. Give the permission
 // to its RPC when it is built, and remove it from here.
 var reservedPlatformPermissions = map[string]string{
-	string(access.PlatformStatsRead): "platform statistics dashboard (Phase 3 admin dashboards)",
-	string(access.PlatformUserRead):  "platform user directory (Phase 3 admin dashboards)",
+	string(access.PlatformUserRead): "platform user directory (Phase 3 admin dashboards)",
 }
 
 // TestEveryPlatformPermissionGuardsSomething keeps the platform permission

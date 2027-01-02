@@ -1,5 +1,5 @@
 // Package repository reads the platform figures of the admin dashboards
-// through the statistics functions of migration 132 (Release 14.4, Database
+// through the statistics functions of migrations 132 and 133 (Releases 14.4 and 14.5, Database
 // Design 6.3, LLD 13 PA7). The Reporting module owns no table.
 package repository
 
@@ -38,7 +38,7 @@ func (r *PlatformStats) Signups(ctx context.Context, period usecase.Period, from
 		func(rows pgx.Rows, b *usecase.Bucket[usecase.SignupFigures]) error {
 			f := &b.Figures
 
-			return rows.Scan(&b.Start, &f.NewUsers, &f.VerifiedUsers, &f.NewGarages)
+			return rows.Scan(&b.Start, &f.NewUsers, &f.VerifiedUsers, &f.NewGarages, &f.ActivatedGarages)
 		})
 }
 
@@ -58,7 +58,7 @@ func (r *PlatformStats) Activity(ctx context.Context, period usecase.Period, fro
 		func(rows pgx.Rows, b *usecase.Bucket[usecase.ActivityFigures]) error {
 			f := &b.Figures
 
-			return rows.Scan(&b.Start, &f.Quotes, &f.RepairOrders, &f.Settlements, &f.ActiveGarages)
+			return rows.Scan(&b.Start, &f.Quotes, &f.RepairOrders, &f.Settlements, &f.ActiveGarages, &f.ActiveUsers)
 		})
 }
 
@@ -76,6 +76,49 @@ func (r *PlatformStats) SubscriptionsNow(ctx context.Context) ([]usecase.PlanSub
 
 		return s, row.Scan(&s.PlanCode, &s.PlanName, &s.Status, &s.Count)
 	})
+}
+
+// Funnel implements usecase.PlatformStatsReader.
+func (r *PlatformStats) Funnel(ctx context.Context, from, to time.Time) (usecase.SignupFunnel, error) {
+	q := platformdb.QuerierFromContext(ctx, r.pool)
+
+	var f usecase.SignupFunnel
+
+	err := q.QueryRow(ctx, `SELECT * FROM platform_signup_funnel($1, $2, $3)`, from, to, r.testDomain).
+		Scan(&f.SignedUp, &f.Verified, &f.WithGarage, &f.WithTransaction, &f.Converted)
+
+	return f, err
+}
+
+// GaragesAtRisk implements usecase.PlatformStatsReader.
+func (r *PlatformStats) GaragesAtRisk(ctx context.Context, limit, offset int) ([]usecase.GarageAtRisk, int, error) {
+	q := platformdb.QuerierFromContext(ctx, r.pool)
+
+	var total int
+	if err := q.QueryRow(ctx, `SELECT count(*) FROM platform_garages_at_risk($1)`, r.testDomain).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	rows, err := q.Query(ctx, `SELECT * FROM platform_garages_at_risk($1)
+		ORDER BY period_end, garage_name, garage_id LIMIT $2 OFFSET $3`, r.testDomain, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	garages, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (usecase.GarageAtRisk, error) {
+		var (
+			g      usecase.GarageAtRisk
+			reason string
+		)
+
+		err := row.Scan(&g.GarageID, &g.GarageName, &g.OwnerName, &g.OwnerEmail, &g.PlanName, &g.SubscriptionStatus,
+			&g.PeriodEnd, &g.GarageCreatedAt, &g.LastTransactionAt, &reason)
+		g.Reason = usecase.GarageRisk(reason)
+
+		return g, err
+	})
+
+	return garages, total, err
 }
 
 func readBuckets[F any](

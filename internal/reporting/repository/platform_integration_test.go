@@ -177,7 +177,7 @@ func TestPlatformStats(t *testing.T) {
 		require.Len(t, got, 3)
 		assert.Equal(t, day(10, 26), got[0].Start.UTC())
 		assert.Equal(t, usecase.SignupFigures{}, got[0].Figures)
-		assert.Equal(t, usecase.SignupFigures{NewUsers: 1, VerifiedUsers: 1, NewGarages: 1}, got[1].Figures)
+		assert.Equal(t, usecase.SignupFigures{NewUsers: 1, VerifiedUsers: 1, NewGarages: 1, ActivatedGarages: 1}, got[1].Figures)
 		assert.Equal(t, usecase.SignupFigures{NewUsers: 1, VerifiedUsers: 1}, got[2].Figures)
 	})
 
@@ -216,11 +216,7 @@ func TestPlatformStats(t *testing.T) {
 		assert.Equal(t, int32(2), years[0].Figures.NewUsers)
 	})
 
-	t.Run("an unknown period has no bucket", func(t *testing.T) {
-		got, err := stats.Signups(ctx, usecase.Period("second"), from, to)
-		require.NoError(t, err)
-		assert.Empty(t, got)
-	})
+	checkPeriodsAndFunnel(t, stats, from, to)
 
 	t.Run("without a test domain the test user counts", func(t *testing.T) {
 		got, err := repository.NewPlatformStats(pg.AppPool(t), "").Signups(ctx, usecase.PeriodAll, from, to)
@@ -292,4 +288,162 @@ func TestSubscriptionEventsTrigger(t *testing.T) {
 
 	_, err = app.Exec(ctx, `SELECT 1 FROM subscription_events`)
 	require.Error(t, err, "the history is read only through the statistics functions")
+}
+
+// TestPlatformStatsInsights runs the functions of migration 133 that look at
+// now: the active users and the garages at risk (LLD PA15, PA16).
+func TestPlatformStatsInsights(t *testing.T) {
+	t.Parallel()
+
+	pg := pgtest.StartMigrated(t)
+	ctx := t.Context()
+	now := time.Now()
+	ago := func(days int) time.Time { return now.AddDate(0, 0, -days) }
+
+	ownerA, ownerB, ownerC, ownerD, ownerE, ownerF, ownerG, tester := uuid.NewString(), uuid.NewString(), uuid.NewString(),
+		uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	technician, customer := uuid.NewString(), uuid.NewString()
+	gA, gB, gC, gD, gE, gF, gG, gT := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(),
+		uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+
+	exec := func(query string, args ...any) func(*sql.Tx) error {
+		return func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(context.Background(), query, args...)
+
+			return err
+		}
+	}
+	quote := func(garageID, by string, created time.Time, updatedBy string, updated time.Time) func(*sql.Tx) error {
+		return exec(`INSERT INTO quotes (garage_id, customer_id, vehicle_id, customer_name, vehicle_license_plate, number,
+			created_by, created_at, updated_by, updated_at) VALUES ($1, $2, $2, 'C', '30A-12345', $3, $4, $5, $6, $7)`,
+			garageID, uuid.NewString(), uuid.NewString(), nullable(by), created, nullable(updatedBy), updated)
+	}
+	owned := func(owner, garageID, name string, created time.Time) []func(*sql.Tx) error {
+		return []func(*sql.Tx) error{
+			user(owner, owner[:8]+"@gara.vn", created),
+			exec(`INSERT INTO garages (id, user_id, name, created_at) VALUES ($1, $2, $3, $4)`, garageID, owner, name, created),
+			subscription(uuid.NewString(), owner, trialPlan, "trial", created),
+		}
+	}
+
+	var rows []func(*sql.Tx) error
+
+	rows = append(rows, owned(ownerA, gA, "A inactive", ago(30))...)
+	rows = append(rows, owned(ownerB, gB, "B unused", ago(10))...)
+	rows = append(rows, owned(ownerC, gC, "C new", ago(3))...)
+	rows = append(rows, owned(ownerD, gD, "D busy", ago(30))...)
+	rows = append(rows, owned(ownerE, gE, "E closed", ago(30))...)
+	rows = append(rows, owned(ownerF, gF, "F cancelled", ago(30))...)
+	rows = append(rows, owned(ownerG, gG, "G old hand", ago(60))...)
+	rows = append(rows,
+		user(tester, "t@"+testDomain, ago(30)),
+		exec(`INSERT INTO garages (id, user_id, name, created_at) VALUES ($1, $2, 'T', $3)`, gT, tester, ago(30)),
+		subscription(uuid.NewString(), tester, trialPlan, "trial", ago(30)),
+		exec(`UPDATE garages SET status = 'inactive' WHERE id = $1`, gE),
+		exec(`UPDATE subscriptions SET status = 'cancelled' WHERE user_id = $1`, ownerF),
+		user(technician, "tech@gara.vn", ago(30)),
+		user(customer, "khach@gmail.com", ago(30)),
+		exec(`INSERT INTO garage_staff (garage_id, user_id) VALUES ($1, $2)`, gD, technician),
+		// A: its one quote is 20 days old, last changed by its owner yesterday.
+		quote(gA, ownerA, ago(20), ownerA, ago(1)),
+		// D: its first quote, two days ago; the technician adds a line, a
+		// customer books: only the owner and the technician worked.
+		quote(gD, ownerD, ago(2), ownerD, ago(2)),
+		exec(`INSERT INTO repair_order_lines (garage_id, repair_order_id, item_type, description, created_by, created_at, updated_at)
+			VALUES ($1, $2, 'labor', 'Thay dầu', $3, $4, $4)`, gD, uuid.NewString(), technician, ago(1)),
+		exec(`INSERT INTO bookings (garage_id, customer_id, status, source, starts_at, ends_at, job_ids, created_by, created_at, updated_at)
+			VALUES ($1, $2, 'requested', 'public', $3, $3::timestamptz + interval '1 hour', ARRAY[$5::uuid], $4, $3, $3)`,
+			gD, uuid.NewString(), ago(1), customer, uuid.NewString()),
+		// G: an old quote and one yesterday: not activated this week.
+		quote(gG, ownerG, ago(50), "", ago(50)),
+		quote(gG, ownerG, ago(1), "", ago(1)),
+	)
+	seed(t, pg.Admin, rows...)
+
+	stats := repository.NewPlatformStats(pg.AppPool(t), testDomain)
+	tomorrow := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)
+	week := tomorrow.AddDate(0, 0, -7)
+
+	t.Run("active users are the garage's owner and staff", func(t *testing.T) {
+		got, err := stats.Activity(ctx, usecase.PeriodAll, week, tomorrow)
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		// ownerA (a change), ownerD, the technician and ownerG; not the customer.
+		assert.Equal(t, int32(4), got[0].Figures.ActiveUsers)
+	})
+
+	t.Run("activated garages had no transaction before", func(t *testing.T) {
+		got, err := stats.Signups(ctx, usecase.PeriodAll, week, tomorrow)
+		require.NoError(t, err)
+		assert.Equal(t, int32(1), got[0].Figures.ActivatedGarages, "D only")
+	})
+
+	t.Run("garages at risk", func(t *testing.T) {
+		got, total, err := stats.GaragesAtRisk(ctx, 20, 0)
+		require.NoError(t, err)
+		assert.Equal(t, 2, total)
+		require.Len(t, got, 2)
+		// A's trial ends first (created 30 days ago), then B's (10 days ago).
+		assert.Equal(t, gA, got[0].GarageID)
+		assert.Equal(t, usecase.GarageRiskInactive, got[0].Reason)
+		require.NotNil(t, got[0].LastTransactionAt)
+		assert.WithinDuration(t, ago(20), *got[0].LastTransactionAt, time.Second)
+		assert.Equal(t, "A inactive", got[0].GarageName)
+		assert.Equal(t, ownerA[:8]+"@gara.vn", got[0].OwnerEmail)
+		assert.Equal(t, "trial", got[0].SubscriptionStatus)
+		assert.Equal(t, gB, got[1].GarageID)
+		assert.Equal(t, usecase.GarageRiskNoTransactionYet, got[1].Reason)
+		assert.Nil(t, got[1].LastTransactionAt)
+
+		page, total, err := stats.GaragesAtRisk(ctx, 1, 1)
+		require.NoError(t, err)
+		assert.Equal(t, 2, total)
+		require.Len(t, page, 1)
+		assert.Equal(t, gB, page[0].GarageID)
+	})
+}
+
+// nullable turns "" into NULL.
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+
+	return s
+}
+
+// checkPeriodsAndFunnel reads the seed of TestPlatformStats by week, by an
+// unknown period and as a funnel (migration 133, LLD PA13, PA14).
+func checkPeriodsAndFunnel(t *testing.T, stats *repository.PlatformStats, from, to time.Time) {
+	t.Helper()
+
+	t.Run("by week", func(t *testing.T) {
+		// 26 October 2026 is a Monday; a range from the Wednesday keeps the
+		// week's start and counts only its part inside the range.
+		weeks, err := stats.Signups(t.Context(), usecase.PeriodWeek, day(10, 26), day(11, 9))
+		require.NoError(t, err)
+		require.Len(t, weeks, 2)
+		assert.Equal(t, day(10, 26), weeks[0].Start.UTC())
+		assert.Equal(t, int32(2), weeks[0].Figures.NewUsers)
+
+		cut, err := stats.Signups(t.Context(), usecase.PeriodWeek, day(10, 28), day(10, 29))
+		require.NoError(t, err)
+		require.Len(t, cut, 1)
+		assert.Equal(t, day(10, 26), cut[0].Start.UTC())
+		assert.Equal(t, int32(1), cut[0].Figures.NewUsers)
+	})
+
+	t.Run("the funnel follows the users of the range", func(t *testing.T) {
+		// ownerA verified, has a garage with a transaction and converted;
+		// ownerB verified and stopped there; the test user and staff are left out.
+		got, err := stats.Funnel(t.Context(), from, to)
+		require.NoError(t, err)
+		assert.Equal(t, usecase.SignupFunnel{SignedUp: 2, Verified: 2, WithGarage: 1, WithTransaction: 1, Converted: 1}, got)
+	})
+
+	t.Run("an unknown period has no bucket", func(t *testing.T) {
+		got, err := stats.Signups(t.Context(), usecase.Period("second"), from, to)
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
 }

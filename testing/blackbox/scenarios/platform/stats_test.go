@@ -16,6 +16,7 @@ import (
 const (
 	statsRead   = platformv1.PlatformPermission_PLATFORM_PERMISSION_STATS_READ
 	statsDay    = platformv1.StatsPeriod_STATS_PERIOD_DAY
+	statsWeek   = platformv1.StatsPeriod_STATS_PERIOD_WEEK
 	statsMonth  = platformv1.StatsPeriod_STATS_PERIOD_MONTH
 	realDomain  = "blackbox-real.vietgara.test"
 	dateLayout  = "2006-01-02"
@@ -191,7 +192,69 @@ func TestPlatformFiguresNeedStatsRead(t *testing.T) {
 	}
 
 	unknown := today()
-	unknown.Set("period", "STATS_PERIOD_WEEK")
+	unknown.Set("period", "STATS_PERIOD_HOUR")
 	_, err = admin.API.GetSignupStats(ctx, unknown)
 	fixture.RequireAPIError(t, err, http.StatusBadRequest, "")
+}
+
+// Scenario: E2E-PLT-017: the week bucket, the activation funnel, the active
+// users and the garages at risk (FR-ADM-01, FR-ADM-04..06, LLD PA13 to PA16).
+// Stubbed stack only, like E2E-PLT-014; the rises are minimums. Not parallel:
+// it registers a real owner, and E2E-PLT-014 counts on the real figures
+// standing still while it makes its test user and staff member.
+func TestPlatformInsights(t *testing.T) {
+	ctx := t.Context()
+	admin := fixture.PlatformAdmin(t)
+	thisWeek := statsQuery(statsWeek, fixture.GarageDate(0), fixture.GarageDate(-1))
+
+	read := func() (*platformv1.GetSignupStatsResponse, *platformv1.GetActivityStatsResponse) {
+		t.Helper()
+
+		signups, err := admin.API.GetSignupStats(ctx, thisWeek)
+		require.NoError(t, err)
+
+		activity, err := admin.API.GetActivityStats(ctx, thisWeek)
+		require.NoError(t, err)
+
+		return signups, activity
+	}
+
+	s0, a0 := read()
+	require.Len(t, s0.GetPoints(), 1)
+	assert.Regexp(t, `^\d{4}-W\d{2}$`, s0.GetPoints()[0].GetPeriodLabel())
+
+	b := fixture.NewBusinessOf(t, fixture.NewVerifiedOwnerAt(t, "plt017", realDomain), "plt017")
+	b.DraftQuote(t)
+
+	s1, a1 := read()
+
+	rise := func(name string, was, is int32) {
+		t.Helper()
+		assert.GreaterOrEqual(t, is-was, int32(1), name)
+	}
+
+	f0, f1 := s0.GetFunnel(), s1.GetFunnel()
+	rise("signed up", f0.GetSignedUp(), f1.GetSignedUp())
+	rise("verified", f0.GetVerified(), f1.GetVerified())
+	rise("with a garage", f0.GetWithGarage(), f1.GetWithGarage())
+	rise("with a transaction", f0.GetWithTransaction(), f1.GetWithTransaction())
+	rise("activated garages", s0.GetTotals().GetActivatedGarages(), s1.GetTotals().GetActivatedGarages())
+	rise("active users", a0.GetTotals().GetActiveUsers(), a1.GetTotals().GetActiveUsers())
+	rise("active users now", a0.GetActiveUsersNow(), a1.GetActiveUsersNow())
+	assert.LessOrEqual(t, f1.GetConverted(), f1.GetWithTransaction(), "the funnel never widens")
+
+	// The list is for garage_directory.read; the new garage has a transaction.
+	list, err := admin.API.ListGaragesAtRisk(ctx, url.Values{"pageSize": {"100"}})
+	require.NoError(t, err)
+	require.NotNil(t, list.GetPagination())
+
+	for _, g := range list.GetData() {
+		assert.NotEqual(t, b.GarageID, g.GetGarageId())
+	}
+
+	viewer := fixture.NewVerifiedOwner(t, "plt017v")
+	newTeam(t, "PLT017", statsRead).join(t, admin, viewer)
+
+	_, err = viewer.API.ListGaragesAtRisk(ctx, url.Values{})
+	fixture.RequireAPIError(t, err, http.StatusForbidden, "PLATFORM_PERMISSION_REQUIRED")
 }

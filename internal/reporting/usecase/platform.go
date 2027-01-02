@@ -236,9 +236,9 @@ func checkStatsRange(period Period, from, to time.Time) (int, error) {
 func previousRange(period Period, from, to time.Time, buckets int) (time.Time, time.Time) {
 	switch period {
 	case PeriodMonth:
-		return monthsBack(from, buckets), monthsBack(to, buckets)
+		return monthsBack(from, buckets, false), monthsBack(to, buckets, true)
 	case PeriodYear:
-		return monthsBack(from, 12*buckets), monthsBack(to, 12*buckets)
+		return monthsBack(from, 12*buckets, false), monthsBack(to, 12*buckets, true)
 	case PeriodDay, PeriodQuarter, PeriodAll:
 		return from.AddDate(0, 0, -buckets), from
 	default:
@@ -247,15 +247,21 @@ func previousRange(period Period, from, to time.Time, buckets int) (time.Time, t
 }
 
 // monthsBack moves a day n months back. A day the earlier month does not have
-// (March 30 to February 30) becomes the first of the month after it, so the
-// exclusive end of "this month so far" on March 30 ends with February (LLD PA5).
-func monthsBack(day time.Time, n int) time.Time {
+// (March 30 to February 30) becomes its last day for the start of a range, and
+// the first of the month after it for the exclusive end, so the range is never
+// empty and "this month so far" on March 30 ends with February (LLD PA5).
+func monthsBack(day time.Time, n int, end bool) time.Time {
 	first := time.Date(day.Year(), day.Month()-time.Month(n), 1, 0, 0, 0, 0, day.Location())
-	if day.Day() > first.AddDate(0, 1, -1).Day() {
-		return first.AddDate(0, 1, 0)
-	}
+	last := first.AddDate(0, 1, -1)
 
-	return first.AddDate(0, 0, day.Day()-1)
+	switch {
+	case day.Day() <= last.Day():
+		return first.AddDate(0, 0, day.Day()-1)
+	case end:
+		return last.AddDate(0, 0, 1)
+	default:
+		return last
+	}
 }
 
 // Label formats the first day of a bucket for its period: "2027-01-02",

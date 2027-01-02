@@ -277,4 +277,7 @@ func TestSubscriptionEventsTrigger(t *testing.T) {
 
 	_, err = app.Exec(ctx, `DELETE FROM subscription_events`)
 	require.Error(t, err, "the history is append-only")
+
+	_, err = app.Exec(ctx, `SELECT 1 FROM subscription_events`)
+	require.Error(t, err, "the history is read only through the statistics functions")
 }

@@ -74,12 +74,16 @@ func TestPlatformStatsRanges(t *testing.T) {
 			want: []call{{usecase.PeriodMonth, "2027-03-01", "2027-03-31"}, {usecase.PeriodAll, "2027-03-01", "2027-03-31"}, {usecase.PeriodAll, "2027-02-01", "2027-03-01"}},
 		},
 		{
+			name: "the last days of March against the end of February", period: usecase.PeriodMonth, from: "2027-03-30", to: "2027-04-01",
+			want: []call{{usecase.PeriodMonth, "2027-03-30", "2027-04-01"}, {usecase.PeriodAll, "2027-03-30", "2027-04-01"}, {usecase.PeriodAll, "2027-02-28", "2027-03-01"}},
+		},
+		{
 			name: "this year so far on a leap day", period: usecase.PeriodYear, from: "2028-01-01", to: "2028-03-01",
 			want: []call{{usecase.PeriodYear, "2028-01-01", "2028-03-01"}, {usecase.PeriodAll, "2028-01-01", "2028-03-01"}, {usecase.PeriodAll, "2027-01-01", "2027-03-01"}},
 		},
 		{
 			name: "from a leap day", period: usecase.PeriodYear, from: "2028-02-29", to: "2028-03-02",
-			want: []call{{usecase.PeriodYear, "2028-02-29", "2028-03-02"}, {usecase.PeriodAll, "2028-02-29", "2028-03-02"}, {usecase.PeriodAll, "2027-03-01", "2027-03-02"}},
+			want: []call{{usecase.PeriodYear, "2028-02-29", "2028-03-02"}, {usecase.PeriodAll, "2028-02-29", "2028-03-02"}, {usecase.PeriodAll, "2027-02-28", "2027-03-02"}},
 		},
 		{
 			name: "a year by month", period: usecase.PeriodMonth, from: "2026-01-01", to: "2027-01-01",

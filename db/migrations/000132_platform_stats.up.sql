@@ -43,10 +43,19 @@ CREATE TRIGGER trigger_subscription_events_created_audit BEFORE INSERT ON public
 ALTER TABLE ONLY public.subscription_events
     ADD CONSTRAINT subscription_events_subscription_fkey FOREIGN KEY (subscription_id) REFERENCES public.subscriptions(id) ON DELETE CASCADE;
 
+-- The plans of a plan event. Plans are deleted only by the purge of a test
+-- deployment's retired test plans: their history goes with them.
+ALTER TABLE ONLY public.subscription_events
+    ADD CONSTRAINT subscription_events_from_plan_fkey FOREIGN KEY (from_plan_id) REFERENCES public.plans(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.subscription_events
+    ADD CONSTRAINT subscription_events_to_plan_fkey FOREIGN KEY (to_plan_id) REFERENCES public.plans(id) ON DELETE CASCADE;
+
 CREATE INDEX idx_subscription_events_kind_occurred ON public.subscription_events USING btree (kind, occurred_at);
 
--- Append-only for the application role.
-REVOKE UPDATE, DELETE ON public.subscription_events FROM vietgara_app;
+-- For the application role, append-only and unreadable: the trigger inserts,
+-- the statistics functions read.
+REVOKE SELECT, UPDATE, DELETE ON public.subscription_events FROM vietgara_app;
 
 CREATE FUNCTION public.record_subscription_event() RETURNS trigger
     LANGUAGE plpgsql
@@ -84,7 +93,9 @@ SELECT (o.payload->>'subscription_id')::uuid, (o.payload->>'user_id')::uuid, 'pl
        (o.payload->>'from_plan_id')::uuid, (o.payload->>'plan_id')::uuid, o.created_at
 FROM public.outbox_events o
 JOIN public.subscriptions s ON s.id = (o.payload->>'subscription_id')::uuid
-WHERE o.event_type = 'subscription.plan_changed' AND o.payload->>'from_plan_id' IS DISTINCT FROM o.payload->>'plan_id';
+WHERE o.event_type = 'subscription.plan_changed' AND o.payload->>'from_plan_id' IS DISTINCT FROM o.payload->>'plan_id'
+  AND EXISTS (SELECT 1 FROM public.plans p WHERE p.id = (o.payload->>'from_plan_id')::uuid)
+  AND EXISTS (SELECT 1 FROM public.plans p WHERE p.id = (o.payload->>'plan_id')::uuid);
 
 -- The users the figures leave out.
 CREATE FUNCTION public.platform_stats_excluded_users(test_domain text) RETURNS SETOF uuid

@@ -160,6 +160,12 @@ func TestPlatformStats(t *testing.T) {
 		document("settlements", garageA, vn(10, 28, 23, 30)),
 		document("quotes", garageT, vn(10, 27, 10, 0)),
 		document("quotes", garageS, vn(10, 27, 10, 0)),
+		func(tx *sql.Tx) error { // a deleted quote: not counted
+			_, err := tx.ExecContext(context.Background(), `INSERT INTO quotes (garage_id, customer_id, vehicle_id, customer_name, vehicle_license_plate, number, created_at, deleted_at)
+				VALUES ($1, $2, $2, 'C', '30A-12345', 'deleted', $3, $3)`, garageA, uuid.NewString(), vn(10, 27, 12, 0))
+
+			return err
+		},
 	)
 
 	stats := repository.NewPlatformStats(pg.AppPool(t), testDomain)
@@ -208,6 +214,12 @@ func TestPlatformStats(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, years, 1)
 		assert.Equal(t, int32(2), years[0].Figures.NewUsers)
+	})
+
+	t.Run("an unknown period has no bucket", func(t *testing.T) {
+		got, err := stats.Signups(ctx, usecase.Period("second"), from, to)
+		require.NoError(t, err)
+		assert.Empty(t, got)
 	})
 
 	t.Run("without a test domain the test user counts", func(t *testing.T) {

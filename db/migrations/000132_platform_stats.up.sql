@@ -110,7 +110,8 @@ $$;
 
 REVOKE ALL ON FUNCTION public.platform_stats_excluded_users(test_domain text) FROM PUBLIC;
 
--- The buckets of [from_date, to_date): every one, oldest first.
+-- The buckets of [from_date, to_date): every one, oldest first. period is day,
+-- month, year or all (one bucket); anything else has no bucket.
 CREATE FUNCTION public.platform_stats_buckets(period text, from_date date, to_date date) RETURNS SETOF date
     LANGUAGE sql IMMUTABLE
     AS $$
@@ -118,7 +119,9 @@ CREATE FUNCTION public.platform_stats_buckets(period text, from_date date, to_da
     FROM generate_series(
         CASE WHEN period = 'all' THEN from_date::timestamp ELSE date_trunc(period, from_date::timestamp) END,
         (to_date - 1)::timestamp,
-        CASE WHEN period = 'all' THEN interval '1000 years' ELSE ('1 ' || period)::interval END) AS b
+        -- Any other period has no step, so no bucket.
+        CASE period WHEN 'day' THEN interval '1 day' WHEN 'month' THEN interval '1 month'
+            WHEN 'year' THEN interval '1 year' WHEN 'all' THEN interval '1000 years' END) AS b
 $$;
 
 -- The bucket of a moment, in Vietnam time.
@@ -221,10 +224,10 @@ CREATE FUNCTION public.platform_activity_stats(period text, from_date date, to_d
         SELECT g.id FROM garages g WHERE g.user_id NOT IN (SELECT * FROM platform_stats_excluded_users(test_domain))
     ), docs AS (
         SELECT 'quote' AS kind, q.garage_id, q.created_at FROM quotes q, bounds
-        WHERE q.created_at >= bounds.lo AND q.created_at < bounds.hi
+        WHERE q.created_at >= bounds.lo AND q.created_at < bounds.hi AND q.deleted_at IS NULL
         UNION ALL
         SELECT 'repair_order', r.garage_id, r.created_at FROM repair_orders r, bounds
-        WHERE r.created_at >= bounds.lo AND r.created_at < bounds.hi
+        WHERE r.created_at >= bounds.lo AND r.created_at < bounds.hi AND r.deleted_at IS NULL
         UNION ALL
         SELECT 'settlement', s.garage_id, s.created_at FROM settlements s, bounds
         WHERE s.created_at >= bounds.lo AND s.created_at < bounds.hi
